@@ -5,6 +5,14 @@ All notable changes to Unify Learn.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.45.4] - 2026-11-27
+
+### Changed
+- Admin Overview: the big dark banner header is back (greeting, "welcome back" and the daily proverb), replacing the slim greeting line from Review 4. The new to-approve list and the Users / Courses / Topics stats stay as they are.
+
+### Removed
+- Old product docs `docs/unify-product-v1.8.0`, `v1.11.0` and `v1.26.7` (HTML and PDF). They were out of date and nothing linked to them.
+
 ## [2.45.3] - 2026-11-25
 
 ### Fixed
