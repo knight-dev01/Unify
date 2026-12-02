@@ -5,6 +5,11 @@ All notable changes to Unify Learn.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.45.5] - 2026-12-02
+
+### Fixed
+- **Profile pictures no longer log a failure on every upload.** Since v2.45.0 the picture goes straight from the phone to storage, but the storage rule that allowed this had been removed in migration 0033 (when pictures still went through the API). Every direct upload was refused, logged as "avatar-direct-upload" under admin's recent app errors, and then saved through the API fallback, so the picture worked but each upload left an error. Migration 0065 lets a signed-in user add pictures to their own folder only (no overwrite, no delete, no one else's folder).
+
 ## [2.45.4] - 2026-11-27
 
 ### Changed
