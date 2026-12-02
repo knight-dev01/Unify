@@ -1,7 +1,7 @@
 import { ReaderSkeleton } from '../../components/Skeletons';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useParams, useNavigate, Navigate, useSearchParams } from 'react-router-dom';
-import { ChevronLeft, ChevronRight, Check, Download, ArrowUp, Share2, Lock, Flag } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Check, Download, ArrowUp, Share2, Lock, Flag, Clock, BadgeCheck } from 'lucide-react';
 import ReportSheet from '../../components/ReportSheet';
 import { api, type TopicMeta } from '../../lib/api';
 import { log } from '../../lib/log';
@@ -29,6 +29,8 @@ export default function LearnPage() {
   const [note, setNote] = useState<UnifyNote | null>(null);
   const [topicMeta, setTopicMeta] = useState<TopicMeta[]>([]);
   const [authors, setAuthors] = useState<{ name: string; avatar: string }[]>([]);
+  // Has a lecturer checked this week since its last edit? (yellow clock until then)
+  const [lecturerCheck, setLecturerCheck] = useState<{ checked: boolean; by: string; at: string } | null>(null);
   // Older-version views: "lecture::topic" -> Topic payload + viewed version.
   const [overrides, setOverrides] = useState<Record<string, Topic>>({});
   const [viewed, setViewed] = useState<Record<string, number>>({});
@@ -192,6 +194,7 @@ export default function LearnPage() {
         void api.pingDaily();
         setTopicMeta(data.topicMeta || []);
         setAuthors(data.authors || []);
+        setLecturerCheck(data.lecturerCheck || null);
         setSavedOff(isWeekSaved(code, weekNum));
         setOverrides({});
         setViewed({});
@@ -443,6 +446,19 @@ export default function LearnPage() {
             <span key={chip} className="meta-chip">{chip}</span>
           ))}
           <span className="meta-chip">{doneCount * 10} XP earned</span>
+          {lecturerCheck && (
+            // Handoff: a yellow clock until a lecturer checks the week; a tick once
+            // they have (an edit after their check brings the clock back).
+            lecturerCheck.checked ? (
+              <span className="meta-chip" title={`Checked ${new Date(lecturerCheck.at).toLocaleDateString()}`} style={{ display: 'inline-flex', gap: 5, alignItems: 'center' }}>
+                <BadgeCheck size={13} color="var(--u-good)" /> Checked by {lecturerCheck.by}
+              </span>
+            ) : (
+              <span className="meta-chip" title="A lecturer hasn't checked this week's notes yet. Read with care and report anything that looks wrong." style={{ display: 'inline-flex', gap: 5, alignItems: 'center' }}>
+                <Clock size={13} color="var(--u-amber)" /> Not yet checked by a lecturer
+              </span>
+            )
+          )}
           {authors.length > 0 && (
             <span className="meta-chip" style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
               <span style={{ display: 'inline-flex' }}>
@@ -563,6 +579,7 @@ export default function LearnPage() {
                 done={isDone(weekNum, shownTopic.number, selLecture)}
                 onToggle={() => toggle(weekNum, shownTopic.number, selLecture)}
                 preview={preview || viewingOld || nonLearner}
+                storeKey={`${(courseCode || '').trim().toUpperCase()}|${weekNum}|${shownTopic.number}`}
               />
             </>
           )}
@@ -613,11 +630,14 @@ export default function LearnPage() {
   );
 }
 
-function TopicTab({ topic, done, onToggle, preview }: { topic: Topic; done: boolean; onToggle: () => void; preview: boolean }) {
+function TopicTab({ topic, done, onToggle, preview, storeKey }: { topic: Topic; done: boolean; onToggle: () => void; preview: boolean; storeKey: string }) {
+  // Students open a topic section by section; "Mark Topic Complete" waits for
+  // the last one (a finished topic stays markable however it was read).
+  const [allShown, setAllShown] = useState(true);
   return (
     <div style={{ marginBottom: 8 }}>
-      <TopicSlice topic={topic} />
-      {!preview && (
+      <TopicSlice topic={topic} stepped={!preview && !done} storeKey={storeKey} onAllShown={setAllShown} />
+      {!preview && (allShown || done) && (
         <button
           onClick={onToggle}
           style={{

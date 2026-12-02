@@ -450,7 +450,7 @@ export const api = {
       body: JSON.stringify(payload),
     }),
   week: (course: string, week: number) =>
-    apiFetch<{ course: string; week: number; title: string; subtitle: string; note_json: unknown; topicMeta?: TopicMeta[]; lectures?: number[]; authors?: NoteAuthor[] }>(
+    apiFetch<{ course: string; week: number; title: string; subtitle: string; note_json: unknown; topicMeta?: TopicMeta[]; lectures?: number[]; authors?: NoteAuthor[]; lecturerCheck?: { checked: boolean; by: string; at: string } }>(
       `/v1/courses/${encodeURIComponent(course)}/weeks/${week}`
     ),
   progress: (course: string, week: number, topic: number, lectureNo = 1) => {

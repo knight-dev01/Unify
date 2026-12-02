@@ -1177,7 +1177,7 @@ function assembleWeek(code: string, week: number): ReturnType<typeof assembleWee
 async function assembleWeekFresh(
   code: string,
   week: number
-): Promise<{ course: string; week: number; title: string; subtitle: string; note_json: unknown; topicMeta: TopicMeta[]; lectures: number[]; authors: { name: string; avatar: string }[] } | null> {
+): Promise<{ course: string; week: number; title: string; subtitle: string; note_json: unknown; topicMeta: TopicMeta[]; lectures: number[]; authors: { name: string; avatar: string }[]; lecturerCheck?: { checked: boolean; by: string; at: string } } | null> {
   const sb = supabaseAdmin();
   type Shell = { course: string; week: number; title: string; subtitle: string; note_json: unknown };
   // Shell lookups (every code spelling) and topic rows all run together;
@@ -1233,7 +1233,29 @@ async function assembleWeekFresh(
     topicMeta: meta,
     lectures,
     authors,
+    lecturerCheck: await lecturerCheckFor(code, week, rows),
   };
+}
+
+// Contributor Studio handoff: a week shows a yellow clock until a lecturer
+// checks it. "Checked" needs a lecturer's "reviewed" (L13) made AFTER the
+// newest topic version, so a later edit puts the clock back until they look
+// again. "Needs changes" or no review at all is still waiting.
+async function lecturerCheckFor(code: string, week: number, rows: TopicNoteRow[]): Promise<{ checked: boolean; by: string; at: string }> {
+  const waiting = { checked: false, by: "", at: "" };
+  try {
+    const sb = supabaseAdmin();
+    const { data } = await sb.from("week_reviews").select("lecturer_id,status,updated_at").in("course", courseVariants(code)).eq("week", week).eq("status", "reviewed");
+    const newestNote = Math.max(0, ...rows.map((r) => Date.parse((r as { created_at?: string }).created_at || "") || 0));
+    const fresh = ((data ?? []) as { lecturer_id: string; updated_at: string }[])
+      .filter((r) => Date.parse(r.updated_at) >= newestNote)
+      .sort((a, b) => Date.parse(b.updated_at) - Date.parse(a.updated_at))[0];
+    if (!fresh) return waiting;
+    const { data: p } = await sb.from("profiles").select("first_name").eq("id", fresh.lecturer_id).maybeSingle();
+    return { checked: true, by: (p as { first_name?: string } | null)?.first_name || "the lecturer", at: fresh.updated_at };
+  } catch {
+    return waiting; // never block the notes on this
+  }
 }
 
 // ---- Expiring share links (/s/:token): any signed-in user shares a

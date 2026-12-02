@@ -1,5 +1,5 @@
-import { useEffect, useRef } from 'react';
-import { Target } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Target, ChevronRight, Check } from 'lucide-react';
 import type { Topic } from '../types/note';
 import { ContentBlockView } from './ContentBlock';
 import { MiniCheck } from './MiniCheck';
@@ -38,7 +38,53 @@ function Beat({ children }: { children: React.ReactNode }) {
   );
 }
 
-export function TopicSlice({ topic }: { topic: Topic }) {
+// Sections (Contributor Studio handoff, approved 2 Dec): a long topic is one
+// long scroll, so students get it a section (subtopic 1.1, 1.2…) at a time.
+// Each section ends in a "Continue" step to the next, and the marker under the
+// title says which section they're on. Sections already opened stay open, and
+// how far they got is kept per device, so coming back doesn't start over.
+// Recall cards and the pulse check come after the last section. `stepped` is
+// off for previews, older versions and print, which show everything.
+const sectionsKey = (k: string) => `unify:sections:${k}`;
+function readShown(k: string | undefined): number {
+  if (!k) return 1;
+  try {
+    return Math.max(1, Number(localStorage.getItem(sectionsKey(k))) || 1);
+  } catch {
+    return 1;
+  }
+}
+
+export function TopicSlice({ topic, stepped = false, storeKey, onAllShown }: { topic: Topic; stepped?: boolean; storeKey?: string; onAllShown?: (all: boolean) => void }) {
+  const total = topic.subtopics.length;
+  const stepping = stepped && total > 1;
+  const [shown, setShown] = useState(() => (stepping ? Math.min(readShown(storeKey), total) : total));
+  useEffect(() => {
+    setShown(stepping ? Math.min(readShown(storeKey), total) : total);
+  }, [storeKey, stepping, total]);
+  const allShown = shown >= total;
+  useEffect(() => {
+    onAllShown?.(allShown);
+  }, [allShown, onAllShown]);
+  const openNext = () => {
+    const next = Math.min(shown + 1, total);
+    setShown(next);
+    if (storeKey) {
+      try {
+        localStorage.setItem(sectionsKey(storeKey), String(next));
+      } catch {
+        // private mode: progress just isn't remembered
+      }
+    }
+    // Land on the new section's heading, below the reader's top bar.
+    const id = `sec-${topic.number}-${topic.subtopics[next - 1]?.number}`;
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        const el = document.getElementById(id);
+        if (el) window.scrollTo({ top: Math.max(0, el.getBoundingClientRect().top + window.scrollY - 80), behavior: 'smooth' });
+      })
+    );
+  };
   // Number diagram blocks per topic so figures read "Fig 1, Fig 2…".
   let figSeen = 0;
   const figFor = (b: Topic['subtopics'][number]['content'][number]): number | undefined => {
@@ -46,15 +92,27 @@ export function TopicSlice({ topic }: { topic: Topic }) {
     figSeen += 1;
     return figSeen;
   };
+  const visible = topic.subtopics.slice(0, shown);
+  const next = topic.subtopics[shown];
   return (
     <div>
       <div className="section-label">Topic {topic.number}</div>
       <div className="section-title">
         <MathPlain text={topic.title} />
       </div>
-      {topic.subtopics.map((sub) => (
+      {stepping && (
+        <div role="status" aria-label={`Section ${shown} of ${total}`} style={{ display: 'flex', alignItems: 'center', gap: 8, margin: '4px 0 12px', fontSize: 12, fontWeight: 700, color: 'var(--text2)' }}>
+          <span>Section {Math.min(shown, total)} of {total}</span>
+          <span aria-hidden="true" style={{ display: 'flex', gap: 4, flex: 1 }}>
+            {topic.subtopics.map((s, i) => (
+              <span key={s.number} style={{ flex: 1, maxWidth: 28, height: 4, borderRadius: 2, background: i < shown ? 'var(--u-good)' : 'var(--border)' }} />
+            ))}
+          </span>
+        </div>
+      )}
+      {visible.map((sub) => (
         <Beat key={sub.number}>
-          <div className="subtopic-heading">
+          <div className="subtopic-heading" id={`sec-${topic.number}-${sub.number}`}>
             <span className="subtopic-num">{sub.number}</span>
             <h3>
               <MathPlain text={sub.title} />
@@ -68,12 +126,26 @@ export function TopicSlice({ topic }: { topic: Topic }) {
           <MiniCheck questions={sub.miniCheck.questions} subTitle={sub.title} topicNum={topic.number} subAbbr={sub.abbr} />
         </Beat>
       ))}
-      {topic.activeRecall && topic.activeRecall.length > 0 && (
+      {next && (
+        // The break between sections: what's done, what's next, one button.
+        <div className="g-in" style={{ marginTop: 20, padding: 14, borderRadius: 14, background: 'var(--surface)', border: '1px solid var(--border)', display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <div style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 13, fontWeight: 700, color: 'var(--u-good)' }}>
+            <Check size={14} /> Section {topic.subtopics[shown - 1]?.number} done
+          </div>
+          <div style={{ fontSize: 14, color: 'var(--text2)' }}>
+            Next: <b style={{ color: 'var(--text)' }}>{next.number} <MathPlain text={next.title} inline /></b>
+          </div>
+          <button className="beat-next" onClick={openNext} style={{ justifyContent: 'center' }}>
+            Continue <ChevronRight size={16} />
+          </button>
+        </div>
+      )}
+      {allShown && topic.activeRecall && topic.activeRecall.length > 0 && (
         <Beat>
           <RecallDeck items={topic.activeRecall} />
         </Beat>
       )}
-      {topic.pulseCheck && (
+      {allShown && topic.pulseCheck && (
         <Beat>
           <div className="mini-check" style={{ borderLeft: '3px solid var(--green-deep)', marginTop: 32 }}>
             <div className="mini-check-header">

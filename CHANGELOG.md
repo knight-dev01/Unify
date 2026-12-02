@@ -5,6 +5,15 @@ All notable changes to Unify Learn.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.47.0] - 2026-12-02
+
+### Added
+- **Notes, section by section.** A topic with two or more sections (1.1, 1.2…) now opens one section at a time. Each ends with a "Continue" step that says which section is done and what's next, and a "Section 2 of 4" bar under the topic title shows where the student is. Opened sections stay open, and how far they got is remembered on the device. Recall cards and the pulse check come after the last section, and "Mark Topic Complete" appears once it's reached. Topics already completed, author previews, older versions and print show everything at once. Reason: a long topic was one very long scroll on a phone, with no sense of progress and no natural place to stop.
+- **Lecturer check on every week.** The week header shows a yellow clock "Not yet checked by a lecturer" until a lecturer of the course marks the week Reviewed, then "Checked by <name>". An edit made after the check brings the clock back until they review again. "Needs changes" counts as not checked. Reason: students can tell which contributor-written notes a lecturer has looked at.
+
+### Not changed
+- Fonts and colours stay as they are.
+
 ## [2.46.0] - 2026-12-02
 
 ### Changed
