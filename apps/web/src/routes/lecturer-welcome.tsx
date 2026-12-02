@@ -185,7 +185,7 @@ export default function LecturerWelcomeRoute() {
                 </button>
               );
             })}
-            {!results.length && <div className="t-13 muted">No course matches that. Check the code, or tell the Unify team from Me → Help.</div>}
+            {!results.length && <div className="t-13 muted">No course matches that. Check the code, or tell the Unify Learn team from Me → Help.</div>}
           </div>
           <button className="btn btn--amber btn--block" disabled={busy} onClick={() => void addCourses()}>{busy ? 'Adding…' : picks.size ? `Done · add ${picks.size} course${picks.size === 1 ? '' : 's'}` : 'Next'}</button>
         </Card>

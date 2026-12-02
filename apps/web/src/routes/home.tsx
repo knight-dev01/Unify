@@ -773,7 +773,7 @@ export default function HomeRoute() {
   // (role-gated pages would bounce everyone else straight back to Home).
   const updateSlides: UpdateSlide[] = liveUpdates.map((u) => {
     const linkOk = canOpenLink(u.link, profile?.role, isAdmin);
-    return { id: 'live-' + u.id, pose: u.pose, tag: 'From Unify', title: u.title, body: u.body, to: linkOk && u.link && u.link.startsWith('/') ? u.link : undefined, href: u.link && u.link.startsWith('https://') ? u.link : undefined, cta: u.cta || 'Open' };
+    return { id: 'live-' + u.id, pose: u.pose, tag: 'From Unify Learn', title: u.title, body: u.body, to: linkOk && u.link && u.link.startsWith('/') ? u.link : undefined, href: u.link && u.link.startsWith('https://') ? u.link : undefined, cta: u.cta || 'Open' };
   });
   // Continue-where-you-stopped leads the slideshow, opening the exact topic.
   if (resume && resume.course && profile?.role !== 'student') {

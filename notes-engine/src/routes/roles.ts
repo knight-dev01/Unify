@@ -122,7 +122,7 @@ router.post("/admin/role-grants", requireAuth, async (req: Request, res: Respons
     const { error } = await sb.from("role_grants").insert(row);
     if (error && (error as { code?: string }).code !== "23505") throw error;
     const what = d.role === "level_admin" ? `level admin for ${row.department} ${row.level}` : d.role === "hod" ? `head of department for ${row.department}` : `dean for ${row.faculty}`;
-    await notify([target.id], "New role on Unify", `You're now ${what}.`, d.role === "level_admin" ? "/hoc/requests" : "/reports");
+    await notify([target.id], "New role on Unify Learn", `You're now ${what}.`, d.role === "level_admin" ? "/hoc/requests" : "/reports");
     res.json({ ok: true, name: target.first_name || "" });
   } catch (e) {
     dbFail(res, e);
@@ -355,7 +355,7 @@ router.get("/admin/overview", requireAuth, async (req: Request, res: Response) =
         { key: "flags", label: "Attendance marks questioned, unread", n: flags, to: "/notifications" },
       ],
       modules: [
-        { key: "classlists", label: "Class lists", lines: [`${lists} class${lists === 1 ? "" : "es"} uploaded`, `${entries} students listed, ${claimed} on Unify`] },
+        { key: "classlists", label: "Class lists", lines: [`${lists} class${lists === 1 ? "" : "es"} uploaded`, `${entries} students listed, ${claimed} on Unify Learn`] },
         { key: "attendance", label: "Attendance (last 7 days)", lines: [`${sessionsWeek} register${sessionsWeek === 1 ? "" : "s"} taken`, `${marksWeek} students marked`], to: "/reports" },
         { key: "timetable", label: "Timetable (last 7 days)", lines: [`${changesWeek} class${changesWeek === 1 ? "" : "es"} cancelled, moved or unconfirmed`] },
         { key: "lecturers", label: "Lecturer posts (last 7 days)", lines: [`${postsWeek} post${postsWeek === 1 ? "" : "s"} to students`] },
@@ -366,7 +366,7 @@ router.get("/admin/overview", requireAuth, async (req: Request, res: Response) =
       ],
       setup: [
         !cal.semester_start ? { label: "Set the semester calendar (Week 1 start) so Home shows the week and attendance files by week", to: "module:session" } : null,
-        levelAdmins === 0 ? { label: "No level admins yet: class rep requests come only to Unify admins", to: "/admin-roles" } : null,
+        levelAdmins === 0 ? { label: "No level admins yet: class rep requests come only to Unify Learn admins", to: "/admin-roles" } : null,
         lists === 0 ? { label: "No class lists uploaded yet: registers can't show who's absent", to: "" } : null,
       ].filter(Boolean),
       calendar: { start: cal.semester_start || null, weeks: Number(cal.semester_weeks) || 12, semester: cal.current_semester || "" },

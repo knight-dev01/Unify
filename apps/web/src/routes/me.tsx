@@ -44,7 +44,7 @@ function SupportRow() {
     }).catch(() => {});
   }, []);
   if (!number) return null;
-  const text = encodeURIComponent(`Hello Unify support! I need help with the app (v${APP_VERSION}).`);
+  const text = encodeURIComponent(`Hello Unify Learn support! I need help with the app (v${APP_VERSION}).`);
   return (
     <a
       href={`https://wa.me/${number}?text=${text}`}
@@ -617,7 +617,7 @@ export default function MeRoute() {
             <input value={dName} onChange={(e) => setDName(e.target.value)} style={{ width: '100%', padding: 10, marginTop: 4, border: '1px solid var(--border)', borderRadius: 10, fontSize: 14, display: 'block' }} />
           </label>
           {isHoc ? (
-            <div style={{ fontSize: 11, color: 'var(--text2)' }}>Your class is locked while you're Head of Class. Contact Unify support to change it.</div>
+            <div style={{ fontSize: 11, color: 'var(--text2)' }}>Your class is locked while you're Head of Class. Contact Unify Learn support to change it.</div>
           ) : (
           <>
           <label style={{ fontSize: 12, fontWeight: 700 }}>
@@ -768,7 +768,7 @@ export default function MeRoute() {
           <Bug size={18} color="var(--u-good)" />
           <span>
             <span style={{ display: 'block', fontSize: 13, fontWeight: 700 }}>Report a bug</span>
-            <span style={{ display: 'block', fontSize: 12, color: 'var(--text2)', marginTop: 2 }}>Something broken or looking wrong? Tell the Unify team</span>
+            <span style={{ display: 'block', fontSize: 12, color: 'var(--text2)', marginTop: 2 }}>Something broken or looking wrong? Tell the Unify Learn team</span>
           </span>
         </span>
         <span aria-hidden="true" style={{ color: 'var(--text3)' }}>›</span>

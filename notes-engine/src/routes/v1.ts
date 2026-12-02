@@ -141,7 +141,7 @@ async function hocClassChangeBlocked(
     (k) => d[k] !== undefined && (d[k] ?? null) !== (p[k] ?? null)
   );
 }
-const HOC_CLASS_LOCKED = "Your class is locked while you're Head of Class. Contact Unify support to change it.";
+const HOC_CLASS_LOCKED = "Your class is locked while you're Head of Class. Contact Unify Learn support to change it.";
 
 // Streaks (weekends free, one forgiven weekday per 7 days): lib/streak.
 
@@ -479,24 +479,13 @@ router.post("/enrollments", requireAuth, async (req: Request, res: Response) => 
         }
       }
       // Contributor cap at the self-enroll path too: a contributor tapping
-      // Enroll on a 3rd course of a level gets a 403, not a 3rd course.
+      // Enroll on a 3rd course gets a 403, not a 3rd course. Only an admin
+      // can assign more (with a reason).
       if (kind === "teaching" && role === "contributor") {
-        const { data: lv } = await sb.from("course_levels").select("level").eq("course", code).limit(10);
-        const levels = ((lv ?? []) as { level: string }[]).map((r) => r.level);
-        if (levels.length) {
-          const { data: mine } = await sb.from("enrollments").select("course").eq("user_id", userId).eq("kind", "teaching").limit(100);
-          const mineCodes = ((mine ?? []) as { course: string }[]).map((r) => r.course).filter((c) => c !== code);
-          let inLevel = 0;
-          if (mineCodes.length) {
-            const { data: theirs } = await sb.from("course_levels").select("course,level").in("course", mineCodes);
-            for (const t of ((theirs ?? []) as { course: string; level: string }[])) {
-              if (levels.includes(t.level)) inLevel += 1;
-            }
-          }
-          if (inLevel >= 2) {
-            res.status(403).json({ error: "Contributor cap: at most 2 courses per level. Ask an admin to adjust your assignment." });
-            return;
-          }
+        const others = (await teachingCourses(userId)).filter((t) => t.course !== code);
+        if (others.length >= CONTRIBUTOR_CAP) {
+          res.status(403).json({ error: `Contributors write at most ${CONTRIBUTOR_CAP} courses. Ask an admin if you should take on more.` });
+          return;
         }
       }
       const { error } = await sb
@@ -1665,24 +1654,24 @@ router.get("/admin/role-requests", requireAuth, async (req: Request, res: Respon
   }
 });
 
-// Contributor cap: at most 2 teaching courses per level. Lecturers are
-// exempt (they teach whole departments); contributors are capped so one
-// account can't sprawl across a faculty.
-async function teachingCountsByLevel(userId: string): Promise<Record<string, number>> {
-  const sb = supabaseAdmin();
-  const { data: taking } = await sb.from("enrollments").select("course").eq("user_id", userId).eq("kind", "teaching");
-  const courses = ((taking ?? []) as { course: string }[]).map((r) => r.course);
-  if (!courses.length) return {};
-  const { data: links } = await sb.from("course_levels").select("course,level").in("course", courses);
-  const counts: Record<string, number> = {};
-  const seen = new Set<string>();
-  for (const l of ((links ?? []) as { course: string; level: string }[])) {
-    const k = `${l.course}::${l.level}`;
-    if (seen.has(k)) continue;
-    seen.add(k);
-    counts[l.level] = (counts[l.level] || 0) + 1;
-  }
-  return counts;
+// Contributor cap (Contributor Studio handoff): at most 2 teaching courses per
+// contributor in total, across all levels. Lecturers are exempt (they teach
+// whole departments). Only an admin can go past it, and only with a written
+// reason (why this person is qualified), kept on the enrollment row.
+const CONTRIBUTOR_CAP = 2;
+const overCapReason = z.string().trim().min(10, "Give a reason of at least 10 characters.").max(500);
+async function teachingCourses(userId: string): Promise<{ course: string; reason: string | null }[]> {
+  const { data, error } = await supabaseAdmin().from("enrollments").select("course,over_cap_reason").eq("user_id", userId).eq("kind", "teaching").limit(100);
+  if (error) throw error;
+  return ((data ?? []) as { course: string; over_cap_reason: string | null }[]).map((r) => ({ course: r.course, reason: r.over_cap_reason }));
+}
+// The 409 the admin screens turn into a caution dialog asking for a reason.
+function overCapRefusal(res: Response, name: string, current: string[]): void {
+  res.status(409).json({
+    error: `${name} already has ${current.length} course${current.length === 1 ? "" : "s"} (${current.join(", ")}). Contributors normally write at most ${CONTRIBUTOR_CAP}. Give a reason to assign more.`,
+    code: "over_cap",
+    existing: current,
+  });
 }
 
 // Applicant decision fan-out: push + email alongside the bell row the
@@ -1749,22 +1738,17 @@ router.post("/admin/role-requests/:id", requireAuth, async (req: Request, res: R
     // Enroll requested teaching courses, honoring the contributor cap.
     const { data: prof } = await sb.from("profiles").select("role").eq("id", r.user_id).single();
     const isContributor = (prof as { role?: string } | null)?.role === "contributor";
-    const counts = isContributor ? await teachingCountsByLevel(r.user_id) : {};
-    const { data: links } = await sb.from("course_levels").select("course,level").in("course", r.courses.length ? r.courses : ["__none__"]);
-    const levelOf: Record<string, string> = {};
-    for (const l of ((links ?? []) as { course: string; level: string }[])) {
-      if (!levelOf[l.course]) levelOf[l.course] = l.level;
-    }
+    const held = new Set(isContributor ? (await teachingCourses(r.user_id)).map((t) => t.course) : []);
     const granted: string[] = [];
     const capped: string[] = [];
     for (const c of r.courses) {
-      const lv = levelOf[c] || r.level || "";
-      if (isContributor && lv && (counts[lv] || 0) >= 2) {
+      if (held.has(c)) continue;
+      if (isContributor && held.size >= CONTRIBUTOR_CAP) {
         capped.push(c);
         continue;
       }
       granted.push(c);
-      if (isContributor && lv) counts[lv] = (counts[lv] || 0) + 1;
+      held.add(c);
     }
     if (granted.length) {
       await sb.from("enrollments").upsert(
@@ -1775,7 +1759,7 @@ router.post("/admin/role-requests/:id", requireAuth, async (req: Request, res: R
     await sb.from("role_requests").update({ status: "approved", decided_at: new Date().toISOString() }).eq("id", r.id);
     const label = r.role === "lecturer" ? "Lecturer" : "Contributor";
     const approveBody = granted.length
-      ? `Approved! You teach ${granted.join(", ")}.${capped.length ? ` Held back by the 2-per-level cap: ${capped.join(", ")}.` : ""} Open the Studio to begin.`
+      ? `Approved! You teach ${granted.join(", ")}.${capped.length ? ` Contributors start with at most ${CONTRIBUTOR_CAP} courses, so ${capped.join(", ")} ${capped.length === 1 ? "is" : "are"} on hold; an admin can add more.` : ""} Open the Studio to begin.`
       : "Approved! Open the Studio to begin.";
     await sb.from("notifications").insert({
       user_id: r.user_id,
@@ -3432,7 +3416,7 @@ router.get("/admin/users/:id/courses", requireAuth, async (req: Request, res: Re
 router.put("/admin/users/:id/courses", requireAuth, async (req: Request, res: Response) => {
   const adminId = await requireAdminUser(req, res);
   if (!adminId) return;
-  const parsed = z.object({ courses: z.array(z.string().min(1).max(20)).max(10) }).safeParse(req.body);
+  const parsed = z.object({ courses: z.array(z.string().min(1).max(20)).max(10), overCapReason: overCapReason.optional() }).safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: "Invalid body", details: parsed.error.flatten() });
     return;
@@ -3448,28 +3432,43 @@ router.put("/admin/users/:id/courses", requireAuth, async (req: Request, res: Re
       res.status(400).json({ error: `Unknown course codes: ${bad.join(", ")}` });
       return;
     }
-    const { data: prof } = await sb.from("profiles").select("role").eq("id", req.params.id).single();
+    const { data: prof } = await sb.from("profiles").select("role,first_name").eq("id", req.params.id).single();
     const role = (prof as { role?: string } | null)?.role || "";
     const kind = role === "student" ? "taking" : "teaching";
-    // Contributor cap (2 teaching courses per level): enforced on direct
-    // assignment too, not just request approval. Lecturers are exempt.
-    if (kind === "teaching" && role === "contributor" && codes.length) {
-      const { data: links } = await sb.from("course_levels").select("course,level").in("course", codes);
-      const perLevel: Record<string, number> = {};
-      for (const l of ((links ?? []) as { course: string; level: string }[])) {
-        perLevel[l.level] = (perLevel[l.level] || 0) + 1;
-      }
-      const over = Object.entries(perLevel).filter(([, n]) => n > 2);
-      if (over.length) {
-        res.status(400).json({ error: `Contributor cap: at most 2 courses per level (${over.map(([lv]) => lv).join(", ")} exceed it).` });
-        return;
+    // Contributor cap (2 courses in total): past it, the admin must give a
+    // reason. Courses that already carry a reason keep it (their rows are
+    // left in place); the new reason goes on the courses past the first two.
+    // Lecturers are exempt.
+    const extra: Record<string, { over_cap_reason: string; over_cap_by: string; over_cap_at: string }> = {};
+    if (kind === "teaching" && role === "contributor") {
+      const before = await teachingCourses(req.params.id);
+      const had = new Map(before.map((t) => [t.course, t.reason]));
+      const plain = codes.filter((c) => !had.get(c));
+      if (plain.length > CONTRIBUTOR_CAP) {
+        if (!parsed.data.overCapReason) {
+          overCapRefusal(res, (prof as { first_name?: string } | null)?.first_name || "This contributor", before.map((t) => t.course));
+          return;
+        }
+        // Courses they already had come first, so the reason lands on the new ones.
+        const order = [...plain.filter((c) => had.has(c)), ...plain.filter((c) => !had.has(c))];
+        const at = new Date().toISOString();
+        for (const c of order.slice(CONTRIBUTOR_CAP)) extra[c] = { over_cap_reason: parsed.data.overCapReason, over_cap_by: adminId, over_cap_at: at };
       }
     }
-    await sb.from("enrollments").delete().eq("user_id", req.params.id).eq("kind", kind);
-    if (codes.length) {
-      const { error } = await sb
-        .from("enrollments")
-        .insert(codes.map((course) => ({ user_id: req.params.id, course, kind })));
+    // Drop the courses no longer in the list, then upsert the list. Rows that
+    // stay keep their columns (including an earlier reason); auto goes false
+    // because an admin chose these.
+    let drop = sb.from("enrollments").delete().eq("user_id", req.params.id).eq("kind", kind);
+    if (codes.length) drop = drop.not("course", "in", `(${codes.map((c) => `"${c}"`).join(",")})`);
+    const { error: dropErr } = await drop;
+    if (dropErr) throw dropErr;
+    // Two upserts, never one mixed batch: in a batch, rows missing the reason
+    // columns would have them written as NULL, wiping earlier reasons.
+    const plainRows = codes.filter((c) => !extra[c]).map((course) => ({ user_id: req.params.id, course, kind, auto: false }));
+    const reasonRows = codes.filter((c) => extra[c]).map((course) => ({ user_id: req.params.id, course, kind, auto: false, ...extra[course] }));
+    for (const rows of [plainRows, reasonRows]) {
+      if (!rows.length) continue;
+      const { error } = await sb.from("enrollments").upsert(rows, { onConflict: "user_id,course" });
       if (error) throw error;
     }
     res.json({ ok: true, courses: codes });
@@ -3480,7 +3479,7 @@ router.put("/admin/users/:id/courses", requireAuth, async (req: Request, res: Re
 
 // ---- Admin: course assignment (Review 4). Every course with who teaches it
 // ("11 courses, 3 unassigned"), and an Assign action. Lecturers and
-// contributors can be assigned; contributors keep the 2-per-level cap.
+// contributors can be assigned; contributors keep the 2-course limit (more only with a reason).
 router.get("/admin/course-assignments", requireAuth, async (req: Request, res: Response) => {
   const adminId = await requireAdminUser(req, res);
   if (!adminId) return;
@@ -3527,7 +3526,7 @@ router.get("/admin/course-assignments", requireAuth, async (req: Request, res: R
 router.post("/admin/courses/:code/assign", requireAuth, async (req: Request, res: Response) => {
   const adminId = await requireAdminUser(req, res);
   if (!adminId) return;
-  const parsed = z.object({ userId: z.string().uuid() }).safeParse(req.body);
+  const parsed = z.object({ userId: z.string().uuid(), overCapReason: overCapReason.optional() }).safeParse(req.body);
   const code = cleanCode(decodeURIComponent(req.params.code));
   if (!parsed.success || !code) {
     res.status(400).json({ error: "Pass { userId } for a real course." });
@@ -3545,16 +3544,20 @@ router.post("/admin/courses/:code/assign", requireAuth, async (req: Request, res
       res.status(400).json({ error: "Only lecturers and contributors can be assigned a course." });
       return;
     }
+    let over: { over_cap_reason: string; over_cap_by: string; over_cap_at: string } | null = null;
     if (role === "contributor") {
-      const counts = await teachingCountsByLevel(parsed.data.userId);
-      const { data: links } = await sb.from("course_levels").select("level").eq("course", code);
-      const full = [...new Set(((links ?? []) as { level: string }[]).map((l) => l.level))].filter((lv) => (counts[lv] || 0) >= 2);
-      if (full.length) {
-        res.status(400).json({ error: `Contributor cap: they already write 2 courses in ${full.join(", ")}.` });
-        return;
+      const current = await teachingCourses(parsed.data.userId);
+      if (current.some((t) => t.course === code)) { res.json({ ok: true }); return; }
+      const plain = current.filter((t) => !t.reason);
+      if (plain.length >= CONTRIBUTOR_CAP) {
+        if (!parsed.data.overCapReason) {
+          overCapRefusal(res, (prof as { first_name?: string } | null)?.first_name || "This contributor", current.map((t) => t.course));
+          return;
+        }
+        over = { over_cap_reason: parsed.data.overCapReason, over_cap_by: adminId, over_cap_at: new Date().toISOString() };
       }
     }
-    const { error } = await sb.from("enrollments").upsert({ user_id: parsed.data.userId, course: code, kind: "teaching" }, { onConflict: "user_id,course" });
+    const { error } = await sb.from("enrollments").upsert({ user_id: parsed.data.userId, course: code, kind: "teaching", ...(over || {}) }, { onConflict: "user_id,course" });
     if (error) throw error;
     await sb.from("notifications").insert({
       user_id: parsed.data.userId,
@@ -3582,41 +3585,24 @@ router.delete("/admin/courses/:code/assign/:userId", requireAuth, async (req: Re
 });
 
 // ---- Admin: contributor-cap audit. Lists every contributor holding more
-// than 2 teaching courses in any level (legacy rows predate the gate).
-// POST { trim: true } unassigns the excess, keeping the two earliest per
-// level. Lecturers are exempt and never listed.
+// than 2 teaching courses that carry no admin reason (rows from before the
+// limit, or from when it was 2 per level). POST { trim: true } unassigns the
+// excess, keeping the two earliest of those; courses with a reason are never
+// touched. Lecturers are exempt and never listed.
 async function capViolations(): Promise<{ user_id: string; name: string; email: string; level: string; courses: string[] }[]> {
   const sb = supabaseAdmin();
   const { data: contribs } = await sb.from("profiles").select("id,first_name,email").eq("role", "contributor").limit(500);
   const users = ((contribs ?? []) as { id: string; first_name: string; email: string }[]);
   if (!users.length) return [];
-  const ids = users.map((u) => u.id);
-  const { data: teaching } = await sb.from("enrollments").select("user_id,course").in("user_id", ids).eq("kind", "teaching").limit(5000);
-  const byUser: Record<string, string[]> = {};
-  for (const t of ((teaching ?? []) as { user_id: string; course: string }[])) {
-    (byUser[t.user_id] = byUser[t.user_id] || []).push(t.course);
+  const { data: teaching, error } = await sb.from("enrollments").select("user_id,course,over_cap_reason").in("user_id", users.map((u) => u.id)).eq("kind", "teaching").limit(5000);
+  if (error) throw error;
+  const plainBy: Record<string, string[]> = {};
+  for (const t of ((teaching ?? []) as { user_id: string; course: string; over_cap_reason: string | null }[])) {
+    if (!t.over_cap_reason) (plainBy[t.user_id] = plainBy[t.user_id] || []).push(t.course);
   }
-  const allCourses = [...new Set(Object.values(byUser).flat())];
-  let levelOf: Record<string, string[]> = {};
-  if (allCourses.length) {
-    const { data: links } = await sb.from("course_levels").select("course,level").in("course", allCourses);
-    for (const l of ((links ?? []) as { course: string; level: string }[])) {
-      (levelOf[l.course] = levelOf[l.course] || []).push(l.level);
-    }
-  }
-  const out: { user_id: string; name: string; email: string; level: string; courses: string[] }[] = [];
-  for (const u of users) {
-    const perLevel: Record<string, string[]> = {};
-    for (const c of byUser[u.id] || []) {
-      for (const lv of levelOf[c] || ["Unscoped"]) {
-        (perLevel[lv] = perLevel[lv] || []).push(c);
-      }
-    }
-    for (const [lv, cs] of Object.entries(perLevel)) {
-      if (cs.length > 2) out.push({ user_id: u.id, name: u.first_name || "Unnamed", email: u.email || "", level: lv, courses: cs });
-    }
-  }
-  return out;
+  return users
+    .filter((u) => (plainBy[u.id] || []).length > CONTRIBUTOR_CAP)
+    .map((u) => ({ user_id: u.id, name: u.first_name || "Unnamed", email: u.email || "", level: "All levels", courses: plainBy[u.id].sort() }));
 }
 
 router.get("/admin/cap-audit", requireAuth, async (req: Request, res: Response) => {
@@ -3633,7 +3619,7 @@ router.post("/admin/cap-audit", requireAuth, async (req: Request, res: Response)
   const adminId = await requireAdminUser(req, res);
   if (!adminId) return;
   if ((req.body as { trim?: unknown } | null)?.trim !== true) {
-    res.status(400).json({ error: "Pass { trim: true } to unassign the excess (keeps earliest two per level)." });
+    res.status(400).json({ error: "Pass { trim: true } to unassign the excess (keeps the earliest two; courses with a reason stay)." });
     return;
   }
   try {
@@ -3641,17 +3627,11 @@ router.post("/admin/cap-audit", requireAuth, async (req: Request, res: Response)
     const violations = await capViolations();
     let trimmed = 0;
     for (const v of violations) {
-      // Earliest two stay: enrollments carry no timestamp, so course code
-      // order is the deterministic stand-in.
-      const drop = [...v.courses].sort().slice(2);
-      if (!drop.length) continue;
-      // Only drop rows in THIS level scope: match by the violation's level
-      // through course_levels to avoid touching other levels' courses.
-      const { data: links } = await sb.from("course_levels").select("course").in("course", drop).eq("level", v.level === "Unscoped" ? "__none__" : v.level);
-      const inScope = new Set(((links ?? []) as { course: string }[]).map((r) => r.course));
-      const targets = v.level === "Unscoped" ? drop.filter((c) => !inScope.size || !inScope.has(c)) : drop.filter((c) => inScope.has(c));
+      // Earliest two stay: enrollments carry no order of assignment that is
+      // reliable here, so course code order is the deterministic stand-in.
+      const targets = v.courses.slice(CONTRIBUTOR_CAP);
       if (!targets.length) continue;
-      const { error } = await sb.from("enrollments").delete().eq("user_id", v.user_id).eq("kind", "teaching").in("course", targets);
+      const { error } = await sb.from("enrollments").delete().eq("user_id", v.user_id).eq("kind", "teaching").is("over_cap_reason", null).in("course", targets);
       if (error) throw error;
       trimmed += targets.length;
     }
@@ -4112,7 +4092,7 @@ router.put("/admin/updates", requireAuth, async (req: Request, res: Response) =>
   // Links must stay inside the app (a path) or be https, never javascript: and friends.
   const bad = parsed.data.updates.find((u) => u.link && !(u.link.startsWith("/") && !u.link.startsWith("//") && !u.link.includes("\\")) && !u.link.startsWith("https://"));
   if (bad) {
-    res.status(400).json({ error: "A link must start with / (inside Unify) or https://" });
+    res.status(400).json({ error: "A link must start with / (inside Unify Learn) or https://" });
     return;
   }
   try {

@@ -186,7 +186,7 @@ export default function TimetableRoute() {
           <Card style={{ alignItems: 'center', textAlign: 'center' }}>
             <BoxBoy pose="peeking" width={110} />
             <div className="t-15 w-6">No courses yet</div>
-            <div className="t-13 muted">{isLecturer ? 'The courses you teach show here with their class times once the Unify team adds them.' : 'Join your courses and their class times show up here.'}</div>
+            <div className="t-13 muted">{isLecturer ? 'The courses you teach show here with their class times once the Unify Learn team adds them.' : 'Join your courses and their class times show up here.'}</div>
             {!isLecturer && <Link to={ROUTES.findCourses} className="btn btn--amber">Manage courses</Link>}
           </Card>
           <EmptyDay label={DAY_LONG[day]} nowMin={day === today ? nowMin : null} />

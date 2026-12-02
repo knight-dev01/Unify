@@ -153,7 +153,7 @@ export default function CourseDetailRoute() {
         <BackButton to={backTo} />
         <div style={{ display: 'flex', justifyContent: 'center' }}><BoxBoy pose="peeking" width={90} /></div>
         <h1 style={{ fontFamily: 'var(--fd)', fontWeight: 800, fontSize: 20, marginTop: 12 }}>We can't find {courseCode}</h1>
-        <p style={{ color: 'var(--text2)', fontSize: 14, margin: '8px 0 20px' }}>The link may be old, or the course isn't on Unify yet.</p>
+        <p style={{ color: 'var(--text2)', fontSize: 14, margin: '8px 0 20px' }}>The link may be old, or the course isn't on Unify Learn yet.</p>
         <Link to="/courses/find" className="btn btn--amber">Manage courses</Link>
       </div>
     );

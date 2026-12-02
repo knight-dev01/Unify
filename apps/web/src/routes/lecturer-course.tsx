@@ -162,7 +162,7 @@ function Report({ course }: { course: string }) {
             {data.weeks.map((w) => <button key={w.week} className={`chip chip--sm${pick.week === w.week ? ' chip--on' : ''}`} onClick={() => setPickWeek(w.week)}>Week {w.week}</button>)}
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginBottom: 12 }}>
-            {[[String(data.students), 'students taking it on Unify'], [String(pick.studied), `studied Week ${pick.week}`], [pick.quizAvg == null ? '–' : `${pick.quizAvg}%`, 'quiz average'], [String(pick.quizTakers), 'took the quiz']].map(([n, l]) => (
+            {[[String(data.students), 'students taking it on Unify Learn'], [String(pick.studied), `studied Week ${pick.week}`], [pick.quizAvg == null ? '–' : `${pick.quizAvg}%`, 'quiz average'], [String(pick.quizTakers), 'took the quiz']].map(([n, l]) => (
               <Card key={l} pad={14} style={{ gap: 2 }}><span style={{ fontFamily: 'var(--fd)', fontWeight: 900, fontSize: 28 }}>{n}</span><span className="t-12 muted">{l}</span></Card>
             ))}
           </div>
@@ -280,7 +280,7 @@ function Attendance({ course }: { course: string }) {
             <div key={`${s.matric}-${i}`} className="row" style={{ gap: 10, padding: '12px 16px' }}>
               <div className="grow stack" style={{ gap: 2 }}>
                 <div className="t-15 w-6">{s.name}</div>
-                <div className="t-13 muted">{[s.matric, s.onUnify ? '' : 'Not on Unify yet'].filter(Boolean).join(' · ')}</div>
+                <div className="t-13 muted">{[s.matric, s.onUnify ? '' : 'Not on Unify Learn yet'].filter(Boolean).join(' · ')}</div>
               </div>
               <span className="t-13 w-7" style={{ color: s.pct != null && s.pct < 50 ? 'var(--u-red, #dc2626)' : s.pct != null && s.pct < 75 ? 'var(--u-warn-ink, #92400e)' : 'var(--u-good)' }}>
                 {s.attended}/{data.held}{s.pct != null ? ` · ${s.pct}%` : ''}

@@ -70,7 +70,7 @@ export default function ClassContributorsRoute() {
                     ))}
                   </div>
                 ) : (
-                  <div className="t-13" style={{ color: 'var(--u-warn-ink, #b45309)' }}>Nobody is writing this course yet. Know someone who is good at it? Tell the Unify team from Me → Help and they'll bring them on.</div>
+                  <div className="t-13" style={{ color: 'var(--u-warn-ink, #b45309)' }}>Nobody is writing this course yet. Know someone who is good at it? Tell the Unify Learn team from Me → Help and they'll bring them on.</div>
                 )}
               </Card>
             ))}

@@ -13,6 +13,7 @@ import { Bars, Donut, Spark } from '../components/Charts';
 import BackButton from '../components/BackButton';
 import Drop from '../components/Drop';
 import { describeError } from '../lib/errors';
+import { withOverCapReason } from '../lib/overCap';
 import AdminContentPanel from './admin/content';
 import PerformancePanel from './admin/performance';
 import HomeUpdatesPanel from './admin/updates';
@@ -127,7 +128,7 @@ export default function AdminRoute() {
     try {
       const res = await api.capTrim();
       setViolations((res.remaining || []) as { user_id: string; name: string; email: string; level: string; courses: string[] }[]);
-      setSuccess(`Trimmed ${res.trimmed} excess assignment${res.trimmed === 1 ? '' : 's'} (earliest two per level kept).`);
+      setSuccess(`Trimmed ${res.trimmed} excess assignment${res.trimmed === 1 ? '' : 's'} (earliest two kept; courses with a reason stay).`);
     } catch (err) {
       setError(describeError(err, 'trim that'));
     } finally {
@@ -159,7 +160,7 @@ export default function AdminRoute() {
       setRequests((prev) => prev.filter((r) => r.id !== id));
       setSuccess(
         approve
-          ? `Approved.${res.granted?.length ? ` Teaching: ${res.granted.join(', ')}.` : ''}${res.capped?.length ? ` Held by 2-per-level cap: ${res.capped.join(', ')}.` : ''}`
+          ? `Approved.${res.granted?.length ? ` Teaching: ${res.granted.join(', ')}.` : ''}${res.capped?.length ? ` On hold (2-course limit): ${res.capped.join(', ')}. Assign them from Course assignment with a reason if needed.` : ''}`
           : 'Request declined. The applicant keeps student access.'
       );
       await refresh();
@@ -205,7 +206,9 @@ export default function AdminRoute() {
     setAssignBusy(true);
     setError('');
     try {
-      const res = await api.adminSetUserCourses(id, next);
+      // Past a contributor's 2-course limit this asks for a reason first.
+      const res = await withOverCapReason((reason) => api.adminSetUserCourses(id, next, reason));
+      if (!res) return;
       setAssigned(res.courses);
       setSuccess(`Assigned ${res.courses.length} course${res.courses.length === 1 ? '' : 's'}.`);
     } catch (err) {
@@ -1002,7 +1005,7 @@ export default function AdminRoute() {
       <Module id="requests" openId={openModule}>
       <div style={card}>
         <div style={{ fontSize: 12, color: 'var(--text2)', marginBottom: 8 }}>
-          Lecturer/contributor applications. Approve grants the role + teaching courses (contributor 2-per-level cap enforced); both sides notify by bell + email.
+          Lecturer/contributor applications. Approve grants the role + teaching courses (contributors get at most 2; more only from Course assignment with a reason); both sides notify by bell + email.
         </div>
         <div style={{ display: 'flex', gap: 6, marginBottom: 8 }}>
           {(['pending', 'history'] as const).map((t) => (
@@ -1182,23 +1185,13 @@ export default function AdminRoute() {
                 </button>
                 {courseMgr === u.id && (
                   <div style={{ marginTop: 8, background: 'var(--surface2)', border: '1px solid var(--border)', borderRadius: 10, padding: 10 }}>
-                    {(() => {
-                      const byLevel: Record<string, string[]> = {};
-                      for (const c of assigned) {
-                        const lv = (courses.find((x) => x.code === c)?.levels || [])[0] || 'Unscoped';
-                        (byLevel[lv] = byLevel[lv] || []).push(c);
-                      }
-                      const groups = Object.entries(byLevel).sort();
-                      return groups.length ? (
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: 4, marginBottom: 8 }}>
-                          {groups.map(([lv, cs]) => (
-                            <div key={lv} style={{ fontSize: 12, color: cs.length >= 2 ? 'var(--u-good)' : 'var(--text2)', fontWeight: 700 }}>
-                              {lv}: {cs.length}/2 {cs.length >= 2 ? '✓' : '· assign 2 per level'}
-                            </div>
-                          ))}
-                        </div>
-                      ) : null;
-                    })()}
+                    {u.role === 'contributor' && (
+                      // Contributors write at most 2 courses in total; more
+                      // only with a reason (the save asks for it).
+                      <div style={{ fontSize: 12, fontWeight: 700, marginBottom: 8, color: assigned.length > 2 ? 'var(--u-warn-ink, #b45309)' : assigned.length === 2 ? 'var(--u-good)' : 'var(--text2)' }}>
+                        {assigned.length}/2 courses {assigned.length === 2 ? '✓' : assigned.length > 2 ? '· over the limit (needs a reason)' : '· up to 2'}
+                      </div>
+                    )}
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}>
                       {assigned.length === 0 && <span style={{ fontSize: 12, color: 'var(--text2)' }}>None assigned — reaches nothing.</span>}
                       {assigned.map((c) => (
@@ -1266,7 +1259,7 @@ export default function AdminRoute() {
                         });
                       })()}
                     </div>
-                    <div style={{ fontSize: 11, color: 'var(--text2)', marginTop: 6 }}>Catalog only — typos impossible. Contributors cap at 2 per level (server-enforced).</div>
+                    <div style={{ fontSize: 11, color: 'var(--text2)', marginTop: 6 }}>Catalog only — typos impossible. Contributors write at most 2 courses; going past asks for a reason.</div>
                   </div>
                 )}
               </div>
@@ -1284,7 +1277,7 @@ export default function AdminRoute() {
       <Module id="capaudit" openId={openModule}>
       <div style={card}>
         <div style={{ fontSize: 12, color: 'var(--text2)', marginBottom: 8 }}>
-          Contributors holding more than 2 teaching courses in any level (legacy rows predate the server gate). Trim keeps the earliest two per level.
+          Contributors holding more than 2 courses with no reason given (from before the limit, or when it was 2 per level). Trim keeps the earliest two; courses assigned with a reason are never touched.
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
           {violations.length === 0 && <div style={{ color: 'var(--text2)', fontSize: 13, textAlign: 'center', padding: 20 }}>Everyone complies — no excess assignments.</div>}
@@ -1298,7 +1291,7 @@ export default function AdminRoute() {
         </div>
         {violations.length > 0 && (
           <button
-            onClick={() => setConfirm({ title: `Trim ${violations.length} violation${violations.length === 1 ? '' : 's'}?`, body: 'Excess teaching assignments are removed (earliest two per level kept). This cannot be undone.', label: 'Trim excess', run: () => void trimAudit() })}
+            onClick={() => setConfirm({ title: `Trim ${violations.length} violation${violations.length === 1 ? '' : 's'}?`, body: 'Courses past the first two without a reason are unassigned (earliest two kept). This cannot be undone.', label: 'Trim excess', run: () => void trimAudit() })}
             disabled={trimming}
             style={{ ...primaryBtn, width: '100%', marginTop: 10, opacity: trimming ? 0.6 : 1 }}
           >

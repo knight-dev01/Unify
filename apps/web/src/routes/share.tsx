@@ -82,7 +82,7 @@ export default function ShareRoute() {
             Shared notes only live for a while — that is what makes them special. Join free and the whole library stays open.
           </p>
           <Link to="/auth" style={{ display: 'inline-block', padding: '12px 28px', background: 'var(--u-amber)', color: 'var(--u-black)', borderRadius: 9999, textDecoration: 'none', fontWeight: 800, borderBottom: '4px solid #c69a1a' }}>
-            Join Unify free <ArrowRight size={16} style={{ verticalAlign: -3 }} />
+            Join Unify Learn free <ArrowRight size={16} style={{ verticalAlign: -3 }} />
           </Link>
         </div>
       );
@@ -171,7 +171,7 @@ export default function ShareRoute() {
           </button>
         ) : (
           <Link to="/auth" style={{ display: 'inline-block', padding: '12px 28px', borderRadius: 9999, background: 'var(--u-amber)', color: 'var(--u-black)', textDecoration: 'none', fontWeight: 800, fontSize: 14, borderBottom: '4px solid #c69a1a' }}>
-            Join Unify free
+            Join Unify Learn free
           </Link>
         )}
       </div>

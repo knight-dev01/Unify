@@ -572,7 +572,7 @@ export default function Layout() {
       {pushPrompt && (
         <ConfirmModal
           title="Get nudged for new notes?"
-          body="Unify can buzz this device the moment your authors publish — weeks, announcements and role updates, even with the app closed. You can switch it off anytime in Profile."
+          body="Unify Learn can buzz this device the moment your authors publish — weeks, announcements and role updates, even with the app closed. You can switch it off anytime in Profile."
           confirmLabel="Allow"
           cancelLabel="Not now"
           tone="go"

@@ -5,6 +5,14 @@ All notable changes to Unify Learn.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.46.0] - 2026-12-02
+
+### Changed
+- **Contributors write at most 2 courses in total** (was 2 per level), as in the Contributor Studio handoff. This applies to self-enrolling, request approval (extra courses go on hold) and admin assignment.
+- **Admins can go past the limit, with a reason.** Assigning a 3rd course to a contributor, from Course assignment or the user's course list, shows a caution dialog with their current courses and asks why the person is qualified (at least 10 characters). The reason, the admin and the time are saved on that assignment (migration 0066).
+- Cap audit: only courses with no reason count. Trim keeps the earliest two and never removes a course assigned with a reason. The user's course list shows "x/2 courses" in place of the per-level counts.
+- **"Unify Learn" everywhere, never "Unify" alone.** The short "Unify." wordmark was removed. App text, server messages and notifications now say "Unify Learn" (for example "Tell the Unify Learn team", "Join Unify Learn free", "Not on Unify Learn yet"), and the home-screen app name is "Unify Learn".
+
 ## [2.45.5] - 2026-12-02
 
 ### Fixed

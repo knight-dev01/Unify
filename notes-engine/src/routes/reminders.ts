@@ -86,7 +86,7 @@ const reminderSchema = z.object({
     .string()
     .trim()
     .max(300)
-    .refine((v) => v === "" || (v.startsWith("/") && !v.startsWith("//") && !v.includes("\\")) || v.startsWith("https://"), "A link must start with / (inside Unify) or https://")
+    .refine((v) => v === "" || (v.startsWith("/") && !v.startsWith("//") && !v.includes("\\")) || v.startsWith("https://"), "A link must start with / (inside Unify Learn) or https://")
     .optional(),
   audience: z.enum(["all", "students", "lecturers", "staff"]),
   sendAt: TIME,

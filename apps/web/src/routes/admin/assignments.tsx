@@ -4,6 +4,7 @@ import { api, type AdminUser } from '../../lib/api';
 import { errorToast } from '../../lib/errors';
 import { toastSuccess } from '../../lib/toast';
 import { askConfirm } from '../../lib/dialog';
+import { withOverCapReason } from '../../lib/overCap';
 import { SectionSkeleton } from '../../components/Skeletons';
 
 // Admin › Course assignment (Review 4): every course and whether someone
@@ -39,7 +40,9 @@ export default function AdminAssignments() {
   const assign = async (code: string, u: AdminUser) => {
     setBusy(true);
     try {
-      await api.adminAssignCourse(code, u.id);
+      // Past a contributor's 2-course limit this asks for a reason first.
+      const done = await withOverCapReason((reason) => api.adminAssignCourse(code, u.id, reason));
+      if (!done) return;
       toastSuccess(`${u.first_name || 'They'} now teach${u.role === 'contributor' ? '' : 'es'} ${code}.`);
       setPicking('');
       setPickQ('');

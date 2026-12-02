@@ -61,7 +61,7 @@ export default function ContributorWelcomeRoute() {
         <Card style={{ alignItems: 'center', textAlign: 'center', marginTop: 8 }}>
           <BoxBoy pose="peeking" width={110} />
           <div className="t-15 w-6">This is for contributors</div>
-          <div className="t-13 muted">Contributors are chosen by the Unify team, who assign them their courses.</div>
+          <div className="t-13 muted">Contributors are chosen by the Unify Learn team, who assign them their courses.</div>
         </Card>
       </div>
     );

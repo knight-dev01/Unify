@@ -197,7 +197,7 @@ export default function ScannerRoute() {
               <button
                 className="btn btn--amber btn--sm"
                 onClick={() => {
-                  const msg = `Unify attendance code for ${reg.session?.course}: ${reg.session?.code}. Open Unify, tap My pass, then "Online class? Enter the code" and type this code. It works for the next ${Math.max(1, Math.ceil(rotateIn / 60))} minutes.`;
+                  const msg = `Unify Learn attendance code for ${reg.session?.course}: ${reg.session?.code}. Open Unify Learn, tap My pass, then "Online class? Enter the code" and type this code. It works for the next ${Math.max(1, Math.ceil(rotateIn / 60))} minutes.`;
                   void navigator.clipboard.writeText(msg).then(() => toastSuccess('Copied. Paste it in the meeting chat.')).catch(() => errorToast(new Error('Copying was blocked. Select the code and copy it yourself.'), 'copy the code'));
                 }}
               >
@@ -249,7 +249,7 @@ export default function ScannerRoute() {
           {mode === 'online' && (
             <>
               <MeetLinkField value={meetLink} onChange={setMeetLink} label="Meeting link (students get it with the notice)" />
-              <div className="t-12 muted">Students are told the class is live. You share a code in the meeting chat; they type it in Unify to be marked present. The code lasts 10 minutes at a time.</div>
+              <div className="t-12 muted">Students are told the class is live. You share a code in the meeting chat; they type it in Unify Learn to be marked present. The code lasts 10 minutes at a time.</div>
             </>
           )}
           <Label>Open for</Label>
@@ -300,7 +300,7 @@ export default function ScannerRoute() {
           <Label>{reg.session.open ? 'Not marked yet' : 'Absent'} ({reg.absent.length})</Label>
           <ListCard style={{ marginTop: 8 }}>
             {reg.absent.map((a) => (
-              <ListRow key={a.entryId} title={a.name} sub={[a.matric, a.joined ? (a.notTaking ? `Hasn't added ${reg.session?.course || 'this course'} on Unify` : '') : 'Not on Unify yet'].filter(Boolean).join(' · ')} />
+              <ListRow key={a.entryId} title={a.name} sub={[a.matric, a.joined ? (a.notTaking ? `Hasn't added ${reg.session?.course || 'this course'} on Unify Learn` : '') : 'Not on Unify Learn yet'].filter(Boolean).join(' · ')} />
             ))}
           </ListCard>
         </section>
@@ -409,7 +409,7 @@ function PassScanner({ session, presentCount, enrolled, ofWhat, closesIn, busy, 
       <div role="status" aria-live="polite" style={{ width: '100%', maxWidth: 320, minHeight: 64, display: 'flex', flexDirection: 'column', gap: 6 }}>
         {(msg || !results.length) && (
           <div className="t-13" style={{ color: msg ? 'var(--u-red, #dc2626)' : undefined, opacity: msg ? 1 : 0.7 }}>
-            {msg || 'Students open My pass in Unify and hold it up to your camera. A few can hold theirs up together.'}
+            {msg || 'Students open My pass in Unify Learn and hold it up to your camera. A few can hold theirs up together.'}
           </div>
         )}
         {results.map((r, i) => {

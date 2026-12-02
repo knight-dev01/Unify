@@ -631,8 +631,8 @@ export const api = {
     apiFetch<{ users: AdminUser[] }>(`/v1/admin/users?q=${encodeURIComponent(q)}&role=${encodeURIComponent(role)}`),
   adminCourseAssignments: () =>
     apiFetch<{ courses: { code: string; title: string; levels: string[]; semesters: string[]; assignees: { id: string; name: string; role: string }[] }[] }>('/v1/admin/course-assignments'),
-  adminAssignCourse: (code: string, userId: string) =>
-    apiFetch<{ ok: boolean }>(`/v1/admin/courses/${encodeURIComponent(code)}/assign`, { method: 'POST', body: JSON.stringify({ userId }) }),
+  adminAssignCourse: (code: string, userId: string, overCapReason?: string) =>
+    apiFetch<{ ok: boolean }>(`/v1/admin/courses/${encodeURIComponent(code)}/assign`, { method: 'POST', body: JSON.stringify({ userId, overCapReason }) }),
   adminUnassignCourse: (code: string, userId: string) =>
     apiFetch<{ ok: boolean }>(`/v1/admin/courses/${encodeURIComponent(code)}/assign/${userId}`, { method: 'DELETE' }),
   adminContributors: (f: { level?: string; department?: string; q?: string } = {}) =>
@@ -641,8 +641,8 @@ export const api = {
     apiFetch<{ ok: boolean }>(`/v1/admin/users/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }),
   adminUserCourses: (id: string) =>
     apiFetch<{ courses: { course: string; kind: string }[] }>(`/v1/admin/users/${id}/courses`),
-  adminSetUserCourses: (id: string, courses: string[]) =>
-    apiFetch<{ ok: boolean; courses: string[] }>(`/v1/admin/users/${id}/courses`, { method: 'PUT', body: JSON.stringify({ courses }) }),
+  adminSetUserCourses: (id: string, courses: string[], overCapReason?: string) =>
+    apiFetch<{ ok: boolean; courses: string[] }>(`/v1/admin/users/${id}/courses`, { method: 'PUT', body: JSON.stringify({ courses, overCapReason }) }),
   adminSetSemester: (semester: string, calendar?: { start?: string; weeks?: number }) =>
     apiFetch<{ ok: boolean; currentSemester: string }>('/v1/admin/settings/semester', { method: 'PUT', body: JSON.stringify({ semester, ...(calendar || {}) }) }),
   adminPromote: () =>

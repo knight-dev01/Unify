@@ -55,7 +55,7 @@ function targetsFor(x: Awaited<ReturnType<typeof load>>): Target[] {
   const { me, admin, grants, teaching } = x;
   if (!me) return [];
   const out: Target[] = [];
-  if (admin) out.push({ scope: "all", label: "Everyone on Unify" });
+  if (admin) out.push({ scope: "all", label: "Everyone on Unify Learn" });
   for (const g of grants) {
     if (g.role === "dean") out.push({ scope: "faculty", faculty: g.faculty, label: g.faculty });
     if (g.role === "hod") out.push({ scope: "department", department: g.department, label: g.department });
@@ -197,7 +197,7 @@ router.delete("/livewire/:id", requireAuth, async (req: Request, res: Response) 
     const { data } = await sb.from("live_wires").select("id,author_id").eq("id", req.params.id).maybeSingle();
     const w = data as { id: string; author_id: string | null } | null;
     if (!w) return fail(res, 404, "That live wire is gone.");
-    if (w.author_id !== x.me.id && !x.admin) return fail(res, 403, "Only the sender or a Unify admin can end it.");
+    if (w.author_id !== x.me.id && !x.admin) return fail(res, 403, "Only the sender or a Unify Learn admin can end it.");
     const { error } = await sb.from("live_wires").update({ cancelled_at: new Date().toISOString() }).eq("id", w.id);
     if (error) throw error;
     res.json({ ok: true });

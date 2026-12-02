@@ -196,7 +196,7 @@ export default function NotificationsRoute() {
       {confirmClear && (
         <ConfirmModal
           title="Clear all notifications?"
-          body={notes.some((n) => n.pinned) ? "This removes every notification except pinned messages from Unify. It can't be undone." : "This removes every notification from your list. It can't be undone."}
+          body={notes.some((n) => n.pinned) ? "This removes every notification except pinned messages from Unify Learn. It can't be undone." : "This removes every notification from your list. It can't be undone."}
           confirmLabel="Clear all"
           busy={clearing}
           onConfirm={() => void clearAll()}

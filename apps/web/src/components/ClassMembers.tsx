@@ -26,7 +26,7 @@ export default function ClassMembers() {
       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
         <Users size={16} />
         <Label>Class members</Label>
-        {members && <span className="t-13 muted" style={{ marginLeft: 'auto' }}>{members.length} on Unify</span>}
+        {members && <span className="t-13 muted" style={{ marginLeft: 'auto' }}>{members.length} on Unify Learn</span>}
       </div>
       {members === undefined && <div className="t-13 muted">Loading your classmates…</div>}
       {members && members.length > FIRST && (

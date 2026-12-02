@@ -42,7 +42,7 @@ export default function ReportsRoute() {
           {data.classes.map((c) => (
             <Card key={`${c.department}-${c.level}`} style={{ gap: 8 }}>
               <div className="t-15 w-7">{c.department} · {c.level}</div>
-              <div className="t-13 muted">{c.students} students on the class list · {c.onUnify} on Unify</div>
+              <div className="t-13 muted">{c.students} students on the class list · {c.onUnify} on Unify Learn</div>
               {c.courses.length === 0 ? (
                 <div className="t-13 muted">No attendance taken yet.</div>
               ) : (

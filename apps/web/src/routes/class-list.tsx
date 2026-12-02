@@ -78,7 +78,7 @@ export default function ClassListRoute() {
       </div>
       {data.list && (
         <div className="t-13 muted" style={{ marginTop: 8 }}>
-          {live.length} students · {joined} on Unify · only you, your co-reps and the lecturers of your courses see this list
+          {live.length} students · {joined} on Unify Learn · only you, your co-reps and the lecturers of your courses see this list
         </div>
       )}
 

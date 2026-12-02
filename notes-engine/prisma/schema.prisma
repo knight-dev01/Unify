@@ -138,6 +138,10 @@ model Enrollment {
   kind      String   @default("taking")
   auto      Boolean  @default(false)
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  // Admin's written reason for a contributor course past the 2-course limit.
+  overCapReason String?   @map("over_cap_reason")
+  overCapBy     String?   @map("over_cap_by") @db.Uuid
+  overCapAt     DateTime? @map("over_cap_at") @db.Timestamptz(6)
 
   @@id([userId, course])
   @@map("enrollments")

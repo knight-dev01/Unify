@@ -45,7 +45,7 @@ export function detectEnv(): Env {
 export type GuideKind = 'blocked' | 'unsupported' | 'dismissed' | 'failed';
 export type Guide = { title: string; lead: string; steps: string[]; foot: string };
 
-const FOOT = 'You will still get every notice on the bell inside Unify and by email. Push only adds the lock-screen buzz.';
+const FOOT = 'You will still get every notice on the bell inside Unify Learn and by email. Push only adds the lock-screen buzz.';
 
 export function pushGuide(kind: GuideKind, env: Env = detectEnv()): Guide {
   const { os, browser, standalone } = env;
@@ -53,22 +53,22 @@ export function pushGuide(kind: GuideKind, env: Env = detectEnv()): Guide {
   if (kind === 'unsupported') {
     if (browser === 'inapp')
       return {
-        title: 'Open Unify in your browser',
+        title: 'Open Unify Learn in your browser',
         lead: 'This view (inside Facebook, Instagram or WhatsApp) cannot show notifications.',
         steps: [os === 'ios' ? 'Tap the share or ⋯ icon, then "Open in Safari".' : 'Tap the ⋮ menu, then "Open in browser" (Chrome).', 'Sign in again there and turn notifications on in Profile.'],
         foot: FOOT,
       };
     if (os === 'ios' && !standalone)
       return {
-        title: 'Add Unify to your Home Screen first',
+        title: 'Add Unify Learn to your Home Screen first',
         lead: 'iPhones only allow notifications for apps added to the Home Screen (iOS 16.4 or newer).',
-        steps: ['In Safari, tap the Share button.', 'Choose "Add to Home Screen", then Add.', 'Open Unify from the new icon, go to Profile and turn on Push notifications.', 'Tap Allow when iOS asks.'],
+        steps: ['In Safari, tap the Share button.', 'Choose "Add to Home Screen", then Add.', 'Open Unify Learn from the new icon, go to Profile and turn on Push notifications.', 'Tap Allow when iOS asks.'],
         foot: FOOT,
       };
     return {
       title: 'This browser cannot send notifications',
       lead: 'It does not support web push (or it is in private mode).',
-      steps: ['Open Unify in the latest Chrome, Edge, Firefox or Safari.', 'Leave private or incognito mode, which blocks notifications.'],
+      steps: ['Open Unify Learn in the latest Chrome, Edge, Firefox or Safari.', 'Leave private or incognito mode, which blocks notifications.'],
       foot: FOOT,
     };
   }
@@ -82,12 +82,12 @@ export function pushGuide(kind: GuideKind, env: Env = detectEnv()): Guide {
     firefox: ['Click the lock icon left of the address bar.', 'Next to "Receive notifications", remove the Blocked setting (click the x).', 'Reload and press the button again. Firefox only asks after a tap.'],
     safari:
       os === 'ios'
-        ? ['Open Settings, then Notifications, then Unify.', 'Turn on Allow Notifications.', 'If Unify is not listed, add it to the Home Screen first and open it from there.']
+        ? ['Open Settings, then Notifications, then Unify Learn.', 'Turn on Allow Notifications.', 'If Unify Learn is not listed, add it to the Home Screen first and open it from there.']
         : ['Open Safari, then Settings, then Websites, then Notifications.', 'Set this site to Allow.', 'Reload and press the button again.'],
     samsung: ['Tap the ☰ menu, then Settings, then Sites and downloads, then Notifications.', 'Find this site and set it to Allow.', 'Come back and press the button again.'],
     brave: ['Brave blocks push by default. Open brave://settings/privacy.', 'Turn on "Use Google services for push messaging", then relaunch.', 'Click the lock icon, set Notifications to Allow, and press the button again.'],
     opera: ['Click the lock icon left of the address bar.', 'Set Notifications to Allow.', 'Reload and press the button again.'],
-    inapp: ['Open Unify in your normal browser (Chrome or Safari) first.'],
+    inapp: ['Open Unify Learn in your normal browser (Chrome or Safari) first.'],
     other: ["Open this site's permissions from the address bar, set Notifications to Allow, then reload."],
   };
 
@@ -107,8 +107,8 @@ export function pushGuide(kind: GuideKind, env: Env = detectEnv()): Guide {
       lead: 'Permission is fine, but the browser could not finish setting up push.',
       steps: [
         'Check your internet connection and try again.',
-        browser === 'brave' ? 'In Brave, turn on "Use Google services for push messaging" in brave://settings/privacy.' : 'Reload Unify, then press "Turn on" again.',
-        'If it keeps failing, use another browser or add Unify to your Home Screen.',
+        browser === 'brave' ? 'In Brave, turn on "Use Google services for push messaging" in brave://settings/privacy.' : 'Reload Unify Learn, then press "Turn on" again.',
+        'If it keeps failing, use another browser or add Unify Learn to your Home Screen.',
       ],
       foot: FOOT,
     };

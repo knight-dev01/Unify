@@ -93,7 +93,7 @@ const passToken = (studentId: string, w: number) => `UP1.${studentId}.${w}.${pas
 const PASS_RE = /^UP1\.([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.(\d{1,12})\.([A-Za-z0-9_-]{16})$/i;
 function readPass(token: string): { id: string } | { error: string } {
   const m = PASS_RE.exec(token.trim());
-  if (!m) return { error: "That isn't a Unify pass. Ask them to open My pass in the app." };
+  if (!m) return { error: "That isn't a Unify Learn pass. Ask them to open My pass in the app." };
   const [, id, wRaw, sig] = m;
   const w = Number(wRaw);
   const want = Buffer.from(passSig(id.toLowerCase(), w));
@@ -915,7 +915,7 @@ router.get("/attendance/sessions/:id/register.csv", requireAuth, async (req: Req
     for (const p of [...reg.present].sort((a, b) => a.name.localeCompare(b.name))) {
       lines.push([p.name, p.matric, "Present", how[p.method] || p.method, lagos(p.at), p.by, p.onList === null ? "" : p.onList ? "Yes" : "No"].map(esc).join(","));
     }
-    for (const a of reg.absent) lines.push([a.name, a.matric, "Absent", a.notTaking ? "Hasn't added this course on Unify" : "", "", "", "Yes"].map(esc).join(","));
+    for (const a of reg.absent) lines.push([a.name, a.matric, "Absent", a.notTaking ? "Hasn't added this course on Unify Learn" : "", "", "", "Yes"].map(esc).join(","));
     const day = new Date(s.opens_at).toLocaleDateString("en-CA", { timeZone: "Africa/Lagos" });
     const file = `${s.course_code.replace(/\s+/g, "")}-register-${day}.csv`;
     res.setHeader("Content-Type", "text/csv; charset=utf-8");
@@ -1060,7 +1060,7 @@ router.post("/attendance/sessions/:id/scan", requireAuth, async (req: Request, r
       } else {
         const { data: ps } = await sb.from("profiles").select("id").eq("attendance_matric", matric).limit(5);
         const ids = ((ps ?? []) as { id: string }[]).map((r) => r.id);
-        if (!ids.length) return fail(res, 404, `No student has set up ${matric} in Unify yet. Check the number.`);
+        if (!ids.length) return fail(res, 404, `No student has set up ${matric} in Unify Learn yet. Check the number.`);
         const inCourse = await takers(ids);
         if (inCourse.length > 1) return fail(res, 409, `More than one account uses ${matric}. Scan their pass instead.`);
         studentId = inCourse[0] || ids[0];

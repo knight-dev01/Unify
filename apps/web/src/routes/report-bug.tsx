@@ -61,7 +61,7 @@ export default function ReportBugRoute() {
         <Card style={{ alignItems: 'center', textAlign: 'center', gap: 10 }}>
           <BoxBoy pose="thumbsUp" width={110} />
           <Display size={24}>Thanks, we've got it</Display>
-          <div className="t-14 muted">Your report went straight to the Unify team. We'll look into it and fix it in an update.</div>
+          <div className="t-14 muted">Your report went straight to the Unify Learn team. We'll look into it and fix it in an update.</div>
           <Link to={from || ROUTES.home} className="btn btn--amber btn--block">Back to where I was</Link>
         </Card>
       </div>

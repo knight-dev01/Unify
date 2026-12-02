@@ -584,7 +584,7 @@ export async function ensureDefaultAdmin(): Promise<void> {
   const sb = supabaseAdmin();
   const finish = async (id: string) => {
     const { error } = await sb.from("profiles").upsert(
-      { id, first_name: "Unify Admin", email: DEFAULT_ADMIN_EMAIL, role: "admin", is_admin: true },
+      { id, first_name: "Unify Learn Admin", email: DEFAULT_ADMIN_EMAIL, role: "admin", is_admin: true },
       { onConflict: "id" }
     );
     if (error) throw error;
@@ -596,7 +596,7 @@ export async function ensureDefaultAdmin(): Promise<void> {
       email: DEFAULT_ADMIN_EMAIL,
       password: DEFAULT_ADMIN_PASSWORD,
       email_confirm: true,
-      user_metadata: { display_name: "Unify Admin" },
+      user_metadata: { display_name: "Unify Learn Admin" },
     });
     if (error) throw error;
     const newId = (data as { user?: { id?: string } } | null)?.user?.id;
