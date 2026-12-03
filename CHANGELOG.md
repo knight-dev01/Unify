@@ -5,6 +5,11 @@ All notable changes to Unify Learn.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.47.2] - 2026-12-03
+
+### Fixed
+- **Render blueprint sync works again.** v2.47.1 added `region: frankfurt` to `render.yaml`, but the blueprint manages the original `unify-api` service (Oregon), and Render can't change an existing service's region, so the sync failed. The line is removed. The live API is `unify-api-eu` in Frankfurt, created separately in v2.35.1, and its settings are managed in its own dashboard. The CORS and build-command changes stay.
+
 ## [2.47.1] - 2026-12-03
 
 ### Security

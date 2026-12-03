@@ -6,10 +6,11 @@ services:
   - type: web
     name: unify-api
     runtime: node
-    # Frankfurt, the same region as the database, and the closest Render region
-    # to students in Nigeria. The live API moved here in v2.35.1 (unify-api-eu);
-    # Oregon (the default) added ~300 ms per request plus ~140 ms per database trip.
-    region: frankfurt
+    # No region here: this blueprint manages the original unify-api service
+    # (Oregon), and Render can't move an existing service, so a region line
+    # makes every blueprint sync fail (it did in v2.47.1). The live API is
+    # unify-api-eu in Frankfurt, next to the database, created on its own in
+    # v2.35.1; its settings (including CORS_ORIGIN) live in its dashboard.
     rootDir: notes-engine
     plan: free
     buildCommand: npm install && node scripts/check-env.js && npx prisma generate && (npx prisma migrate resolve --rolled-back 0027_hoc_attendance || true) && npx prisma migrate deploy && npm run build
