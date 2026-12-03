@@ -6,9 +6,13 @@ services:
   - type: web
     name: unify-api
     runtime: node
+    # Frankfurt, the same region as the database, and the closest Render region
+    # to students in Nigeria. The live API moved here in v2.35.1 (unify-api-eu);
+    # Oregon (the default) added ~300 ms per request plus ~140 ms per database trip.
+    region: frankfurt
     rootDir: notes-engine
     plan: free
-    buildCommand: npm install && node scripts/check-env.js && npx prisma generate && npx prisma migrate resolve --rolled-back 0027_hoc_attendance || true && npx prisma migrate deploy && npm run build
+    buildCommand: npm install && node scripts/check-env.js && npx prisma generate && (npx prisma migrate resolve --rolled-back 0027_hoc_attendance || true) && npx prisma migrate deploy && npm run build
     startCommand: npm start
     healthCheckPath: /healthz
     autoDeploy: true
@@ -26,7 +30,7 @@ services:
       - key: DIRECT_URL
         sync: false # Supabase direct :5432 (prisma migrate deploy)
       - key: CORS_ORIGIN
-        value: https://unify-virid.vercel.app
+        value: https://unifylearn.app,https://www.unifylearn.app,https://unify-virid.vercel.app
       - key: ADMIN_EMAILS
         sync: false # comma-separated bootstrap admins, e.g. you@lasu.edu.ng
       - key: ANTHROPIC_API_KEY

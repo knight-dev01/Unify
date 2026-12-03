@@ -1,7 +1,7 @@
 {
-  "buildCommand": "npm --prefix apps/web run build",
+  "buildCommand": "node scripts/malware-scan.mjs . && npm --prefix apps/web run build",
   "outputDirectory": "apps/web/dist",
-  "installCommand": "npm --prefix apps/web install --no-audit --no-fund",
+  "installCommand": "node scripts/malware-scan.mjs . && npm --prefix apps/web install --no-audit --no-fund",
   "framework": "vite",
   "redirects": [
     {

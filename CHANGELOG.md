@@ -5,6 +5,14 @@ All notable changes to Unify Learn.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.47.1] - 2026-12-03
+
+### Security
+- **Vercel refuses to install or build if the malware scan finds anything.** `vercel.json` now runs `scripts/malware-scan.mjs` before `npm install` and before the build. Reason: on 28 Nov the hidden `init` payload came back in the frontend repo (DIBBLS/Unify, commit d95be3f) with `node init` added to the build script, so every Vercel deploy since then ran it. With this guard, an infected tree stops before any project code runs and never reaches production. The partner repo gets the same change in its cleanup commit.
+
+### Changed
+- `render.yaml` matches the live setup: the API runs in Frankfurt, the same region as the database (it moved in v2.35.1 as unify-api-eu). CORS allows unifylearn.app and www.unifylearn.app as well as the Vercel address. The build command's migration step is in brackets, so `|| true` no longer hides a failed install or env check.
+
 ## [2.47.0] - 2026-12-02
 
 ### Added
