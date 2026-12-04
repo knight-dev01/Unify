@@ -709,7 +709,7 @@ export const api = {
   capTrim: () =>
     apiFetch<{ ok: boolean; trimmed: number; remaining: unknown[] }>('/v1/admin/cap-audit', { method: 'POST', body: JSON.stringify({ trim: true }) }),
   contributions: () =>
-    apiFetch<{ courses: { course: string; level: string; semester: string; assigned: boolean; topics: number; versions: number; totalTopics: number }[] }>('/v1/contributions'),
+    apiFetch<{ courses: { course: string; level: string; semester: string; assigned: boolean; topics: number; versions: number; totalTopics: number; weeksLive?: number; weeksChecked?: number }[] }>('/v1/contributions'),
   uploadAvatar: (image: string) =>
     apiFetch<{ ok: boolean; avatarUrl: string }>('/v1/avatar', { method: 'POST', body: JSON.stringify({ image }) }),
   setAvatarUrl: (url: string) =>

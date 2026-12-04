@@ -245,7 +245,7 @@ function CourseCard({ index, course, title, staff, priority, semWeek }: {
 // materials for it, when they've shared some) and open student reports.
 function AuthorNextUp({ courses }: { courses: string[] }) {
   const [rows, setRows] = useState<{ course: string; next: number; material: string }[]>([]);
-  const [reports, setReports] = useState(0);
+  const [reports, setReports] = useState<{ course: string; week: number; topic: string; text: string; reason: string }[]>([]);
   useEffect(() => {
     let gone = false;
     (async () => {
@@ -261,11 +261,11 @@ function AuthorNextUp({ courses }: { courses: string[] }) {
         }
       }
       if (!gone) setRows(out);
-      api.contentReports().then((r) => { if (!gone) setReports(r.reports.filter((x) => x.status === 'open').length); }).catch(() => {});
+      api.contentReports().then((r) => { if (!gone) setReports(r.reports.filter((x) => x.status === 'open')); }).catch(() => {});
     })();
     return () => { gone = true; };
   }, [courses.join('|')]);
-  if (!rows.length && !reports) return null;
+  if (!rows.length && !reports.length) return null;
   return (
     <div style={{ margin: '16px 16px 0', display: 'flex', flexDirection: 'column', gap: 8 }}>
       <h2 style={{ fontFamily: 'var(--fd)', fontWeight: 800 }}>Next up</h2>
@@ -278,11 +278,15 @@ function AuthorNextUp({ courses }: { courses: string[] }) {
           <ChevronRight size={16} color="var(--u-good)" />
         </Link>
       ))}
-      {reports > 0 && (
-        <Link to="/content-reports" style={{ padding: 12, background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 12, display: 'flex', gap: 10, alignItems: 'center', textDecoration: 'none', color: 'var(--text)' }}>
-          <span style={{ flex: 1 }}>
+      {reports.length > 0 && (
+        <Link to="/content-reports" style={{ minWidth: 0, padding: 12, background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 12, display: 'flex', gap: 10, alignItems: 'center', textDecoration: 'none', color: 'var(--text)' }}>
+          <span style={{ flex: 1, minWidth: 0 }}>
             <span style={{ display: 'block', fontWeight: 800, fontSize: 14 }}>Student reports</span>
-            <span style={{ display: 'block', fontSize: 12, color: 'var(--text2)' }}>{reports} to look at</span>
+            <span style={{ display: 'block', fontSize: 12, color: 'var(--text2)' }}>{reports.length} to look at</span>
+            {/* C01: quote an open report so the fix is clear without opening it. */}
+            <span style={{ display: 'block', fontSize: 12, marginTop: 4, color: 'var(--text)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              {reports[0].course} · Week {reports[0].week}{reports[0].topic ? `, ${reports[0].topic}` : ''}: “{(reports[0].text || reports[0].reason || '').slice(0, 90)}”
+            </span>
           </span>
           <ChevronRight size={16} color="var(--u-good)" />
         </Link>
@@ -405,7 +409,7 @@ export default function HomeRoute() {
   const [teaching, setTeaching] = useState<string[]>([]);
   // Unread lecturer/contributor messages (contributor dashboard).
   const [unreadMsgs, setUnreadMsgs] = useState(0);
-  const [myContribs, setMyContribs] = useState<{ course: string; level: string; semester: string; assigned: boolean; topics: number; versions: number; totalTopics: number }[]>([]);
+  const [myContribs, setMyContribs] = useState<{ course: string; level: string; semester: string; assigned: boolean; topics: number; versions: number; totalTopics: number; weeksLive?: number; weeksChecked?: number }[]>([]);
   const [confirmUnenroll, setConfirmUnenroll] = useState<string | null>(null);
   const [unenrolling, setUnenrolling] = useState(false);
   // Waiting room: a student with a pending staff request sees application
@@ -706,6 +710,12 @@ export default function HomeRoute() {
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ fontWeight: 800, fontSize: 14 }}>{c.course}</div>
                     <div style={{ fontSize: 11, color: 'var(--text2)' }}>{[c.level, (c.semester || '').replace(' Semester', '')].filter(Boolean).join(' · ') || 'Unscoped'}</div>
+                    {(c.weeksLive || 0) > 0 && (
+                      <div style={{ fontSize: 11, marginTop: 2, color: 'var(--text2)' }}>
+                        {c.weeksLive} week{c.weeksLive === 1 ? '' : 's'} live · <span style={{ color: 'var(--u-good)', fontWeight: 700 }}>{c.weeksChecked || 0} checked by a lecturer</span>
+                        {(c.weeksLive || 0) - (c.weeksChecked || 0) > 0 && <> · <span style={{ color: 'var(--u-warn-ink, #92400e)', fontWeight: 700 }}>{(c.weeksLive || 0) - (c.weeksChecked || 0)} waiting</span></>}
+                      </div>
+                    )}
                   </div>
                   <div style={{ textAlign: 'right', fontSize: 11, color: 'var(--text2)' }}>
                     <div><strong style={{ color: 'var(--text)', fontSize: 14 }}>{c.totalTopics}</strong> note{c.totalTopics === 1 ? '' : 's'} live</div>

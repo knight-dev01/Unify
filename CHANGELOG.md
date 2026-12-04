@@ -5,6 +5,15 @@ All notable changes to Unify Learn.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.49.0] - 2026-12-04
+
+### Added
+- **Lecturer-checked count per course** (designer screen C01). Each course under "My courses" on the contributor and lecturer home now shows "N weeks live · N checked by a lecturer · N waiting". A week counts as checked only when a lecturer marked it reviewed after its newest version, the same rule as the yellow clock in v2.47.0. `GET /v1/contributions` returns `weeksLive` and `weeksChecked` per course (new `weekCheckCounts` in `routes/v1.ts`). If that lookup fails, the dashboard still loads and the line is left out.
+- **Student report preview** (C01). The "Student reports" card on the author home now quotes an open report ("MEE 301 · Week 2, Topic 1: “The worked example skips a step”"), so the fix is clear before opening it.
+
+### Changed
+- **How notes split into topics is now a visible choice** (C02). In AI Generate, the three options show as a list above Generate, each with a one-line explanation: *Use my headers* (recommended), *Let the AI decide* and *One topic at a time*. Before, they were hidden as a "Segmentation" dropdown under Advanced, which is now "Advanced (title, tags)". The option ids and the default are unchanged, so saved drafts keep their choice.
+
 ## [2.48.1] - 2026-12-04
 
 ### Changed

@@ -18,10 +18,12 @@ import { localGreeting } from '../../lib/naija';
 import type { UnifyNote } from '../../types/note';
 import { describeError } from '../../lib/errors';
 
+// C02: how raw notes split into topics, shown as a visible choice (it used
+// to hide in Advanced, so nearly everyone kept the default).
 const MODES = [
-  { id: 'whole-week-headers', label: 'Whole week, my headers (recommended)' },
-  { id: 'per-topic', label: 'Per-topic (one topic at a time)' },
-  { id: 'whole-week-ai', label: 'Whole week, AI decides boundaries' },
+  { id: 'whole-week-headers', label: 'Use my headers', sub: 'Recommended. Each header in your notes becomes a topic' },
+  { id: 'whole-week-ai', label: 'Let the AI decide', sub: 'It finds where each topic starts and ends' },
+  { id: 'per-topic', label: 'One topic at a time', sub: 'Paste and convert topic by topic' },
 ];
 
 const WORK_MSGS = ['Gathering your notes…', 'Structuring topics…', 'Building checks…'];
@@ -837,7 +839,7 @@ export default function StudioRoute() {
                 </span>
               </label>
               <details style={{ border: '1px solid var(--border)', borderRadius: 12, padding: '10px 14px' }}>
-                <summary style={{ fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>Advanced (title, tags, mode)</summary>
+                <summary style={{ fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>Advanced (title, tags)</summary>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginTop: 12 }}>
                   <label style={label}>
                     Week title
@@ -851,18 +853,30 @@ export default function StudioRoute() {
                     Tags (comma-separated)
                     <input value={tags} onChange={(e) => setTags(e.target.value)} placeholder="Turbine, Density, Torque" style={input} />
                   </label>
-                  <label style={label}>
-                    Segmentation
-                    <Drop
-                      value={mode}
-                      onChange={setMode}
-                      label="Segmentation"
-                      style={input}
-                      options={MODES.map((m) => ({ value: m.id, label: m.label }))}
-                    />
-                  </label>
                 </div>
               </details>
+              <div role="radiogroup" aria-label="How should it split into topics?" style={{ border: '1px solid var(--border)', borderRadius: 12, overflow: 'hidden' }}>
+                <div style={{ fontSize: 11, fontWeight: 800, letterSpacing: 1, color: 'var(--text3)', padding: '10px 14px 4px', textTransform: 'uppercase' }}>How should it split into topics?</div>
+                {MODES.map((m) => {
+                  const on = mode === m.id;
+                  return (
+                    <button
+                      key={m.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={on}
+                      onClick={() => setMode(m.id)}
+                      style={{ width: '100%', display: 'flex', gap: 12, alignItems: 'center', padding: '10px 14px', background: on ? 'var(--u-good-tint)' : 'var(--surface)', border: 'none', borderTop: '1px solid var(--border)', textAlign: 'left', color: 'var(--text)', cursor: 'pointer' }}
+                    >
+                      <span style={{ flex: 1, minWidth: 0 }}>
+                        <span style={{ display: 'block', fontWeight: 800, fontSize: 14 }}>{m.label}</span>
+                        <span style={{ display: 'block', fontSize: 12, color: 'var(--text2)' }}>{m.sub}</span>
+                      </span>
+                      <span aria-hidden style={{ width: 20, height: 20, borderRadius: 10, flexShrink: 0, boxSizing: 'border-box', border: on ? '6px solid var(--u-black)' : '1.5px solid var(--border)', background: '#fff' }} />
+                    </button>
+                  );
+                })}
+              </div>
               <button onClick={convert} style={{ padding: 14, background: 'var(--u-amber)', color: 'var(--u-black)', border: 'none', borderBottom: '4px solid #c69a1a', borderRadius: 16, fontWeight: 800, fontSize: 16, display: 'flex', justifyContent: 'center', gap: 8, alignItems: 'center' }}>
                 Generate note <ArrowRight size={18} />
               </button>

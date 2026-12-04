@@ -1237,6 +1237,30 @@ async function assembleWeekFresh(
   };
 }
 
+// Weeks live in a course, and how many of them a lecturer has marked
+// reviewed after the newest topic version (same rule as lecturerCheckFor).
+async function weekCheckCounts(code: string): Promise<{ weeksLive: number; weeksChecked: number }> {
+  try {
+    const sb = supabaseAdmin();
+    const [notes, reviews] = await Promise.all([
+      sb.from("topic_notes").select("week,created_at").in("course", courseVariants(code)).limit(5000),
+      sb.from("week_reviews").select("week,updated_at").in("course", courseVariants(code)).eq("status", "reviewed").limit(2000),
+    ]);
+    const newest = new Map<number, number>();
+    for (const n of ((notes.data ?? []) as { week: number; created_at: string }[])) {
+      newest.set(n.week, Math.max(newest.get(n.week) || 0, Date.parse(n.created_at) || 0));
+    }
+    const checked = new Set<number>();
+    for (const r of ((reviews.data ?? []) as { week: number; updated_at: string }[])) {
+      const n = newest.get(r.week);
+      if (n !== undefined && Date.parse(r.updated_at) >= n) checked.add(r.week);
+    }
+    return { weeksLive: newest.size, weeksChecked: checked.size };
+  } catch {
+    return { weeksLive: 0, weeksChecked: 0 };
+  }
+}
+
 // Contributor Studio handoff: a week shows a yellow clock until a lecturer
 // checks it. "Checked" needs a lecturer's "reviewed" (L13) made AFTER the
 // newest topic version, so a later edit puts the clock back until they look
@@ -1846,7 +1870,10 @@ router.get("/contributions", requireAuth, async (req: Request, res: Response) =>
       versions: byCourse[course]?.versions || 0,
       totalTopics: totalByCourse[course]?.size || 0,
     }));
-    res.json({ courses });
+    // Contributor dashboard (C01): weeks live and how many a lecturer has
+    // checked since their newest version, per course ("3 live · 2 checked").
+    const counts = await Promise.all(courses.map((c) => weekCheckCounts(c.course)));
+    res.json({ courses: courses.map((c, i) => ({ ...c, ...counts[i] })) });
   } catch (e) {
     res.status(500).json(dbError(e));
   }
