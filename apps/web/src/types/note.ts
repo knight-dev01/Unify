@@ -1,3 +1,5 @@
+import type { Sketch } from '../components/Sketch';
+
 // Lean Unify Note JSON — from notes-engine/samples/hand_authored_note.json + server.js SCHEMA_SPEC
 export type ContentBlock =
   | { type: 'paragraph'; text: string }
@@ -5,9 +7,11 @@ export type ContentBlock =
   | { type: 'formula'; label: string; equation: string; note?: string }
   | { type: 'symbol'; symbol: string; name: string; desc: string }
   | { type: 'insight'; text: string }
-  | { type: 'analogy'; text: string }
+  /** sketch: optional drag-and-drop shapes picture under the analogy. */
+  | { type: 'analogy'; text: string; sketch?: Sketch }
   | { type: 'workedExample'; eyebrow: string; title: string; given: string[]; steps: { label: string; title: string; body: string; math: string }[]; result: string }
-  | { type: 'diagram'; caption: string; description: string; imageRef: string | null };
+  /** mode picks what students see: an uploaded image (default), shapes drawn in the Studio, or Mermaid code. */
+  | { type: 'diagram'; caption: string; description: string; imageRef: string | null; mode?: 'image' | 'shapes' | 'code'; sketch?: Sketch; mermaid?: string };
 
 export type MiniCheckQuestion =
   | { type: 'mcq'; question: string; options: string[]; correctIndex: number }

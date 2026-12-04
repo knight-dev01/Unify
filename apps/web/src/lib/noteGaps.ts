@@ -23,7 +23,7 @@ function blockHasContent(b: ContentBlock): boolean {
     case 'workedExample':
       return filled(b.title) && b.steps.length > 0 && filled(b.result);
     case 'diagram':
-      return filled(b.caption) || filled(b.description);
+      return filled(b.caption) || filled(b.description) || hasFigure(b);
   }
 }
 
@@ -120,4 +120,11 @@ export function gapsSummary(gaps: string[], max = 3): string {
   if (!gaps.length) return '';
   const shown = gaps.slice(0, max).join('; ');
   return gaps.length > max ? `${shown}; and ${gaps.length - max} more` : shown;
+}
+
+/** True when a diagram block has something to draw: an image, shapes or Mermaid code (whichever its mode shows). */
+export function hasFigure(b: Extract<ContentBlock, { type: 'diagram' }>): boolean {
+  if (b.mode === 'shapes') return (b.sketch?.shapes.length || 0) > 0;
+  if (b.mode === 'code') return !!b.mermaid?.trim();
+  return !!b.imageRef;
 }

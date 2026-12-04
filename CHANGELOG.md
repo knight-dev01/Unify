@@ -5,6 +5,18 @@ All notable changes to Unify Learn.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.48.0] - 2026-12-04
+
+### Added
+- **Draw diagrams with shapes (drag and drop).** A Diagram block in the Studio now has three ways to make the figure: *Upload image*, *Draw with shapes* and *Diagram code (UML)*. With shapes, contributors drag boxes, rounded boxes, circles, decision diamonds, arrows, lines and labels onto a canvas (or tap a shape to drop it in the middle). They can move shapes, resize them with the green handle, bend and point arrows by their ends, type text inside, choose a fill colour, duplicate or delete shapes, and pick a short, medium or tall canvas. The drawing is saved in the note as plain shape data and shown to students as a sharp SVG on white, so it reads the same in light and dark mode. New `components/Sketch.tsx`.
+- **Analogy pictures.** An Analogy block can now have a picture drawn the same way (*Add a picture with shapes*), shown under the analogy text for students.
+- **Diagram code with Mermaid (UML).** Contributors can type a flowchart, UML sequence, class or state diagram, or an ER diagram as text, start from one of five templates, and see a live preview exactly as students will see it, with a clear message when the code has a mistake. It uses a Unify Learn theme (green, amber, black on white, Nunito) and `securityLevel: 'strict'`, so the output is sanitised. Mermaid (`mermaid@^11`, new dependency) loads only when a note actually has a code diagram, so the main bundle doesn't grow. New `components/MermaidDiagram.tsx`.
+
+### Changed
+- The Review checklist counts a diagram as done when it has an image, shapes or code, depending on the mode chosen. Before, only uploaded images counted. Its text now reads "… still need an image, shapes or code" and "All N diagrams are drawn".
+- Notes loaded from drafts, imports or AI output have their shapes and diagram code cleaned: unknown shape kinds and colours are dropped, sizes are clamped, there are at most 80 shapes per drawing, and code is cut at 5,000 characters. A bad paste can't break the reader.
+- Existing diagrams are unchanged: blocks without a mode still show their uploaded image.
+
 ## [2.47.2] - 2026-12-03
 
 ### Fixed

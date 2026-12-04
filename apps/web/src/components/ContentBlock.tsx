@@ -1,6 +1,11 @@
 import type { ContentBlock } from '../types/note';
 import Formula from './Formula';
 import { MathText, MathPlain } from './MathText';
+import { lazy, Suspense } from 'react';
+import { SketchView } from './Sketch';
+
+// Mermaid is large; it loads only when a note actually has a code diagram.
+const MermaidDiagram = lazy(() => import('./MermaidDiagram'));
 
 export function ContentBlockView({ block, fig }: { block: ContentBlock; fig?: number }) {
   switch (block.type) {
@@ -65,6 +70,11 @@ export function ContentBlockView({ block, fig }: { block: ContentBlock; fig?: nu
           <p>
             <MathPlain text={block.text} />
           </p>
+          {block.sketch && block.sketch.shapes.length > 0 && (
+            <div style={{ marginTop: 8 }}>
+              <SketchView sketch={block.sketch} label="Analogy picture" />
+            </div>
+          )}
         </div>
       );
     case 'workedExample':
@@ -114,7 +124,13 @@ export function ContentBlockView({ block, fig }: { block: ContentBlock; fig?: nu
     case 'diagram':
       return (
       <figure className="diagram-wrap">
-        {block.imageRef ? (
+        {block.mode === 'shapes' && block.sketch && block.sketch.shapes.length > 0 ? (
+          <SketchView sketch={block.sketch} label={block.caption} />
+        ) : block.mode === 'code' && block.mermaid?.trim() ? (
+          <Suspense fallback={<div style={{ padding: 16, fontSize: 12, color: 'var(--text3)' }}>Drawing diagram…</div>}>
+            <MermaidDiagram code={block.mermaid} label={block.caption} />
+          </Suspense>
+        ) : block.imageRef ? (
           <img src={block.imageRef} alt={block.caption} loading="lazy" style={{ display: 'block', width: '100%', aspectRatio: '16 / 9', objectFit: 'contain', background: '#fff', borderRadius: 8 }} />
         ) : (
             <div

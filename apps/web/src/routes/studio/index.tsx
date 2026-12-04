@@ -12,7 +12,7 @@ import { TopicSlice } from '../../components/TopicSlice';
 import { MathPlain } from '../../components/MathText';
 import EoqQuiz from '../../components/EoqQuiz';
 import { NoteBuilder, blankNote, normalizeNote, extractJsonPayload } from './NoteBuilder';
-import { noteGaps, gapsSummary, noteChecklist, type CheckGroup } from '../../lib/noteGaps';
+import { noteGaps, gapsSummary, noteChecklist, hasFigure, type CheckGroup } from '../../lib/noteGaps';
 import { api, type Material } from '../../lib/api';
 import { localGreeting } from '../../lib/naija';
 import type { UnifyNote } from '../../types/note';
@@ -954,7 +954,7 @@ export default function StudioRoute() {
               const diagrams = note.topics.flatMap((t) =>
                 t.subtopics.flatMap((s) => s.content.filter((b) => b.type === 'diagram'))
               );
-              const diagramsBare = diagrams.filter((b) => b.type === 'diagram' && !b.imageRef).length;
+              const diagramsBare = diagrams.filter((b) => b.type === 'diagram' && !hasFigure(b)).length;
               const formulas = note.topics.flatMap((t) =>
                 t.subtopics.flatMap((s) => s.content.filter((b) => b.type === 'formula'))
               ).length;
@@ -965,7 +965,7 @@ export default function StudioRoute() {
               const rows: { ok: boolean; text: string }[] = [
                 { ok: note.topics.length > 0, text: `${note.topics.length} topic${note.topics.length === 1 ? '' : 's'} in Part${lectures.length === 1 ? '' : 's'} ${lectures.join(', ')}` },
                 { ok: quizOk, text: quizOk ? `Quiz complete: 10 questions (${mcq} multiple choice + ${fitb} written)` : `Quiz short: ${note.eoq.questions.length}/10 (${mcq} multiple choice + ${fitb} written; needs 10 with at least 6 multiple choice)` },
-                { ok: diagramsBare === 0, text: diagrams.length ? (diagramsBare ? `${diagramsBare} diagram${diagramsBare === 1 ? '' : 's'} still need${diagramsBare === 1 ? 's' : ''} uploaded images` : `All ${diagrams.length} diagrams have images`) : 'No diagrams called for' },
+                { ok: diagramsBare === 0, text: diagrams.length ? (diagramsBare ? `${diagramsBare} diagram${diagramsBare === 1 ? '' : 's'} still need${diagramsBare === 1 ? 's' : ''} an image, shapes or code` : `All ${diagrams.length} diagrams are drawn`) : 'No diagrams called for' },
                 { ok: true, text: `${formulas} formula${formulas === 1 ? '' : 's'} — open each Reader preview to confirm the render` },
               ];
               return (

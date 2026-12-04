@@ -8,6 +8,8 @@ import Formula from '../../components/Formula';
 import { MathText } from '../../components/MathText';
 import VisualEquation, { parseLatex, type MNode } from '../../components/VisualEquation';
 import { uploadDiagram, } from '../../lib/storage';
+import { SketchEditor, blankSketch, sanitizeSketch } from '../../components/Sketch';
+import MermaidDiagram, { MERMAID_TEMPLATES } from '../../components/MermaidDiagram';
 import type {
   ContentBlock,
   EOQ,
@@ -220,6 +222,28 @@ export function extractJsonPayload(
 
 // Defensive normalizer for pasted external-AI JSON (and legacy weeks):
 // fills every field the reader and this editor touch, drops nothing.
+// Shapes and Mermaid code come in from drafts, imports and AI output:
+// keep only well-formed data so a bad paste can't break the reader.
+function cleanFigure(b: ContentBlock): ContentBlock {
+  if (!b || typeof b !== 'object') return b;
+  if (b.type === 'analogy') {
+    const { sketch, ...rest } = b;
+    const sk = sanitizeSketch(sketch);
+    return sk && sk.shapes.length ? { ...rest, sketch: sk } : rest;
+  }
+  if (b.type === 'diagram') {
+    const { sketch, mermaid, mode, ...rest } = b;
+    const sk = sanitizeSketch(sketch);
+    return {
+      ...rest,
+      ...(mode === 'shapes' || mode === 'code' ? { mode } : {}),
+      ...(sk && sk.shapes.length ? { sketch: sk } : {}),
+      ...(typeof mermaid === 'string' && mermaid.trim() ? { mermaid: mermaid.slice(0, 5000) } : {}),
+    };
+  }
+  return b;
+}
+
 export function normalizeNote(raw: unknown): UnifyNote | null {
   if (!raw || typeof raw !== 'object') return null;
   const r = raw as Record<string, unknown>;
@@ -248,7 +272,7 @@ export function normalizeNote(raw: unknown): UnifyNote | null {
           number: typeof ss.number === 'string' ? ss.number : `${ti + 1}.${si + 1}`,
           abbr: typeof ss.abbr === 'string' ? ss.abbr : '',
           title: typeof ss.title === 'string' ? ss.title : '',
-          content: Array.isArray(ss.content) ? (ss.content as ContentBlock[]) : [],
+          content: Array.isArray(ss.content) ? (ss.content as ContentBlock[]).map(cleanFigure) : [],
           miniCheck: {
             questions: Array.isArray(mc.questions) ? (mc.questions as MiniCheckQuestion[]) : [],
           },
@@ -327,6 +351,40 @@ function blankQuestion(type: MiniCheckQuestion['type']): MiniCheckQuestion {
   if (type === 'mcq') return { type: 'mcq', question: '', options: ['', ''], correctIndex: 0 };
   if (type === 'fitb') return { type: 'fitb', question: '', acceptedAnswers: [''] };
   return { type: 'reveal', question: '', answer: '' };
+}
+
+// Mermaid code editor with starter templates and a live preview drawn
+// exactly as students will see it.
+function MermaidField({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const [err, setErr] = useState<string | null>(null);
+  return (
+    <div>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 6 }}>
+        {MERMAID_TEMPLATES.map((t) => (
+          <button key={t.label} type="button" onClick={() => onChange(t.code)} style={{ padding: '5px 10px', borderRadius: 9999, border: '1px solid var(--border)', background: 'var(--surface)', color: 'var(--text)', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>
+            {t.label}
+          </button>
+        ))}
+      </div>
+      <textarea
+        value={value}
+        onChange={(e) => onChange(e.target.value.slice(0, 5000))}
+        rows={7}
+        spellCheck={false}
+        placeholder={'Pick a starter above, or write Mermaid code, e.g.\nflowchart LR\n  A[Pump] --> B[Tank]'}
+        aria-label="Diagram code"
+        style={{ width: '100%', padding: 10, border: `1px solid ${err ? 'var(--u-red)' : 'var(--border)'}`, borderRadius: 10, background: 'var(--surface)', color: 'var(--text)', fontFamily: 'ui-monospace, Consolas, monospace', fontSize: 12 }}
+      />
+      {err && <div style={{ fontSize: 11, color: 'var(--u-red)', fontWeight: 700, marginTop: 4 }}>Not drawn yet: {err}</div>}
+      {value.trim() && (
+        <div style={{ marginTop: 8, border: '1px dashed var(--border)', borderRadius: 8, padding: 8, background: 'var(--surface)' }}>
+          <div style={{ fontSize: 10, fontWeight: 800, letterSpacing: 1, color: 'var(--text3)', marginBottom: 4 }}>READER PREVIEW — LIVE</div>
+          <MermaidDiagram code={value} onError={setErr} />
+        </div>
+      )}
+      <div style={{ fontSize: 11, color: 'var(--text3)', marginTop: 6 }}>Flowcharts, UML class, sequence and state diagrams, ER diagrams. Guide: mermaid.js.org</div>
+    </div>
+  );
 }
 
 const BLOCK_TYPES: { id: ContentBlock['type']; label: string }[] = [
@@ -735,6 +793,20 @@ function BlockEditor({
       <div style={{ ...card, background: 'var(--surface2)', borderLeft: '3px solid var(--u-green)' }}>
         {head('Analogy')}
         <RichArea value={block.text} onChange={(v) => onChange({ ...block, text: v })} rows={2} placeholder="Real-world analogy…" ariaLabel="Analogy text" />
+        {block.sketch ? (
+          <div style={{ marginTop: 8 }}>
+            <div style={{ display: 'flex', alignItems: 'center', marginBottom: 6 }}>
+              <span style={{ fontSize: 11, fontWeight: 800, letterSpacing: 1, color: 'var(--text3)' }}>PICTURE (SHAPES)</span>
+              <span style={{ flex: 1 }} />
+              <button type="button" onClick={() => { const { sketch: _drop, ...rest } = block; void _drop; onChange(rest); }} style={{ ...dangerBtn, fontSize: 11, fontWeight: 700 }}>Remove picture</button>
+            </div>
+            <SketchEditor value={block.sketch} onChange={(sk) => onChange({ ...block, sketch: sk })} />
+          </div>
+        ) : (
+          <button type="button" onClick={() => onChange({ ...block, sketch: blankSketch() })} style={{ ...addBtn, marginTop: 8 }}>
+            <Plus size={12} /> Add a picture with shapes
+          </button>
+        )}
       </div>
     );
   }
@@ -744,12 +816,35 @@ function BlockEditor({
         {head('Diagram')}
         <label style={label}>Caption<input value={block.caption} onChange={(e) => onChange({ ...block, caption: e.target.value })} placeholder="Fig 2.1 — …" style={input} /></label>
         <label style={{ ...label, marginTop: 8 }}>Description<textarea value={block.description} onChange={(e) => onChange({ ...block, description: e.target.value })} rows={2} placeholder="What the figure shows…" style={area} /></label>
-        <DiagramImage
-          imageRef={block.imageRef}
-          course={course}
-          week={week}
-          onChange={(imageRef) => onChange({ ...block, imageRef })}
-        />
+        <div role="tablist" aria-label="How to make the diagram" style={{ display: 'flex', gap: 6, marginTop: 10, marginBottom: 8 }}>
+          {([['image', 'Upload image'], ['shapes', 'Draw with shapes'], ['code', 'Diagram code (UML)']] as const).map(([m, l]) => {
+            const on = (block.mode || 'image') === m;
+            return (
+              <button
+                key={m}
+                type="button"
+                role="tab"
+                aria-selected={on}
+                onClick={() => onChange({ ...block, mode: m, ...(m === 'shapes' && !block.sketch ? { sketch: blankSketch() } : {}) })}
+                style={{ flex: 1, padding: '8px 6px', borderRadius: 10, fontSize: 12, fontWeight: 800, border: on ? 'none' : '1px solid var(--border)', background: on ? 'var(--u-black)' : 'var(--surface)', color: on ? '#fff' : 'var(--text2)', cursor: 'pointer' }}
+              >
+                {l}
+              </button>
+            );
+          })}
+        </div>
+        {(block.mode || 'image') === 'image' && (
+          <DiagramImage
+            imageRef={block.imageRef}
+            course={course}
+            week={week}
+            onChange={(imageRef) => onChange({ ...block, imageRef })}
+          />
+        )}
+        {block.mode === 'shapes' && (
+          <SketchEditor value={block.sketch || blankSketch()} onChange={(sk) => onChange({ ...block, sketch: sk })} />
+        )}
+        {block.mode === 'code' && <MermaidField value={block.mermaid || ''} onChange={(v) => onChange({ ...block, mermaid: v })} />}
       </div>
     );
   }
