@@ -5,6 +5,11 @@ All notable changes to Unify Learn.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.49.1] - 2026-12-04
+
+### Fixed
+- **"Re-send verification email" now works from sign-in.** Signing in to an account that isn't verified yet says "Confirm your email first", and now offers **Re-send verification email** for that address right there. Before, the button appeared only straight after sign-up, so anyone whose first email never arrived (for example a contributor's second, +studio account) had no way to ask for another (`routes/auth.tsx`).
+
 ## [2.49.0] - 2026-12-04
 
 ### Added

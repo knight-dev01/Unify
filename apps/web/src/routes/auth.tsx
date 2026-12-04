@@ -149,6 +149,10 @@ export default function AuthRoute() {
       setRememberIntent(remember);
       const { data, error: err } = await client.auth.signInWithPassword({ email, password });
       if (err) {
+        // Not verified yet: offer "Re-send verification email" right here.
+        // It used to appear only straight after sign-up, so anyone whose
+        // first email never came had no way to ask for another.
+        if (/email not confirmed/i.test(err.message || '')) setPendingEmail(email);
         setError(describeError(err, 'sign in'));
         return;
       }
@@ -438,7 +442,7 @@ export default function AuthRoute() {
 
         {error && <Flash tone="error" message={error} ttl={FLASH_TTL} onDismiss={() => setError('')} />}
         {success && <Flash tone="success" message={success} ttl={FLASH_TTL} onDismiss={() => setSuccess('')} />}
-        {success && pendingEmail && (
+        {pendingEmail && (
           <button onClick={handleResend} disabled={loading} style={{ background: 'none', border: 'none', color: 'var(--u-good)', fontSize: 13, fontWeight: 700, textDecoration: 'underline', marginBottom: 12 }}>
             Re-send verification email
           </button>
