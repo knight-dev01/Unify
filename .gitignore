@@ -33,3 +33,16 @@ notes-engine/dist/
 # Combined documentation book: internal, kept out of git (17 Nov)
 docs/Unify-Learn-Documentation.pdf
 docs/archive/Competitor Brief - Passizy.pdf
+
+# Design handoffs, reviews, personas and evidence: shared outside git (4 Dec)
+docs/*.pdf
+docs/*.xlsx
+docs/archive/*.pdf
+docs/archive/HANDOFF.md
+docs/archive/USPF-InnoX/
+docs/Unify Learn Persona_s/
+
+# Test accounts with a shared known password (incl. an admin): never commit
+supabase/test-users.sql
+# Broken animation placeholder left at the root
+readingStanding.json

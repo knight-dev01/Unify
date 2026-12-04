@@ -5,6 +5,12 @@ All notable changes to Unify Learn.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.48.1] - 2026-12-04
+
+### Changed
+- The lecturer's class list button now reads **"Save CSV"** instead of "Download CSV" (`lecturer-course.tsx`).
+- `.gitignore` now keeps these out of git: the design handoffs, reviews, documentation PDF, spreadsheet, personas, USPF evidence and archived HANDOFF.md under `docs/`; `supabase/test-users.sql`, which holds test accounts (including an admin) that share one known password; and the broken `readingStanding.json` placeholder at the root. Nothing was deleted, and the files stay on disk.
+
 ## [2.48.0] - 2026-12-04
 
 ### Added

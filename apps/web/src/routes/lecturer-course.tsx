@@ -268,7 +268,7 @@ function Attendance({ course }: { course: string }) {
         {([['low', 'Lowest first'], ['under75', `Below 75% · ${data.students.filter((s) => s.pct != null && s.pct < 75).length}`], ['az', 'A–Z']] as const).map(([k, l]) => (
           <button key={k} className={`chip chip--sm${sort === k ? ' chip--on' : ''}`} onClick={() => setSort(k)}>{l}</button>
         ))}
-        <button className="btn btn--white btn--sm" style={{ marginLeft: 'auto' }} onClick={csv} disabled={!data.students.length}>Download CSV</button>
+        <button className="btn btn--white btn--sm" style={{ marginLeft: 'auto' }} onClick={csv} disabled={!data.students.length}>Save CSV</button>
       </div>
       {data.held === 0 ? (
         <Card><div className="t-13 muted">No attendance taken yet. Take attendance from Classroom or the course page.</div></Card>
