@@ -5,6 +5,11 @@ All notable changes to Unify Learn.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.49.2] - 2026-12-05
+
+### Changed
+- **Sign-ups from the contributor link get a contributor setup, not the student one.** After name, university, faculty, department and level (the admin needs the level to choose courses), they go straight to the "your application is with the admin" screen. The study-only steps (Box Boy picker, goal, study rhythm, reminders, first class) are skipped. Student and lecturer sign-ups are unchanged (`routes/onboarding.tsx`).
+
 ## [2.49.1] - 2026-12-04
 
 ### Fixed

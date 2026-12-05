@@ -70,6 +70,11 @@ export default function OnboardingRoute() {
   // Review 4: joining from the lecturer link. Still a student account until an
   // admin approves, but set up like staff (name, university, faculty, department).
   const joinLecturer = !isEdit && getJoinIntent() === 'lecturer' && (role === null || role === 'student');
+  // Joining from the contributor link: a contributor account, not a study
+  // one. Name, school, department and level (the admin needs the level to
+  // pick courses), then straight to the waiting screen. The student set-up
+  // (Box Boy, goal, rhythm, reminders, first class) is skipped.
+  const joinContributor = !isEdit && getJoinIntent() === 'contributor' && (role === null || role === 'student');
   const [universities, setUniversities] = useState<Uni[]>([]);
   const [firstName, setFirstName] = useState('');
   const [university, setUniversity] = useState<Uni | null>(null);
@@ -172,7 +177,7 @@ export default function OnboardingRoute() {
       }
       // New students: pick a Box Boy (S11), then goal, rhythm, reminders and
       // "Bag that first class" (S09, S10, S12, S13). Edits and staff go Home.
-      navigate(!isEdit && !staffSetup ? '/onboarding/persona' : '/home');
+      navigate(!isEdit && !staffSetup && !joinContributor ? '/onboarding/persona' : '/home');
     } catch (err) {
       setError(describeError(err, 'finish that'));
       setLoading(false);
@@ -195,7 +200,7 @@ export default function OnboardingRoute() {
   // semester (lib/classCourses), so a student finishes on their level.
   // Review 3: the degree-class (CGPA) target step is hidden until setting it
   // works properly, so students finish after their level (step 5).
-  const totalSteps = (role === 'student' || !role) && !joinLecturer ? (CGPA_TARGET ? 6 : 5) : 4;
+  const totalSteps = (role === 'student' || !role) && !joinLecturer ? (CGPA_TARGET && !joinContributor ? 6 : 5) : 4;
   const shownStep = Math.min(step, totalSteps);
   const left = { s: `Step ${shownStep} of ${totalSteps}`, t: STEP_TITLES[shownStep - 1] };
 
@@ -252,7 +257,7 @@ export default function OnboardingRoute() {
         {step === 5 && (role === 'student' || !role) && (
           <>
             {levels.map((l) => (
-              <button key={l} onClick={() => { setLevel(l); if (CGPA_TARGET) setStep(6); else void save(true, { level: l }); }} style={{ padding: 14, border: '1px solid var(--border)', borderRadius: 12, background: level === l ? 'var(--u-good-tint)' : 'var(--surface)' }}>{l}</button>
+              <button key={l} onClick={() => { setLevel(l); if (CGPA_TARGET && !joinContributor) setStep(6); else void save(true, { level: l }); }} style={{ padding: 14, border: '1px solid var(--border)', borderRadius: 12, background: level === l ? 'var(--u-good-tint)' : 'var(--surface)' }}>{l}</button>
             ))}
             <div style={{ fontSize: 13, color: 'var(--text2)', textAlign: 'center' }}>
               Your courses are added for you: your department's {activeSemester.toLowerCase()} courses for your level.
