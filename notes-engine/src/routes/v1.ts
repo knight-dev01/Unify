@@ -20,6 +20,7 @@ import { pushNewNote, pushAnnounce, pushToUser, sendPushToUsers } from "../lib/p
 const sendPushToUsersSafe = (ids: string[], p: { title: string; body: string; url: string }) => sendPushToUsers(ids, p).catch(() => {});
 import { requireAuth, type AuthedRequest } from "../middleware/requireAuth";
 import { requireAuthor } from "../middleware/requireAuthor";
+import { fetchRemoteImage, ImageFetchError } from "../lib/remoteImage";
 import { requireCourseAccess } from "../middleware/requireCourseAccess";
 import { lecturerCancelTooLate } from "./classRep";
 
@@ -772,6 +773,57 @@ router.post("/push/unsubscribe", requireAuth, async (req: Request, res: Response
     res.json({ ok: true });
   } catch (e) {
     res.status(500).json(dbError(e));
+  }
+});
+
+// The browser replaced this phone's push subscription (pushsubscriptionchange
+// in sw.js). The worker has no sign-in, so the old endpoint is the proof: only
+// a row that already exists moves to the new one. Without this, reminders went
+// quiet until the person opened the app and turned notifications on again.
+const pushRotateLimiter = rateLimit({ windowMs: 60 * 60 * 1000, max: 30, standardHeaders: true, legacyHeaders: false });
+router.post("/push/rotate", pushRotateLimiter, async (req: Request, res: Response) => {
+  const parsed = pushSubSchema.extend({ oldEndpoint: z.string().url().max(1000) }).safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: "Invalid body" });
+    return;
+  }
+  try {
+    const { data, error } = await supabaseAdmin()
+      .from("push_subscriptions")
+      .update({ endpoint: parsed.data.endpoint, p256dh: parsed.data.keys.p256dh, auth: parsed.data.keys.auth })
+      .eq("endpoint", parsed.data.oldEndpoint)
+      .select("user_id");
+    if (error) throw error;
+    res.json({ ok: true, moved: (data ?? []).length });
+  } catch (e) {
+    res.status(500).json(dbError(e));
+  }
+});
+
+// Studio: fetch a pasted image link so the Studio can save its own copy
+// (lib/remoteImage.ts). Authors only, a few a minute.
+const imageFetchLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 20,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: (req) => (req as AuthedRequest).userId || "anon",
+  message: { error: "Too many pictures at once. Wait a minute." },
+});
+router.post("/studio/fetch-image", requireAuth, requireAuthor, imageFetchLimiter, async (req: Request, res: Response) => {
+  const parsed = z.object({ url: z.string().min(8).max(4000) }).safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: "Pass { url }." });
+    return;
+  }
+  try {
+    const { bytes, type } = await fetchRemoteImage(parsed.data.url);
+    res.setHeader("Content-Type", type);
+    res.setHeader("Cache-Control", "no-store");
+    res.send(bytes);
+  } catch (e) {
+    const msg = e instanceof ImageFetchError ? e.message : "That picture couldn't be fetched.";
+    res.status(422).json({ error: msg });
   }
 });
 

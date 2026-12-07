@@ -209,7 +209,11 @@ function RemindersCard({ pushOn }: { pushOn: boolean }) {
             )}
             {custom && <button className="btn btn--white btn--sm" disabled={busy} onClick={() => void save({ times: null }, 'Back to your study time.')}>Reset</button>}
             {pushOn && (
-              <button className="btn btn--white btn--sm" disabled={busy} onClick={() => { setBusy(true); api.testMyReminder().then(() => toastSuccess('Sent. It should land in a few seconds.')).catch((e) => errorToast(e, 'send a test')).finally(() => setBusy(false)); }}>
+              <button className="btn btn--white btn--sm" disabled={busy} onClick={() => { setBusy(true); api.testMyReminder().then((r) => {
+                if (r.vapid === false) errorToast(new Error('Phone notifications are not set up on the server yet.'), 'send a test');
+                else if (r.sent === 0) errorToast(new Error(r.devices ? 'This phone could not be reached. Turn notifications off and on again here.' : 'This phone is not registered for notifications. Turn them off and on again here.'), 'send a test');
+                else toastSuccess('Sent. It should land in a few seconds.');
+              }).catch((e) => errorToast(e, 'send a test')).finally(() => setBusy(false)); }}>
                 Send me one now
               </button>
             )}

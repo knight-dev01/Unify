@@ -7,7 +7,7 @@ import Drop from '../../components/Drop';
 import Formula from '../../components/Formula';
 import { MathText } from '../../components/MathText';
 import VisualEquation, { parseLatex, type MNode } from '../../components/VisualEquation';
-import { uploadDiagram, } from '../../lib/storage';
+import { uploadDiagram, uploadDiagramFromUrl, isOwnDiagram } from '../../lib/storage';
 import { SketchEditor, blankSketch, sanitizeSketch } from '../../components/Sketch';
 import MermaidDiagram, { MERMAID_TEMPLATES } from '../../components/MermaidDiagram';
 import type {
@@ -445,6 +445,27 @@ function DiagramImage({
     }
   };
 
+  // A pasted link is saved as our own copy (links from AI image tools expire
+  // and then show as a broken picture to students).
+  const useLink = async () => {
+    const u = urlInput.trim();
+    if (!u) return;
+    setBusy(true);
+    setError('');
+    try {
+      const res = await uploadDiagramFromUrl(u, course, week);
+      if (res.url) {
+        latestOnChange.current(res.url);
+        setUrlInput('');
+      } else {
+        setError(res.error || "That picture couldn't be saved. Save it and upload it instead.");
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+  const external = !!imageRef && !isOwnDiagram(imageRef);
+
   return (
     <div style={{ marginTop: 8 }}>
       {imageRef ? (
@@ -456,6 +477,25 @@ function DiagramImage({
           >
             Remove image
           </button>
+          {external && (
+            <div style={{ marginTop: 6, padding: 8, borderRadius: 8, border: '1px solid var(--u-amber, #fbbf24)', fontSize: 12, color: 'var(--text2)' }}>
+              This picture is a link to another site, which can stop working after you publish.{' '}
+              <button
+                disabled={busy}
+                onClick={() => {
+                  setBusy(true);
+                  setError('');
+                  void uploadDiagramFromUrl(imageRef, course, week)
+                    .then((res) => (res.url ? latestOnChange.current(res.url) : setError(res.error || "Couldn't save a copy. Save the picture and upload it.")))
+                    .finally(() => setBusy(false));
+                }}
+                style={{ background: 'none', border: 'none', padding: 0, color: 'var(--text)', fontWeight: 800, textDecoration: 'underline', fontSize: 12 }}
+              >
+                {busy ? 'Saving…' : 'Save a copy in Unify Learn'}
+              </button>
+            </div>
+          )}
+          {error && <div style={{ fontSize: 12, color: 'var(--u-red)', marginTop: 6 }}>{error}</div>}
         </div>
       ) : (
         <>
@@ -479,15 +519,11 @@ function DiagramImage({
               style={{ ...input, marginTop: 0, flex: 1, minWidth: 0 }}
             />
             <button
-              onClick={() => {
-                const u = urlInput.trim();
-                if (!u) return;
-                onChange(u);
-                setUrlInput('');
-              }}
+              disabled={busy}
+              onClick={() => void useLink()}
               style={{ ...addBtn }}
             >
-              Use
+              {busy ? 'Saving…' : 'Use'}
             </button>
           </div>
           {error && <div style={{ fontSize: 12, color: 'var(--u-red)', marginTop: 6 }}>{error}</div>}

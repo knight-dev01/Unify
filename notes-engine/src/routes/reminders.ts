@@ -71,8 +71,11 @@ router.put("/me/reminders", requireAuth, async (req: Request, res: Response) => 
 // "Send me one now": proves the whole chain (permission, subscription, push).
 router.post("/me/reminders/test", requireAuth, async (req: Request, res: Response) => {
   try {
-    await pushToUser(uid(req), { title: "Unify Learn reminders are on", body: "This is how a reminder looks. See you at your next study time.", url: "/home" });
-    res.json({ ok: true });
+    // How many devices it really went to, so the app can say "this phone isn't
+    // registered" instead of "sent" when nothing could be delivered.
+    const { data: subs } = await supabaseAdmin().from("push_subscriptions").select("endpoint").eq("user_id", uid(req));
+    const r = await pushToUser(uid(req), { title: "Unify Learn reminders are on", body: "This is how a reminder looks. See you at your next study time.", url: "/home" });
+    res.json({ ok: true, sent: r.sent, devices: (subs ?? []).length, vapid: !!process.env.VAPID_PUBLIC_KEY && !!process.env.VAPID_PRIVATE_KEY });
   } catch (e) {
     fail(res, e);
   }

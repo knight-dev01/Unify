@@ -107,7 +107,10 @@ export async function sendPushToUsers(userIds: string[], payload: PushPayload): 
           })
           .catch((err: unknown) => {
             const status = (err as { statusCode?: number })?.statusCode;
-            if (status === 404 || status === 410) dead.push(s.endpoint);
+            // 404/410: the subscription is gone. 403: it was made with another
+            // VAPID key, so it can never work again (the app subscribes afresh
+            // and re-registers on its next open, see apps/web/src/lib/push.ts).
+            if (status === 404 || status === 410 || status === 403) dead.push(s.endpoint);
             else console.warn("[push] send failed", status || (err instanceof Error ? err.message : err));
           })
       )
@@ -152,6 +155,6 @@ export async function pushAnnounce(title: string, body: string, link?: string): 
 }
 
 // Single-user push (welcome, role changes).
-export async function pushToUser(userId: string, payload: PushPayload): Promise<void> {
-  await sendPushToUsers([userId], { ...payload, url: payload.url.startsWith("http") ? payload.url : `${appBaseUrl()}${payload.url}` });
+export async function pushToUser(userId: string, payload: PushPayload): Promise<{ sent: number; pruned: number }> {
+  return sendPushToUsers([userId], { ...payload, url: payload.url.startsWith("http") ? payload.url : `${appBaseUrl()}${payload.url}` });
 }

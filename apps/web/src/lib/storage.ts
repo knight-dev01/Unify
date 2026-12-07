@@ -1,6 +1,7 @@
 import { supabaseBrowser } from './supabase';
 import { describeError } from './errors';
 import { preparePhoto } from './image';
+import { fetchImageViaApi } from './api';
 
 const BUCKET = 'diagrams';
 // The original may be big (phone photos): it is cropped and shrunk on the device first.
@@ -30,6 +31,47 @@ export async function uploadDiagram(file: File, course: string, week: number): P
   const { data } = sb.storage.from(BUCKET).getPublicUrl(path);
   if (!data?.publicUrl) return { error: 'Upload worked but no public URL came back.' };
   return { url: data.publicUrl };
+}
+
+// Is this picture already in our own diagrams bucket?
+export function isOwnDiagram(url: string | null | undefined): boolean {
+  if (!url) return false;
+  try {
+    const u = new URL(url);
+    return /\.supabase\.co$/i.test(u.hostname) && u.pathname.includes(`/storage/v1/object/public/${BUCKET}/`);
+  } catch {
+    return false;
+  }
+}
+
+// "…or paste an image URL": links from AI image tools and share pages expire
+// or refuse other sites, so a note that kept the link showed a broken picture
+// once published. The picture is fetched now and saved as our own copy, the
+// same way (and the same 16:9 shape) as an upload.
+export async function uploadDiagramFromUrl(raw: string, course: string, week: number): Promise<{ url?: string; error?: string }> {
+  const url = raw.trim();
+  if (isOwnDiagram(url)) return { url };
+  let blob: Blob | undefined;
+  if (/^data:image\//i.test(url)) {
+    try {
+      blob = await (await fetch(url)).blob();
+    } catch {
+      return { error: "That pasted picture couldn't be read." };
+    }
+  } else {
+    if (!/^https?:\/\//i.test(url)) return { error: 'Paste a full link that starts with https://' };
+    const r = await fetchImageViaApi(url);
+    if (!r.blob) return { error: r.error || "That picture couldn't be fetched." };
+    blob = r.blob;
+  }
+  const name = (() => {
+    try {
+      return decodeURIComponent(new URL(url).pathname.split('/').pop() || '') || 'linked-diagram';
+    } catch {
+      return 'linked-diagram';
+    }
+  })();
+  return uploadDiagram(new File([blob], name, { type: blob.type || 'image/png' }), course, week);
 }
 
 // Profile pictures, the same way as diagrams: straight from the browser to

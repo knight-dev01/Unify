@@ -1,11 +1,44 @@
 import type { ContentBlock } from '../types/note';
 import Formula from './Formula';
 import { MathText, MathPlain } from './MathText';
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { SketchView } from './Sketch';
 
 // Mermaid is large; it loads only when a note actually has a code diagram.
 const MermaidDiagram = lazy(() => import('./MermaidDiagram'));
+
+// A diagram picture that can't load (an expired link from an AI image tool, or
+// no connection) used to leave the browser's broken-image icon. Now the box
+// says so, with one retry, and the caption and description below still read.
+function DiagramPicture({ src, alt }: { src: string; alt: string }) {
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    setFailed(false);
+    setAttempt(0);
+  }, [src]);
+  if (failed) {
+    return (
+      <div style={{ border: '1px dashed var(--border)', borderRadius: 8, padding: '20px 16px', color: 'var(--text3)', fontSize: 12, fontWeight: 700 }}>
+        This picture couldn't load.{' '}
+        <button type="button" onClick={() => { setFailed(false); setAttempt((a) => a + 1); }} style={{ background: 'none', border: 'none', padding: 0, color: 'var(--text)', fontWeight: 800, textDecoration: 'underline', fontSize: 12 }}>
+          Try again
+        </button>
+      </div>
+    );
+  }
+  const url = attempt ? `${src}${src.includes('?') ? '&' : '?'}r=${attempt}` : src;
+  return (
+    <img
+      key={url}
+      src={url}
+      alt={alt}
+      loading="lazy"
+      onError={() => setFailed(true)}
+      style={{ display: 'block', width: '100%', aspectRatio: '16 / 9', objectFit: 'contain', background: '#fff', borderRadius: 8 }}
+    />
+  );
+}
 
 export function ContentBlockView({ block, fig }: { block: ContentBlock; fig?: number }) {
   switch (block.type) {
@@ -131,7 +164,7 @@ export function ContentBlockView({ block, fig }: { block: ContentBlock; fig?: nu
             <MermaidDiagram code={block.mermaid} label={block.caption} />
           </Suspense>
         ) : block.imageRef ? (
-          <img src={block.imageRef} alt={block.caption} loading="lazy" style={{ display: 'block', width: '100%', aspectRatio: '16 / 9', objectFit: 'contain', background: '#fff', borderRadius: 8 }} />
+          <DiagramPicture src={block.imageRef} alt={block.caption} />
         ) : (
             <div
               style={{

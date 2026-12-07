@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react';
 import { Outlet, Link, useLocation, useNavigate } from 'react-router-dom';
 import { LayoutDashboard, CalendarDays, ClipboardCheck, Search, User, PenTool, Bell, Shield, BookOpen, Users, Menu } from 'lucide-react';
 import { supabaseBrowser } from '../lib/supabase';
-import { pushSupported, enablePush } from '../lib/push';
+import { pushSupported, enablePush, syncPush } from '../lib/push';
 import ConfirmModal from '../components/ConfirmModal';
 import Wordmark from '../components/Wordmark';
 import GetSetUp from '../components/GetSetUp';
@@ -221,10 +221,13 @@ export default function Layout() {
     sb.auth.getSession().then(({ data }) => {
       setAuthed(!!data.session);
       setInitial((data.session?.user.email || '').charAt(0).toUpperCase());
+      // Make sure the server can reach this phone (lib/push.ts syncPush).
+      if (data.session) void syncPush(data.session.user.id);
     });
     const { data: sub } = sb.auth.onAuthStateChange((_event, session) => {
       setAuthed(!!session);
       setInitial((session?.user.email || '').charAt(0).toUpperCase());
+      if (session) void syncPush(session.user.id);
     });
     return () => {
       sub.subscription.unsubscribe();

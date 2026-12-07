@@ -33,6 +33,27 @@ export function warmupApi(): void {
   });
 }
 
+// Studio: fetch a pasted picture link through the API (the API checks it is a
+// public https picture). Returns the picture as a Blob, or an error to show.
+export async function fetchImageViaApi(url: string): Promise<{ blob?: Blob; error?: string }> {
+  if (!API_URL) return { error: 'The server address is missing.' };
+  const token = await sessionToken();
+  try {
+    const res = await fetch(`${API_URL}/v1/studio/fetch-image`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+      body: JSON.stringify({ url }),
+    });
+    if (!res.ok) {
+      const j = (await res.json().catch(() => null)) as { error?: string } | null;
+      return { error: j?.error || `That picture couldn't be fetched (${res.status}).` };
+    }
+    return { blob: await res.blob() };
+  } catch {
+    return { error: 'No connection to the server. Try again, or upload the picture instead.' };
+  }
+}
+
 async function sessionToken(): Promise<string | null> {
   const sb = supabaseBrowser();
   if (!sb) return null;
@@ -595,7 +616,7 @@ export const api = {
   myReminders: () => apiFetch<{ on: boolean; times: string[]; custom: boolean; lateNight?: boolean }>('/v1/me/reminders'),
   saveMyReminders: (patch: { on?: boolean; times?: string[] | null; lateNight?: boolean }) =>
     apiFetch<{ ok: boolean }>('/v1/me/reminders', { method: 'PUT', body: JSON.stringify(patch) }),
-  testMyReminder: () => apiFetch<{ ok: boolean }>('/v1/me/reminders/test', { method: 'POST', body: '{}' }),
+  testMyReminder: () => apiFetch<{ ok: boolean; sent?: number; devices?: number; vapid?: boolean }>('/v1/me/reminders/test', { method: 'POST', body: '{}' }),
   adminReminders: () => apiFetch<{ reminders: ScheduledReminder[] }>('/v1/admin/reminders'),
   adminReminderCreate: (r: Omit<ScheduledReminder, 'id' | 'lastSentOn'>) =>
     apiFetch<{ reminder: ScheduledReminder }>('/v1/admin/reminders', { method: 'POST', body: JSON.stringify(r) }),

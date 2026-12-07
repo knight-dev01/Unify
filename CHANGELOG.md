@@ -5,6 +5,20 @@ All notable changes to Unify Learn.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.49.3] - 2026-12-07
+
+### Fixed
+- **Studio diagram pictures no longer break after publishing.** Pictures added with "…or paste an image URL" kept the link itself, and links from AI image tools (ChatGPT/DALL·E, share pages, Drive) expire or refuse other sites, so students saw a broken picture. Only two diagrams had ever been saved to our own storage. A pasted link is now fetched by the API (public https pictures only, 20 MB cap, checked to be a real PNG/JPEG/WebP/GIF/AVIF) and saved as our own 16:9 copy, the same as an upload. Diagrams that still point to another site get a "Save a copy in Unify Learn" button, and a red line in "Before you publish — check" (`lib/remoteImage.ts`, `POST /v1/studio/fetch-image`, `lib/storage.ts`, `studio/NoteBuilder.tsx`, `studio/index.tsx`).
+- **A diagram picture that can't load says so** in the reader, with "Try again", instead of the broken-image icon (`components/ContentBlock.tsx`).
+- **The offline worker can no longer keep a failed picture.** Storage pictures are fetched in CORS mode so the real status is seen. Only real pictures are cached, and old opaque copies are dropped (`public/sw.js`).
+- **Phone reminders reach the installed app again.**
+  - Every app open after sign-in now re-registers this phone with the server. Before, the phone could show notifications as "On" while the server had no subscription for it (the first save failed while the server was waking up, the row was pruned, or another account signed in on the phone).
+  - A subscription made with an older key is replaced.
+  - When the browser swaps the subscription, the worker moves it on the server (`pushsubscriptionchange`, `POST /v1/push/rotate`).
+  - Turning notifications off in Settings is remembered, so the sync never turns them back on.
+  - Subscriptions the push service rejects with 403 are pruned (`lib/push.ts`, `routes/_layout.tsx`, `public/sw.js`, `notes-engine/src/lib/push.ts`).
+- **"Send me one now" tells the truth.** It reports when nothing was delivered (phone not registered, or push keys missing on the server) instead of always saying "Sent" (`routes/reminders.ts`, `routes/settings.tsx`).
+
 ## [2.49.2] - 2026-12-05
 
 ### Changed

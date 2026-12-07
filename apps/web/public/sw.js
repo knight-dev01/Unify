@@ -185,8 +185,16 @@ self.addEventListener('fetch', (e) => {
 
   e.respondWith(
     (async () => {
-      const cached = await caches.match(request);
-      const network = fetch(request)
+      let cached = await caches.match(request);
+      // Storage pictures and audio: a no-cors <img> fetch comes back "opaque",
+      // which hides a 400/404, so a failed load could be kept and served as the
+      // picture forever. Ask in CORS mode (Supabase allows it) to see the real
+      // status, and drop any opaque copy kept by an older worker.
+      if (isStorageMedia && cached && cached.type === 'opaque') {
+        caches.open(CACHE).then((c) => c.delete(request));
+        cached = undefined;
+      }
+      const network = fetch(isStorageMedia ? new Request(url.href, { mode: 'cors', credentials: 'omit' }) : request)
         .then(async (res) => {
           // A script/style that arrives as HTML is a stale copy (the browser's own cache can hold
           // one from a deploy). Ask the server again, skipping and overwriting that copy.
@@ -201,7 +209,7 @@ self.addEventListener('fetch', (e) => {
           // Never keep an HTML page under a script/style/image address: a deploy in flight (or a
           // missing file) can answer with index.html, and a cache-first copy would stick forever.
           const wrong = isAsset && res && isHtml(res) && !/\.html?$/.test(url.pathname);
-          if (res && (res.ok || res.type === 'opaque') && !wrong) {
+          if (res && (res.ok || (res.type === 'opaque' && !isStorageMedia)) && !wrong) {
             const clone = res.clone();
             caches.open(CACHE).then((c) => c.put(request, clone));
           }
@@ -265,6 +273,31 @@ self.addEventListener('push', (e) => {
         badge: '/icons/v5/badge-96.png',
         data: { url },
       });
+    })()
+  );
+});
+
+// The browser can replace this phone's push subscription (Android does it
+// after a while, or when the old one expires). Without this, reminders stopped
+// arriving until the app was opened again. Subscribe afresh with the same key
+// and tell the API, which moves the row that has the old endpoint.
+self.addEventListener('pushsubscriptionchange', (e) => {
+  e.waitUntil(
+    (async () => {
+      try {
+        const old = e.oldSubscription || null;
+        const key = (old && old.options && old.options.applicationServerKey) || null;
+        const sub = e.newSubscription || (key ? await self.registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key }) : null);
+        if (!sub || !old || !old.endpoint) return; // the app re-registers on its next open (lib/push.ts)
+        const json = sub.toJSON();
+        await fetch(API_ORIGIN + '/v1/push/rotate', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ oldEndpoint: old.endpoint, endpoint: sub.endpoint, keys: { p256dh: (json.keys && json.keys.p256dh) || '', auth: (json.keys && json.keys.auth) || '' } }),
+        });
+      } catch {
+        // best effort: the next app open re-registers this phone
+      }
     })()
   );
 });

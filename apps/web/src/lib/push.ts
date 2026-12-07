@@ -44,6 +44,66 @@ export async function pushState(): Promise<PushState> {
   }
 }
 
+// Turned off on purpose in Settings: the app-open sync must not turn it back on.
+const OFF_KEY = 'unify.push.off.v1';
+function setOff(off: boolean) {
+  try {
+    if (off) localStorage.setItem(OFF_KEY, '1');
+    else localStorage.removeItem(OFF_KEY);
+  } catch {
+    // private mode
+  }
+}
+function isOff(): boolean {
+  try {
+    return localStorage.getItem(OFF_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function sameKey(a: ArrayBuffer | null | undefined, b: Uint8Array): boolean {
+  if (!a) return true; // older browsers don't say; assume it matches
+  const x = new Uint8Array(a);
+  return x.length === b.length && x.every((v, i) => v === b[i]);
+}
+
+// This phone's subscription, made with today's key, saved on the server for
+// whoever is signed in. Idempotent (the server upserts on the endpoint).
+async function subscribeAndRegister(): Promise<void> {
+  const reg = await navigator.serviceWorker.ready;
+  const key = urlBase64ToUint8Array(vapidPublicKey());
+  let sub = await reg.pushManager.getSubscription();
+  // A subscription made with an older key can never receive (the push service
+  // answers 403), and subscribe() refuses while it exists.
+  if (sub && !sameKey(sub.options?.applicationServerKey, key)) {
+    await sub.unsubscribe().catch(() => {});
+    sub = null;
+  }
+  if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+  const json = sub.toJSON();
+  await api.pushSubscribe(sub.endpoint, {
+    p256dh: json.keys?.p256dh || '',
+    auth: json.keys?.auth || '',
+  });
+}
+
+// Run on every app open once signed in. The phone could show notifications as
+// "On" while the server had no row for it: the first save failed (the server
+// was waking up), the row was pruned, the browser replaced the subscription,
+// or another account signed in on this phone. Reminders then never came.
+let syncedFor = '';
+export async function syncPush(userId: string): Promise<void> {
+  if (!userId || syncedFor === userId) return;
+  if (!pushSupported() || Notification.permission !== 'granted' || isOff()) return;
+  syncedFor = userId;
+  try {
+    await subscribeAndRegister();
+  } catch {
+    syncedFor = ''; // try again on the next open
+  }
+}
+
 // Enable: permission prompt -> subscribe -> register with backend.
 export type EnableResult = { ok: boolean; reason?: string; kind?: 'blocked' | 'unsupported' | 'dismissed' | 'failed' };
 export async function enablePush(): Promise<EnableResult> {
@@ -67,16 +127,8 @@ export async function enablePush(): Promise<EnableResult> {
     });
     if (perm === 'denied') return { ok: false, kind: 'blocked', reason: 'Notifications are blocked for this site.' };
     if (perm !== 'granted') return { ok: false, kind: 'dismissed', reason: 'The permission box was closed.' };
-    const reg = await navigator.serviceWorker.ready;
-    const sub = await reg.pushManager.subscribe({
-      userVisibleOnly: true,
-      applicationServerKey: urlBase64ToUint8Array(vapidPublicKey()),
-    });
-    const json = sub.toJSON();
-    await api.pushSubscribe(sub.endpoint, {
-      p256dh: json.keys?.p256dh || '',
-      auth: json.keys?.auth || '',
-    });
+    setOff(false);
+    await subscribeAndRegister();
     return { ok: true };
   } catch (err) {
     return { ok: false, kind: 'failed', reason: err instanceof Error ? err.message : 'Subscribe failed.' };
@@ -85,6 +137,7 @@ export async function enablePush(): Promise<EnableResult> {
 
 // Disable: unsubscribe locally + drop the server row.
 export async function disablePush(): Promise<void> {
+  setOff(true);
   try {
     const reg = await navigator.serviceWorker.ready;
     const sub = await reg.pushManager.getSubscription();

@@ -12,6 +12,7 @@ import { TopicSlice } from '../../components/TopicSlice';
 import { MathPlain } from '../../components/MathText';
 import EoqQuiz from '../../components/EoqQuiz';
 import { NoteBuilder, blankNote, normalizeNote, extractJsonPayload } from './NoteBuilder';
+import { isOwnDiagram } from '../../lib/storage';
 import { noteGaps, gapsSummary, noteChecklist, hasFigure, type CheckGroup } from '../../lib/noteGaps';
 import { api, type Material } from '../../lib/api';
 import { localGreeting } from '../../lib/naija';
@@ -969,6 +970,9 @@ export default function StudioRoute() {
                 t.subtopics.flatMap((s) => s.content.filter((b) => b.type === 'diagram'))
               );
               const diagramsBare = diagrams.filter((b) => b.type === 'diagram' && !hasFigure(b)).length;
+              // A picture that is only a link to another site breaks once that link
+              // expires (AI image tools do this), so it shows up here in red.
+              const diagramsLinked = diagrams.filter((b) => b.type === 'diagram' && (b.mode || 'image') === 'image' && !!b.imageRef && !isOwnDiagram(b.imageRef)).length;
               const formulas = note.topics.flatMap((t) =>
                 t.subtopics.flatMap((s) => s.content.filter((b) => b.type === 'formula'))
               ).length;
@@ -980,6 +984,7 @@ export default function StudioRoute() {
                 { ok: note.topics.length > 0, text: `${note.topics.length} topic${note.topics.length === 1 ? '' : 's'} in Part${lectures.length === 1 ? '' : 's'} ${lectures.join(', ')}` },
                 { ok: quizOk, text: quizOk ? `Quiz complete: 10 questions (${mcq} multiple choice + ${fitb} written)` : `Quiz short: ${note.eoq.questions.length}/10 (${mcq} multiple choice + ${fitb} written; needs 10 with at least 6 multiple choice)` },
                 { ok: diagramsBare === 0, text: diagrams.length ? (diagramsBare ? `${diagramsBare} diagram${diagramsBare === 1 ? '' : 's'} still need${diagramsBare === 1 ? 's' : ''} an image, shapes or code` : `All ${diagrams.length} diagrams are drawn`) : 'No diagrams called for' },
+                ...(diagramsLinked ? [{ ok: false, text: `${diagramsLinked} diagram picture${diagramsLinked === 1 ? ' is a link' : 's are links'} to another site and may stop showing. Open ${diagramsLinked === 1 ? 'it' : 'each'} and press "Save a copy in Unify Learn".` }] : []),
                 { ok: true, text: `${formulas} formula${formulas === 1 ? '' : 's'} — open each Reader preview to confirm the render` },
               ];
               return (
