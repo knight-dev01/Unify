@@ -5,6 +5,11 @@ All notable changes to Unify Learn.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.49.4] - 2026-12-07
+
+### Fixed
+- **Studio diagram upload works for every account that can open the Studio.** The browser saves straight to the diagrams bucket, and Storage only accepts profiles that `is_author()` passes (migration 0033: role lecturer/contributor/admin or `is_admin`). The Studio also lets in admins listed in `ADMIN_EMAILS`, so those uploads were refused and the picture never saved. Storage holds no upload after 20 Nov. A refused direct save now goes through `POST /v1/studio/diagram`, which uses the same author check as the Studio. The file is saved there with the service key: JPEG/PNG/WebP only, up to 2 MB (`lib/storage.ts`, `routes/v1.ts`).
+
 ## [2.49.3] - 2026-12-07
 
 ### Fixed

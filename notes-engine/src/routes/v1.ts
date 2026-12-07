@@ -827,6 +827,47 @@ router.post("/studio/fetch-image", requireAuth, requireAuthor, imageFetchLimiter
   }
 });
 
+// Studio diagram upload through the API. The browser saves straight to the
+// diagrams bucket first, but Storage only lets in profiles that is_author()
+// accepts (migration 0033). The Studio also lets in admins named in
+// ADMIN_EMAILS, so those uploads were refused and the picture never saved.
+// This route uses the same author check as the Studio itself.
+router.post("/studio/diagram", requireAuth, requireAuthor, imageFetchLimiter, async (req: Request, res: Response) => {
+  const parsed = z.object({ image: z.string().min(100).max(3000000), course: z.string().max(20).optional(), week: z.number().int().min(1).max(52).optional() }).safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: "Pass { image: dataURL, course, week } (up to 2 MB)." });
+    return;
+  }
+  const m = parsed.data.image.match(/^data:([^;,]*)(?:;[^,]*)?;base64,([\s\S]+)$/i);
+  if (!m) {
+    res.status(400).json({ error: "That picture couldn't be read." });
+    return;
+  }
+  const buf = Buffer.from(m[2].replace(/\s+/g, ""), "base64");
+  if (buf.length > 2 * 1024 * 1024) {
+    res.status(400).json({ error: "That picture is too big." });
+    return;
+  }
+  const kind =
+    buf.length > 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff ? "jpg" :
+    buf.length > 8 && buf[0] === 0x89 && buf[1] === 0x50 ? "png" :
+    buf.length > 12 && buf.toString("ascii", 0, 4) === "RIFF" && buf.toString("ascii", 8, 12) === "WEBP" ? "webp" : "";
+  if (!kind) {
+    res.status(400).json({ error: "That file isn't a picture." });
+    return;
+  }
+  const course = (parsed.data.course || "misc").replace(/[^A-Za-z0-9]+/g, "").slice(0, 12) || "misc";
+  const path = `${course}/w${parsed.data.week || 0}/${Date.now()}-${randomInt(1e6)}.${kind}`;
+  try {
+    const sb = supabaseAdmin();
+    const { error } = await sb.storage.from("diagrams").upload(path, buf, { contentType: kind === "jpg" ? "image/jpeg" : `image/${kind}`, upsert: false, cacheControl: "31536000" });
+    if (error) throw error;
+    res.json({ ok: true, url: sb.storage.from("diagrams").getPublicUrl(path).data.publicUrl });
+  } catch (e) {
+    res.status(500).json(dbError(e));
+  }
+});
+
 // Authed: complete onboarding (server-validated — replaces client Firestore write).
 router.post("/onboarding", requireAuth, async (req: Request, res: Response) => {
   const parsed = onboardingSchema.safeParse(req.body);

@@ -616,6 +616,8 @@ export const api = {
   myReminders: () => apiFetch<{ on: boolean; times: string[]; custom: boolean; lateNight?: boolean }>('/v1/me/reminders'),
   saveMyReminders: (patch: { on?: boolean; times?: string[] | null; lateNight?: boolean }) =>
     apiFetch<{ ok: boolean }>('/v1/me/reminders', { method: 'PUT', body: JSON.stringify(patch) }),
+  studioDiagram: (image: string, course: string, week: number) =>
+    apiFetch<{ ok: boolean; url: string }>('/v1/studio/diagram', { method: 'POST', body: JSON.stringify({ image, course, week }) }),
   testMyReminder: () => apiFetch<{ ok: boolean; sent?: number; devices?: number; vapid?: boolean }>('/v1/me/reminders/test', { method: 'POST', body: '{}' }),
   adminReminders: () => apiFetch<{ reminders: ScheduledReminder[] }>('/v1/admin/reminders'),
   adminReminderCreate: (r: Omit<ScheduledReminder, 'id' | 'lastSentOn'>) =>
