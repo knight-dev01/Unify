@@ -204,32 +204,79 @@ async function withRetry<T>(label: string, fn: () => Promise<T>, attempts = 3): 
   throw lastErr instanceof Error ? lastErr : new Error("AI unavailable");
 }
 
-// Split raw notes on blank lines into parts <= PART_CHARS (max N parts).
-// Returns null when even splitting can't fit (caller refuses with 413).
-export function splitInput(text: string): string[] | null {
-  if (text.length <= CONVERT_PART_CHARS) return [text];
-  const paras = text.split(/\n\s*\n/);
-  const parts: string[] = [];
+// Split raw notes into parts <= PART_CHARS (max N parts), at section
+// boundaries where possible (a heading line starts the next part), so a
+// topic is not cut in half between two AI calls. Falls back to blank-line
+// cuts, then to line cuts for one huge paragraph. Returns null when even
+// that can't fit (caller refuses with 413).
+const HEADING_ANY = /^(#{1,4}\s+\S|\d{1,2}(\.\d{1,2}){0,2}[.)]?\s+\S|(topic|section|chapter|lecture|part|unit|week)\s+\w)/i;
+const HEADING_CAPS = /^[A-Z][A-Z0-9 ,:&()\/-]{3,70}$/;
+function isHeading(para: string): boolean {
+  const first = para.trimStart().split("\n", 1)[0].trim();
+  if (!first || first.length > 90) return false;
+  return HEADING_ANY.test(first) || HEADING_CAPS.test(first);
+}
+
+function hardSplit(p: string, max: number): string[] {
+  if (p.length <= max) return [p];
+  const out: string[] = [];
   let cur = "";
-  for (const p of paras) {
-    const add = (cur ? "\n\n" : "") + p;
-    if ((cur + add).length > CONVERT_PART_CHARS && cur) {
-      parts.push(cur);
-      cur = p;
-      if (parts.length >= CONVERT_MAX_PARTS) {
-        // Remainder must still fit in the last allowed part.
-        const rest = paras.slice(paras.indexOf(p)).join("\n\n");
-        if (rest.length > CONVERT_PART_CHARS) return null;
-        cur = rest;
-        break;
-      }
-    } else {
-      cur = cur + add;
+  for (const line of p.split("\n")) {
+    const add = (cur ? "\n" : "") + line;
+    if ((cur + add).length > max && cur) {
+      out.push(cur);
+      cur = line;
+    } else cur += add;
+    while (cur.length > max) {
+      out.push(cur.slice(0, max));
+      cur = cur.slice(max);
     }
   }
-  if (cur) parts.push(cur);
-  if (parts.length > CONVERT_MAX_PARTS) return null;
+  if (cur) out.push(cur);
+  return out;
+}
+
+function packParts(paras: string[], max: number, atHeadings: boolean): string[] {
+  const parts: string[] = [];
+  let cur: string[] = [];
+  let len = 0;
+  const flush = (upto: number) => {
+    parts.push(cur.slice(0, upto).join("\n\n"));
+    cur = cur.slice(upto);
+    len = cur.reduce((n, x, i) => n + x.length + (i ? 2 : 0), 0);
+  };
+  for (const p of paras) {
+    const add = p.length + (cur.length ? 2 : 0);
+    if (len + add > max && cur.length) {
+      let cut = cur.length;
+      if (atHeadings && !isHeading(p)) {
+        // Cut before the last heading in this part, if that keeps the part
+        // at least 40% full; otherwise cut at the paragraph.
+        for (let k = cur.length - 1; k > 0; k--) {
+          if (!isHeading(cur[k])) continue;
+          const before = cur.slice(0, k).join("\n\n").length;
+          if (before >= max * 0.4) cut = k;
+          break;
+        }
+      }
+      flush(cut);
+      if (len + p.length + (cur.length ? 2 : 0) > max && cur.length) flush(cur.length);
+    }
+    cur.push(p);
+    len += p.length + (cur.length > 1 ? 2 : 0);
+  }
+  if (cur.length) flush(cur.length);
   return parts.filter((s) => s.trim().length > 0);
+}
+
+export function splitInput(text: string): string[] | null {
+  if (text.length <= CONVERT_PART_CHARS) return [text];
+  const paras = text.split(/\n\s*\n/).flatMap((p) => hardSplit(p, CONVERT_PART_CHARS));
+  for (const atHeadings of [true, false]) {
+    const parts = packParts(paras, CONVERT_PART_CHARS, atHeadings);
+    if (parts.length <= CONVERT_MAX_PARTS && parts.every((x) => x.length <= CONVERT_PART_CHARS)) return parts;
+  }
+  return null;
 }
 
 // Convert one part (topics + optionally the week EOQ). Used directly for

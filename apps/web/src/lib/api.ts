@@ -340,6 +340,9 @@ export type CourseLecturers = { course: string; intro: string; set: boolean; can
 export type AttendanceSession = { id: string; course: string; online?: boolean; code: string; rotatesAt: string; rotateSeconds: number; week: number | null; label?: string; slotId?: string; opensAt: string; closesAt: string; open: boolean; startedBy?: { name: string; role: string; mine: boolean } };
 export type CgpaCourse = { code: string; title: string; status: 'done' | 'priority' | 'not_yet'; units: number; grade: number | null };
 export type CgpaData = { cgpaCurrent: number | null; cgpaTarget: number | null; hideCgpa: boolean; unitsDone: number | null; unitsTotal: number | null; degreeYears?: number | null; level: string | null; courses: CgpaCourse[] };
+/** A part of a long week the AI could not convert; `at` = topics before it, `quiz` = it was the part that writes the week quiz. */
+export type FailedPart = { index: number; total: number; at: number; quiz: boolean; reason: string; text: string };
+
 export type Material = { id: string; week: number; type: 'slides' | 'notes' | 'past-paper'; title: string; url: string; createdAt: string; mine: boolean };
 export type AttendanceRegister = {
   session: AttendanceSession | null;
@@ -566,6 +569,8 @@ export const api = {
           split: boolean;
           parts: { index: number; topics: number; model: string; attempts: number }[];
           warnings: string[];
+          /** Parts that still failed after retries; the rest of the week came back. Older servers omit it. */
+          failedParts?: FailedPart[];
         }
     >(`/api/convert/${encodeURIComponent(jobId)}`, {}, 0, 60000),
   validateNote: (note: unknown) =>

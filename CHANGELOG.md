@@ -5,6 +5,21 @@ All notable changes to Unify Learn.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.50.0] - 2026-12-08
+
+### Added
+- **Studio follows the handoff flow: Compose, Check, Review, Publish, Live.** (Contributor Studio handoff, screens 4b, 4c, 5, 6 and 8; `routes/studio/CheckSteps.tsx`.)
+  - **Check what we found:** after Generate, Import or Manual, the Studio shows what it found, with counts of topics, sections, equations, diagrams and questions. It lists every topic with its numbered sections, shows each equation rendered, lists every diagram with its status, and gives the question totals. Then "Looks right" or "Fix something".
+  - **Diagrams needed:** a second prompt to copy, for all diagrams or one at a time. It holds the caption, where each diagram goes and what it shows, plus the style rules: Unify colours, typed labels, 16:9, nothing made up. Below it, every diagram slot can be uploaded or linked in place.
+  - **Review: tap any part to edit it.** In the preview, every block opens on its own in a sheet (Edit block) and the change shows at once.
+  - **Ready to publish:** all checks on one screen. Every diagram is load-tested: a picture that doesn't load, a link to another site, empty shapes or diagram code with a mistake fails the check and locks Publish (handoff rule 10). Empty slots can be removed in one tap. Formulas the fast renderer can't read are flagged. The four confirmations and "Publish just one topic" are here too, and the single-topic button now also needs every confirmation (before, it published without any).
+- **Editor:** worked examples are fully editable, with problem, given values, steps and working, and the answer; they were read-only. "Undo" appears after deleting a block, quick check, recall card, section or quiz question. Changing a question's type keeps its text. A quiz question's topic is picked from a list instead of typed.
+
+### Changed
+- **Long notes split at section headings** (`#`, `1.2`, "Topic 3", ALL CAPS lines) where possible, not mid-topic (handoff rule 2).
+- **One failed part no longer loses the week** (handoff rule 3). Each part gets a second try. If it still fails, the other parts come back, Check names the missing part, and "Retry part N" converts just that part and puts its topics back in place, with the quiz topic numbers kept right (`server.ts` `failedParts`).
+- The Live screen says the week shows a yellow clock until a lecturer checks it.
+
 ## [2.49.4] - 2026-12-07
 
 ### Fixed

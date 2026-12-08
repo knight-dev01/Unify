@@ -557,6 +557,8 @@ type ConvertJob = {
     split: boolean;
     parts: { index: number; topics: number; model: string; attempts: number }[];
     warnings: string[];
+    /** Handoff rule 3: a part that still failed after retries is kept here (with its text) so the Studio can retry just that part; the rest of the week is never dropped. */
+    failedParts: { index: number; total: number; at: number; quiz: boolean; reason: string; text: string }[];
   };
   error?: { message: string; hint: string; code: string };
   updatedAt: number;
@@ -613,6 +615,8 @@ async function runConvertJob(
   };
   const partReports: { index: number; topics: number; model: string; attempts: number }[] = [];
   const warnings: string[] = [];
+  const failedParts: NonNullable<ConvertJob["result"]>["failedParts"] = [];
+  const stripFences = (t: string) => t.replace(/^```json\s*/i, "").replace(/^```\s*/i, "").replace(/\s*```$/i, "").trim();
   let provider = "";
   // Earlier parts' outlines ride into the final part so its 10-question
   // EOQ can reference the whole week, not just the last chunk.
@@ -625,40 +629,54 @@ async function runConvertJob(
         ? `PART ${pi + 1} OF ${ctx.parts.length} (FINAL). Earlier parts covered: ${outlines.join(" | ") || "nothing yet"}. Output topics for THIS part only, continuing numbering after topic ${offset}. Then output the full end-of-week quiz: EXACTLY 10 questions (8 mcq + 2 fitb) covering the WHOLE week, with topicRef pointing at the final merged numbering (1..${offset}+yours).`
         : `PART ${pi + 1} OF ${ctx.parts.length}. Output topics for THIS part only, numbered from 1. Set eoq.questions to an EMPTY array (the final part writes the one week quiz).`
       : "";
-    let text: string;
     let model = "";
-    try {
-      const r = await convertPart({
-        system: ctx.system,
-        user: ctx.userPromptForPart(ctx.parts[pi]),
-        apiKeyOverride: ctx.headerKey,
-        partSuffix,
-      });
-      text = r.text;
-      model = r.model;
-      provider = r.provider;
-      partReports.push({ index: pi + 1, topics: 0, model, attempts: r.attempts });
-    } catch (e) {
-      const mapped = toConvertError(e);
-      throw Object.assign(new Error(`${mapped.message} (part ${pi + 1} of ${ctx.parts.length})|${mapped.hint}|${mapped.code}|${mapped.status}`), {
-        status: mapped.status,
-      });
+    let noteJson: Record<string, unknown> | null = null;
+    let reason = "";
+    // Two tries per part: convertPart already retries transient errors, and an
+    // unreadable answer gets one fresh ask. A part that still fails is set
+    // aside (multi-part only) instead of throwing the whole week away.
+    for (let tryNo = 1; tryNo <= 2 && !noteJson; tryNo++) {
+      try {
+        const r = await convertPart({
+          system: ctx.system,
+          user: ctx.userPromptForPart(ctx.parts[pi]),
+          apiKeyOverride: ctx.headerKey,
+          partSuffix: tryNo === 1 ? partSuffix : `${partSuffix}\n\nReturn ONLY one valid JSON object. No markdown fences, no commentary.`.trim(),
+        });
+        model = r.model;
+        provider = r.provider;
+        try {
+          noteJson = JSON.parse(stripFences(r.text));
+          partReports.push({ index: pi + 1, topics: 0, model, attempts: r.attempts + tryNo - 1 });
+        } catch {
+          reason = "The AI's answer for this part couldn't be read.";
+        }
+      } catch (e) {
+        const mapped = toConvertError(e);
+        // A bad key or a single-part week can't be saved by carrying on.
+        if (!multi || mapped.code === "BAD_KEY") {
+          throw Object.assign(new Error(`${mapped.message}${multi ? ` (part ${pi + 1} of ${ctx.parts.length})` : ""}|${mapped.hint}|${mapped.code}|${mapped.status}`), {
+            status: mapped.status,
+          });
+        }
+        reason = mapped.message;
+        break;
+      }
+    }
+    if (!noteJson) {
+      if (!multi) {
+        throw Object.assign(
+          new Error("The AI's answer came back unreadable after automatic retries.|Press Generate again. If it persists, split the input smaller or simplify formatting.|BAD_OUTPUT|502"),
+          { status: 502 }
+        );
+      }
+      failedParts.push({ index: pi + 1, total: ctx.parts.length, at: offset, quiz: isLast, reason: reason || "This part failed.", text: ctx.parts[pi] });
+      warnings.push(`Part ${pi + 1} of ${ctx.parts.length} failed (${reason || "no answer"}). The rest is kept: retry just that part in Check.`);
+      job.partsDone = pi + 1;
+      job.updatedAt = Date.now();
+      continue;
     }
 
-    // Clean any accidental markdown fences ```json ... ```
-    const jsonText = text.replace(/^```json\s*/i, "").replace(/^```\s*/i, "").replace(/\s*```$/i, "").trim();
-
-    let noteJson: Record<string, unknown>;
-    try {
-      noteJson = JSON.parse(jsonText);
-    } catch {
-      throw Object.assign(
-        new Error(
-          `Part ${pi + 1} of ${ctx.parts.length} came back unparseable after automatic retries.|Press Generate again. If it persists, split the input smaller or simplify formatting.|BAD_OUTPUT|502`
-        ),
-        { status: 502 }
-      );
-    }
     const partTopics = Array.isArray(noteJson.topics) ? (noteJson.topics as unknown[]) : [];
     // Renumber sequentially across parts; clamp out-of-range EOQ refs + warn.
     partTopics.forEach((t, i) => {
@@ -701,7 +719,7 @@ async function runConvertJob(
             user: `The week covered these topics:\n${outlines.join("\n")}\n\nThe quiz you just wrote had ${bank.length} questions. FORGET it. Output ONLY a JSON array (no fences, no commentary) of EXACTLY 10 end-of-week quiz questions for the topics above: 8 with "type": "mcq" (options ["A","B","C","D"], "correct" letter, feedback {correct, wrong}) followed by 2 with "type": "fitb" (question with ________ blank, acceptedAnswers, feedback {correct, wrong}). Every item needs "number" (1..10), "question", "feedback" and "topicRef" (the topic number string it tests, 1..${merged.topics.length}).`,
             apiKeyOverride: ctx.headerKey,
           });
-          const cleaned = repair.text.replace(/^```json\s*/i, "").replace(/^```\s*/i, "").replace(/\s*```$/i, "").trim();
+          const cleaned = stripFences(repair.text);
           const fresh = JSON.parse(cleaned);
           const arr = Array.isArray(fresh) ? fresh : (fresh as { questions?: unknown }).questions;
           if (Array.isArray(arr) && arr.length === 10) {
@@ -736,6 +754,11 @@ async function runConvertJob(
     job.updatedAt = Date.now();
   }
 
+  if (failedParts.length === ctx.parts.length) {
+    const r = failedParts[failedParts.length - 1].reason;
+    throw Object.assign(new Error(`Every part failed: ${r}|Press Generate again in a minute, or split the input smaller.|MODEL_FAILED|502`), { status: 502 });
+  }
+
   // Validate quality rules
   const validation = validateUnifyNote(merged);
   if (!validation.valid) {
@@ -750,6 +773,7 @@ async function runConvertJob(
     split: multi,
     parts: partReports,
     warnings,
+    failedParts,
   };
   job.status = "done";
   job.updatedAt = Date.now();
