@@ -5,6 +5,11 @@ All notable changes to Unify Learn.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.50.1] - 2026-12-09
+
+### Changed
+- **Adire pattern toned down across the app.** The page texture is sparser (same motif, 144px tiles instead of 96px, so about half as many on screen) and fainter in both themes (light .055 to .03, dark .11 to .05). The green bands and dark panels are fainter too (.10 to .06, .07 to .045). The kente stripe is unchanged (`styles/redesign/african.css`).
+
 ## [2.50.0] - 2026-12-08
 
 ### Added
