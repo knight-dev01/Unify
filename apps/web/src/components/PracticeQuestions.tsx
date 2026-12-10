@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Check, Plus, Trash2, X } from 'lucide-react';
-import { api, type PracticeQuestion } from '../lib/api';
+import { api, type PracticeLevel, type PracticeQuestion } from '../lib/api';
 import { errorToast } from '../lib/errors';
 import { toastSuccess } from '../lib/toast';
 import { Card, Label } from './redesign/ui';
@@ -12,14 +12,25 @@ const field: React.CSSProperties = { width: '100%', padding: 10, borderRadius: 1
 
 export function PracticeEditor({ course, onClose }: { course: string; onClose: () => void }) {
   const [list, setList] = useState<PracticeQuestion[]>([]);
+  const [levels, setLevels] = useState<PracticeLevel[]>([]);
+  const [newLevel, setNewLevel] = useState('');
+  const [isAdmin, setIsAdmin] = useState(false);
   const [q, setQ] = useState('');
   const [opts, setOpts] = useState(['', '', '', '']);
   const [right, setRight] = useState(0);
   const [why, setWhy] = useState('');
   const [week, setWeek] = useState('');
   const [busy, setBusy] = useState(false);
-  const load = () => api.practice(course).then((r) => setList(r.questions)).catch(() => {});
-  useEffect(() => { void load(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [course]);
+  const load = async () => {
+    const [p, l, me] = await Promise.allSettled([api.practice(course), api.practiceLevels(course), api.me()]);
+    if (p.status === 'fulfilled') setList(p.value.questions);
+    if (l.status === 'fulfilled') setLevels(l.value.levels);
+    if (me.status === 'fulfilled') setIsAdmin(!!me.value.isAdmin);
+  };
+  useEffect(() => { void load().catch(() => {}); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [course]);
+  // Which level each question sits in (derived from the authored levels).
+  const levelOf: Record<string, string> = {};
+  for (const l of levels) for (const s of l.steps) levelOf[s.questionId || ''] = l.key;
   const filled = opts.map((o) => o.trim()).filter(Boolean);
   const add = async () => {
     const options = opts.map((o) => o.trim());
@@ -34,6 +45,32 @@ export function PracticeEditor({ course, onClose }: { course: string; onClose: (
       await load();
     } catch (e) { errorToast(e, 'add that question'); }
     finally { setBusy(false); }
+  };
+  const addLevel = async () => {
+    const title = newLevel.trim();
+    if (!title) return;
+    setBusy(true);
+    try {
+      await api.practiceLevelCreate(course, title.slice(0, 80));
+      toastSuccess('Level added. Assign questions to it below.');
+      setNewLevel('');
+      await load();
+    } catch (e) { errorToast(e, 'add that level'); }
+    finally { setBusy(false); }
+  };
+  const removeLevel = async (id: string) => {
+    setBusy(true);
+    try {
+      await api.practiceLevelDelete(id);
+      await load();
+    } catch (e) { errorToast(e, 'remove that level'); }
+    finally { setBusy(false); }
+  };
+  const assign = async (questionId: string, levelKey: string) => {
+    try {
+      await api.practiceAssign(questionId, levelKey || null);
+      await load();
+    } catch (e) { errorToast(e, 'move that question'); }
   };
   return (
     <Card style={{ gap: 10, marginTop: 12 }}>
@@ -55,6 +92,27 @@ export function PracticeEditor({ course, onClose }: { course: string; onClose: (
         <input value={week} onChange={(e) => setWeek(e.target.value.replace(/\D/g, '').slice(0, 2))} placeholder="Week (optional)" inputMode="numeric" style={{ ...field, width: 140 }} />
         <button className="btn btn--amber btn--sm" disabled={busy || q.trim().length < 5 || filled.length < 2} onClick={() => void add()}><Plus size={14} /> Add question</button>
       </div>
+      <div style={{ borderTop: '1px solid var(--border)', paddingTop: 10 }}>
+        <Label>Levels · students unlock them in order</Label>
+        {levels.length > 0 && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 6 }}>
+            {levels.map((l, i) => (
+              <div key={l.key} style={{ display: 'flex', gap: 8, alignItems: 'center', padding: '8px 10px', borderRadius: 10, background: 'var(--surface2)' }}>
+                <span style={{ flex: 1, minWidth: 0 }}>
+                  <span className="t-13 w-7" style={{ display: 'block' }}>Level {i + 1} · {l.title}</span>
+                  <span className="t-12 muted">{l.subtitle}</span>
+                </span>
+                <button aria-label={`Remove ${l.title}`} onClick={() => void removeLevel(l.key)} style={{ display: 'flex', background: 'none', border: 'none', color: 'var(--text3)', padding: 2 }}><Trash2 size={15} /></button>
+              </div>
+            ))}
+          </div>
+        )}
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 8 }}>
+          <input value={newLevel} onChange={(e) => setNewLevel(e.target.value)} maxLength={80} placeholder="New level title, e.g. Know your signals" style={{ ...field, flex: 1 }} />
+          <button className="btn btn--amber btn--sm" disabled={busy || !newLevel.trim()} onClick={() => void addLevel()}><Plus size={14} /> Add level</button>
+        </div>
+        {!levels.length && <div className="t-12 muted" style={{ marginTop: 6 }}>No levels yet — add one, then move questions into it below. Questions without a level stay in “From your lecturer”.</div>}
+      </div>
       {list.length > 0 && (
         <>
           <Label>Added so far · {list.length}</Label>
@@ -63,6 +121,13 @@ export function PracticeEditor({ course, onClose }: { course: string; onClose: (
               <span style={{ flex: 1, minWidth: 0 }}>
                 <span className="t-13 w-7" style={{ display: 'block' }}>{x.week ? `Week ${x.week} · ` : ''}{x.question}</span>
                 <span className="t-12 muted">Answer: {x.options[x.correctIndex]}</span>
+                <label className="t-12 muted" style={{ display: 'flex', gap: 6, alignItems: 'center', marginTop: 4 }} title={x.mine || isAdmin ? 'Move to a level' : 'Only the author can move this question'}>
+                  Level
+                  <select value={levelOf[x.id] || ''} disabled={!x.mine && !isAdmin} onChange={(e) => void assign(x.id, e.target.value)} style={{ padding: '6px 8px', borderRadius: 8, border: '1px solid var(--border)', background: 'var(--surface)', fontSize: 12, fontWeight: 700, opacity: x.mine || isAdmin ? 1 : 0.5 }}>
+                    <option value="">— Pool —</option>
+                    {levels.map((l, i) => <option key={l.key} value={l.key}>Level {i + 1} · {l.title}</option>)}
+                  </select>
+                </label>
               </span>
               {x.mine && <button aria-label="Remove question" onClick={() => void api.practiceDelete(x.id).then(load).catch((e) => errorToast(e, 'remove that'))} style={{ display: 'flex', background: 'none', border: 'none', color: 'var(--text3)', padding: 2 }}><Trash2 size={15} /></button>}
             </div>
