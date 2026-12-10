@@ -24,6 +24,7 @@ import { HomeHero } from '../components/redesign/HomeHero';
 import { useClassListReady } from '../lib/classListReady';
 import { contributorNeedsWelcome } from './contributor-welcome';
 import LecturerDashboard from './lecturer-dashboard';
+import ContributorHome from '../components/ContributorHome';
 import { ROUTES } from '../lib/routes';
 import { UpdatesSlider, type UpdateSlide } from '../components/redesign/UpdatesSlider';
 import { FACTS } from '../lib/naija';
@@ -636,7 +637,16 @@ export default function HomeRoute() {
   if (isAuthor)
     return (
       <div style={{ maxWidth: 'var(--shell, 480px)', margin: '0 auto', paddingBottom: 80 }}>
-        <HomeHero profile={profile!} firstName={firstName} />
+        {profile?.role === 'contributor' && !isAdmin ? (
+          <ContributorHome
+            profile={profile!}
+            contribs={myContribs.filter((c) => c.assigned)}
+            catalog={catalog}
+            avatarUrl={signInPhoto || ''}
+          />
+        ) : (
+          <>
+            <HomeHero profile={profile!} firstName={firstName} />
         {gaps.length > 0 && (
           <div style={{ margin: '12px 16px 0', background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 12, padding: 12, display: 'flex', gap: 10, alignItems: 'center' }}>
             <div style={{ flex: 1, fontSize: 13 }}><strong>Finish your profile</strong> <span style={{ color: 'var(--text2)' }}>— still missing {gapsText(gaps)}.</span></div>
@@ -668,6 +678,8 @@ export default function HomeRoute() {
         {isAdmin && platform && (
           <OversightCard platform={platform} activity={activity} mainAdmin={profile?.role === 'admin'} />
         )}
+          </>
+        )}
         <div style={{ margin: '16px 16px 0', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <h2 style={{ fontFamily: 'var(--fd)', fontWeight: 800 }}>Published notes</h2>
           <Link to="/browse" style={{ fontSize: 13, color: 'var(--u-good)', fontWeight: 700, textDecoration: 'none', display: 'flex', gap: 4, alignItems: 'center' }}>
@@ -688,7 +700,7 @@ export default function HomeRoute() {
         {(profile?.role === 'contributor' || profile?.role === 'lecturer') && myContribs.some((c) => c.assigned) && (
           <AuthorNextUp courses={myContribs.filter((c) => c.assigned).map((c) => c.course)} />
         )}
-        {(profile?.role === 'contributor' || profile?.role === 'lecturer') && (
+        {(profile?.role !== 'contributor' || isAdmin) && (
           <div style={{ margin: '16px 16px 0' }}>
             <div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
               <h2 style={{ fontFamily: 'var(--fd)', fontWeight: 800, flex: 1 }}>My courses</h2>
