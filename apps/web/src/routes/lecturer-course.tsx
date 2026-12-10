@@ -140,6 +140,39 @@ function Weeks({ course, status, reload, onPost }: { course: string; status: Sta
   );
 }
 
+function PracticeStepStats({ course }: { course: string }) {
+  const [data, setData] = useState<Awaited<ReturnType<typeof api.lecturerPracticeSteps>> | null>(null);
+  useEffect(() => {
+    let on = true;
+    api.lecturerPracticeSteps(course).then((r) => { if (on) setData(r); }).catch(() => { if (on) setData({ levels: [] }); });
+    return () => { on = false; };
+  }, [course]);
+  if (!data || !data.levels.length) return null;
+  const fmtMs = (ms: number | null) => ms == null ? '—' : ms < 60000 ? `${Math.round(ms / 1000)}s` : `${(ms / 60000).toFixed(1)}m`;
+  return (
+    <div style={{ marginBottom: 12 }}>
+      <Label>Step practice · class-wide</Label>
+      {data.levels.map((l) => (
+        <div key={l.key} style={{ marginTop: 6 }}>
+          <div className="t-13 w-7" style={{ marginBottom: 4 }}>{l.title} · {l.attempts} steps attempted</div>
+          {l.questions.length > 0 ? (
+            <ListCard>
+              {l.questions.map((q) => (
+                <div key={q.key} className="row" style={{ gap: 10, padding: '12px 16px' }}>
+                  <div className="grow t-14"><b>Step {q.position + 1}</b> · {q.question} <span className="t-12 muted">· avg {fmtMs(q.avgMs)}</span></div>
+                  <span className={`pill ${q.wrongPct >= 50 ? 'pill--bad' : 'pill--warn'}`} style={{ whiteSpace: 'nowrap' }}>{q.wrongPct}% lost the mark</span>
+                </div>
+              ))}
+            </ListCard>
+          ) : (
+            <div className="t-13 muted" style={{ marginBottom: 6 }}>No step stands out yet.</div>
+          )}
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function Report({ course }: { course: string }) {
   const [data, setData] = useState<Awaited<ReturnType<typeof api.courseReport>> | null>(null);
   const [err, setErr] = useState('');
@@ -195,6 +228,7 @@ function Report({ course }: { course: string }) {
           ) : (
             <div className="t-13 muted" style={{ margin: '6px 0 12px' }}>{missed && missed.attempts ? 'No question stands out yet.' : "Shows once students take this week's quiz (attempts from today on)."}</div>
           )}
+          <PracticeStepStats course={course} />
           <Label>Every week</Label>
         </>
       )}
