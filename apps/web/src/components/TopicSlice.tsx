@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Target, ChevronRight, Check } from 'lucide-react';
+import { Target, ChevronRight, Check, Pencil } from 'lucide-react';
 import type { Topic } from '../types/note';
 import { ContentBlockView } from './ContentBlock';
 import { MiniCheck } from './MiniCheck';
@@ -55,7 +55,9 @@ function readShown(k: string | undefined): number {
   }
 }
 
-export function TopicSlice({ topic, stepped = false, storeKey, onAllShown }: { topic: Topic; stepped?: boolean; storeKey?: string; onAllShown?: (all: boolean) => void }) {
+// onEditBlock (Studio Review only): every block becomes tappable and opens
+// that one block for editing. Students never get it.
+export function TopicSlice({ topic, stepped = false, storeKey, onAllShown, onEditBlock }: { topic: Topic; stepped?: boolean; storeKey?: string; onAllShown?: (all: boolean) => void; onEditBlock?: (subIndex: number, blockIndex: number) => void }) {
   const total = topic.subtopics.length;
   const stepping = stepped && total > 1;
   const [shown, setShown] = useState(() => (stepping ? Math.min(readShown(storeKey), total) : total));
@@ -110,7 +112,7 @@ export function TopicSlice({ topic, stepped = false, storeKey, onAllShown }: { t
           </span>
         </div>
       )}
-      {visible.map((sub) => (
+      {visible.map((sub, si) => (
         <Beat key={sub.number}>
           <div className="subtopic-heading" id={`sec-${topic.number}-${sub.number}`}>
             <span className="subtopic-num">{sub.number}</span>
@@ -119,9 +121,24 @@ export function TopicSlice({ topic, stepped = false, storeKey, onAllShown }: { t
             </h3>
           </div>
           <div className="topic-card">
-            {sub.content.map((b, i) => (
-              <ContentBlockView key={i} block={b} fig={figFor(b)} />
-            ))}
+            {sub.content.map((b, i) =>
+              onEditBlock ? (
+                <div
+                  key={i}
+                  className="tap-edit"
+                  role="button"
+                  tabIndex={0}
+                  aria-label={`Edit this ${b.type === 'paragraph' ? 'text' : b.type === 'workedExample' ? 'worked example' : b.type} block`}
+                  onClick={() => onEditBlock(si, i)}
+                  onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); onEditBlock(si, i); } }}
+                >
+                  <ContentBlockView block={b} fig={figFor(b)} />
+                  <span className="tap-edit-pen" aria-hidden="true"><Pencil size={11} /> Edit</span>
+                </div>
+              ) : (
+                <ContentBlockView key={i} block={b} fig={figFor(b)} />
+              )
+            )}
           </div>
           <MiniCheck questions={sub.miniCheck.questions} subTitle={sub.title} topicNum={topic.number} subAbbr={sub.abbr} />
         </Beat>

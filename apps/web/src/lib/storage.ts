@@ -1,7 +1,7 @@
 import { supabaseBrowser } from './supabase';
 import { describeError } from './errors';
 import { preparePhoto } from './image';
-import { fetchImageViaApi } from './api';
+import { api, fetchImageViaApi } from './api';
 
 const BUCKET = 'diagrams';
 // The original may be big (phone photos): it is cropped and shrunk on the device first.
@@ -16,21 +16,35 @@ export async function uploadDiagram(file: File, course: string, week: number): P
   if (file.type && !file.type.startsWith('image/')) return { error: 'Only image files (PNG/JPG/SVG) can be uploaded.' };
   if (file.size > MAX_BYTES) return { error: 'Image must be under 20 MB.' };
   let blob: Blob;
+  let dataUrl: string;
   try {
-    ({ blob } = await preparePhoto(file, { aspect: DIAGRAM_ASPECT, size: DIAGRAM_WIDTH, maxBytes: 300 * 1024, quality: [0.9, 0.82, 0.74] }));
+    ({ blob, dataUrl } = await preparePhoto(file, { aspect: DIAGRAM_ASPECT, size: DIAGRAM_WIDTH, maxBytes: 300 * 1024, quality: [0.9, 0.82, 0.74] }));
   } catch {
     return { error: "Couldn't open that file as a picture. Try a PNG or JPG." };
   }
+  // Straight to Storage first (no load on the API). Storage only lets in
+  // profiles it counts as authors (migration 0033), which is narrower than who
+  // can open the Studio, so a refusal goes through the API instead.
+  let directError: unknown = null;
   const sb = supabaseBrowser();
-  if (!sb) return { error: 'Sign-in session missing. Reload and retry.' };
-  const safeCourse = (course || 'misc').replace(/[^A-Za-z0-9]+/g, '').slice(0, 12) || 'misc';
-  const safeName = file.name.replace(/\.[^.]*$/, '').replace(/[^A-Za-z0-9_-]+/g, '_').slice(-50) || 'diagram';
-  const path = `${safeCourse}/w${week}/${Date.now()}-${safeName}.jpg`;
-  const { error } = await sb.storage.from(BUCKET).upload(path, blob, { contentType: 'image/jpeg', upsert: false, cacheControl: '31536000' });
-  if (error) return { error: describeError(error, 'upload that file') };
-  const { data } = sb.storage.from(BUCKET).getPublicUrl(path);
-  if (!data?.publicUrl) return { error: 'Upload worked but no public URL came back.' };
-  return { url: data.publicUrl };
+  if (sb) {
+    const safeCourse = (course || 'misc').replace(/[^A-Za-z0-9]+/g, '').slice(0, 12) || 'misc';
+    const safeName = file.name.replace(/\.[^.]*$/, '').replace(/[^A-Za-z0-9_-]+/g, '_').slice(-50) || 'diagram';
+    const path = `${safeCourse}/w${week}/${Date.now()}-${safeName}.jpg`;
+    const { error } = await sb.storage.from(BUCKET).upload(path, blob, { contentType: 'image/jpeg', upsert: false, cacheControl: '31536000' });
+    if (!error) {
+      const { data } = sb.storage.from(BUCKET).getPublicUrl(path);
+      if (data?.publicUrl) return { url: data.publicUrl };
+    }
+    directError = error;
+  }
+  try {
+    const r = await api.studioDiagram(dataUrl, course, week);
+    if (r.url) return { url: r.url };
+  } catch (e) {
+    return { error: describeError(e || directError, 'upload that file') };
+  }
+  return { error: describeError(directError, 'upload that file') };
 }
 
 // Is this picture already in our own diagrams bucket?

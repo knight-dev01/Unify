@@ -395,7 +395,25 @@ const BLOCK_TYPES: { id: ContentBlock['type']; label: string }[] = [
   { id: 'analogy', label: 'Analogy' },
   { id: 'symbol', label: 'Symbol' },
   { id: 'diagram', label: 'Diagram' },
+  { id: 'workedExample', label: 'Worked example' },
 ];
+
+// Topics number from 1 WITHIN each Part (lecture), never globally (BUG-009).
+export function renumberTopics(topics: Topic[]): Topic[] {
+  const counters: Record<number, number> = {};
+  return topics.map((t) => {
+    const lec = t.lecture || 1;
+    counters[lec] = (counters[lec] || 0) + 1;
+    const n = counters[lec];
+    return {
+      ...t,
+      lecture: lec,
+      number: n,
+      pulseCheck: t.pulseCheck ? { ...t.pulseCheck, number: n } : t.pulseCheck,
+      subtopics: t.subtopics.map((s, si) => ({ ...s, number: `${n}.${si + 1}` })),
+    };
+  });
+}
 
 const CHECK_TYPES: { id: MiniCheckQuestion['type']; label: string }[] = [
   { id: 'mcq', label: 'MCQ' },
@@ -405,7 +423,7 @@ const CHECK_TYPES: { id: MiniCheckQuestion['type']; label: string }[] = [
 
 // ---- diagram image attach (BUG-003): upload to Supabase Storage or paste
 // a URL. Stored as the block's imageRef; readers render it in the figure.
-function DiagramImage({
+export function DiagramImage({
   imageRef,
   course,
   week,
@@ -421,6 +439,7 @@ function DiagramImage({
   // Toast mirror: every failure surfaces globally AND stays readable inline.
   const setError = (m: string) => { setErrorState(m); if (m) toastError(m); };
   const [urlInput, setUrlInput] = useState('');
+  const [broken, setBroken] = useState<string | null>(null);
   // The upload takes a few seconds. Calling the onChange from when it started
   // would write back the note as it was then, wiping a caption typed meanwhile.
   const latestOnChange = useRef(onChange);
@@ -470,7 +489,13 @@ function DiagramImage({
     <div style={{ marginTop: 8 }}>
       {imageRef ? (
         <div>
-          <img src={imageRef} alt="Diagram preview" style={{ display: 'block', width: '100%', aspectRatio: '16 / 9', objectFit: 'contain', background: '#fff', borderRadius: 8, border: '1px solid var(--border)' }} />
+          {broken === imageRef ? (
+            <div role="alert" style={{ display: 'grid', placeItems: 'center', width: '100%', aspectRatio: '16 / 9', background: 'var(--surface)', borderRadius: 8, border: '1px dashed var(--u-red)', color: 'var(--u-red)', fontSize: 13, fontWeight: 700, textAlign: 'center', padding: 12 }}>
+              This picture doesn't load. Remove it and upload it again.
+            </div>
+          ) : (
+            <img src={imageRef} alt="Diagram preview" onError={() => setBroken(imageRef)} style={{ display: 'block', width: '100%', aspectRatio: '16 / 9', objectFit: 'contain', background: '#fff', borderRadius: 8, border: '1px solid var(--border)' }} />
+          )}
           <button
             onClick={() => onChange(null)}
             style={{ marginTop: 6, background: 'none', border: 'none', color: 'var(--u-red)', fontSize: 12, fontWeight: 700, textDecoration: 'underline' }}
@@ -712,7 +737,7 @@ function RichArea({ value, onChange, rows, placeholder, ariaLabel }: { value: st
     </div>
   );
 }
-function BlockEditor({
+export function BlockEditor({
   block,
   course,
   week,
@@ -884,18 +909,41 @@ function BlockEditor({
       </div>
     );
   }
-  // workedExample: advanced shape — preserved read-only, deletable.
+  // Worked example: every field editable (it used to be read-only).
+  const steps = block.steps || [];
+  // Auto labels ("Step 2") follow the order; a custom label is kept.
+  const relabel = (arr: typeof steps) => arr.map((s, k) => (!s.label || /^Step \d+$/.test(s.label) ? { ...s, label: `Step ${k + 1}` } : s));
+  const setStep = (i: number, patch: Partial<(typeof steps)[number]>) =>
+    onChange({ ...block, steps: steps.map((s, k) => (k === i ? { ...s, ...patch } : s)) });
   return (
     <div style={{ ...card, background: 'var(--surface2)', borderLeft: '3px solid var(--u-green)' }}>
-      <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-        <span style={{ fontSize: 12, fontWeight: 800 }}>Worked example (advanced — kept as-is)</span>
-        <span style={{ flex: 1 }} />
-        <button onClick={onUp} style={iconBtn} aria-label="Move up"><ChevronUp size={14} /></button>
-        <button onClick={onDown} style={iconBtn} aria-label="Move down"><ChevronDown size={14} /></button>
-        <button onClick={onDelete} style={dangerBtn} aria-label="Delete block"><Trash2 size={14} /></button>
-      </div>
-      <div style={{ fontSize: 13, fontWeight: 700, marginTop: 8 }}>{block.title || '(untitled example)'}</div>
-      <div style={{ fontSize: 12, color: 'var(--text2)' }}>{block.steps.length} step(s){block.result ? ` · result: ${block.result.slice(0, 60)}` : ''}</div>
+      {head('Worked example')}
+      <label style={label}>Small heading<input value={block.eyebrow} onChange={(e) => onChange({ ...block, eyebrow: e.target.value })} placeholder="Worked Example" style={input} /></label>
+      <label style={{ ...label, marginTop: 8 }}>Problem<textarea value={block.title} onChange={(e) => onChange({ ...block, title: e.target.value })} rows={2} placeholder="e.g. Find the pressure 5 m below the surface of water" style={area} /></label>
+      <label style={{ ...label, marginTop: 8 }}>Given (one per line)<textarea value={(block.given || []).join('\n')} onChange={(e) => onChange({ ...block, given: e.target.value.split('\n') })} rows={2} placeholder={'h = 5 m\nρ = 1000 kg/m³'} style={area} /></label>
+      <div style={{ fontSize: 12, fontWeight: 800, marginTop: 10 }}>Steps ({steps.length})</div>
+      {steps.map((st, i) => (
+        <div key={i} style={{ ...card, background: 'var(--surface)', marginTop: 6, marginBottom: 0, padding: 10 }}>
+          <div style={{ display: 'flex', gap: 6, alignItems: 'center', marginBottom: 6 }}>
+            <span style={{ fontSize: 11, fontWeight: 800, color: 'var(--u-good)' }}>STEP {i + 1}</span>
+            <span style={{ flex: 1 }} />
+            <button type="button" onClick={() => onChange({ ...block, steps: relabel(move(steps, i, -1)) })} style={iconBtn} aria-label={`Move step ${i + 1} up`}><ChevronUp size={14} /></button>
+            <button type="button" onClick={() => onChange({ ...block, steps: relabel(move(steps, i, 1)) })} style={iconBtn} aria-label={`Move step ${i + 1} down`}><ChevronDown size={14} /></button>
+            <button type="button" onClick={() => onChange({ ...block, steps: relabel(steps.filter((_, k) => k !== i)) })} style={dangerBtn} aria-label={`Delete step ${i + 1}`}><Trash2 size={14} /></button>
+          </div>
+          <label style={label}>What this step does<input value={st.title} onChange={(e) => setStep(i, { title: e.target.value })} placeholder="e.g. Apply P = ρgh" style={input} /></label>
+          <label style={{ ...label, marginTop: 8 }}>Explanation (optional)<textarea value={st.body} onChange={(e) => setStep(i, { body: e.target.value })} rows={2} style={area} /></label>
+          <div style={{ ...label, marginTop: 8 }}>Working (optional)
+            <span style={{ display: 'block', marginTop: 6 }}>
+              <EquationInput value={st.math} onChange={(v) => setStep(i, { math: v })} />
+            </span>
+          </div>
+        </div>
+      ))}
+      <button type="button" onClick={() => onChange({ ...block, steps: relabel([...steps, { label: '', title: '', body: '', math: '' }]) })} style={{ ...addBtn, marginTop: 8 }}>
+        <Plus size={12} /> Step
+      </button>
+      <label style={{ ...label, marginTop: 10 }}>Answer<input value={block.result} onChange={(e) => onChange({ ...block, result: e.target.value })} placeholder="e.g. P = 49.05 kPa" style={input} /></label>
     </div>
   );
 }
@@ -921,7 +969,7 @@ function QuestionEditor({
           <Drop
             value={q.type}
             options={CHECK_TYPES.map((t) => ({ value: t.id, label: t.label }))}
-            onChange={(v) => onChange(blankQuestion(v as MiniCheckQuestion['type']))}
+            onChange={(v) => onChange({ ...blankQuestion(v as MiniCheckQuestion['type']), question: q.question })}
             label="Question type"
             style={{ width: 'auto', maxWidth: 180, flexShrink: 0 }}
           />
@@ -960,22 +1008,16 @@ export type BuilderFocus = { view: 'topics' | 'quiz'; ti?: number; sec?: string 
 export function NoteBuilder({ note, onChange, initialStep }: { note: UnifyNote; onChange: (n: UnifyNote) => void; initialStep?: BuilderFocus | null }) {  const set = (patch: Partial<UnifyNote>) => onChange({ ...note, ...patch });
   const setTopics = (topics: Topic[]) => set({ topics });
 
-  // BUG-009: topics number from 1 WITHIN each lecture, never globally.
-  const renumber = (topics: Topic[]): Topic[] => {
-    const counters: Record<number, number> = {};
-    return topics.map((t) => {
-      const lec = t.lecture || 1;
-      counters[lec] = (counters[lec] || 0) + 1;
-      const n = counters[lec];
-      return {
-        ...t,
-        lecture: lec,
-        number: n,
-        pulseCheck: t.pulseCheck ? { ...t.pulseCheck, number: n } : t.pulseCheck,
-        subtopics: t.subtopics.map((s, si) => ({ ...s, number: `${n}.${si + 1}` })),
-      };
-    });
+  const renumber = renumberTopics;
+
+  // Deleting is one tap, so it can be undone: the bar offers Undo until the
+  // next edit (it only shows while the note is still the one the delete made).
+  const [undo, setUndo] = useState<{ prev: UnifyNote; after: UnifyNote; label: string } | null>(null);
+  const delNote = (next: UnifyNote, what: string) => {
+    setUndo({ prev: note, after: next, label: what });
+    onChange(next);
   };
+  const delTopics = (topics: Topic[], what: string) => delNote({ ...note, topics }, what);
 
   const mcqCount = note.eoq.questions.filter((q) => q.type === 'mcq').length;
   const fitbCount = note.eoq.questions.filter((q) => q.type === 'fitb').length;
@@ -1136,7 +1178,7 @@ export function NoteBuilder({ note, onChange, initialStep }: { note: UnifyNote; 
                     course={note.course}
                     week={note.week}
                     onChange={(nb) => { const topics = [...note.topics]; const subs = [...topics[ti].subtopics]; const blocks = [...subs[si].content]; blocks[bi] = nb; subs[si] = { ...s, content: blocks }; topics[ti] = { ...t, subtopics: subs }; setTopics(topics); }}
-                    onDelete={() => { const topics = [...note.topics]; const subs = [...topics[ti].subtopics]; subs[si] = { ...s, content: subs[si].content.filter((_, xi) => xi !== bi) }; topics[ti] = { ...t, subtopics: subs }; setTopics(topics); }}
+                    onDelete={() => { const topics = [...note.topics]; const subs = [...topics[ti].subtopics]; subs[si] = { ...s, content: subs[si].content.filter((_, xi) => xi !== bi) }; topics[ti] = { ...t, subtopics: subs }; delTopics(topics, 'Block deleted'); }}
                     onUp={() => { const topics = [...note.topics]; const subs = [...topics[ti].subtopics]; subs[si] = { ...s, content: move(subs[si].content, bi, -1) }; topics[ti] = { ...t, subtopics: subs }; setTopics(topics); }}
                     onDown={() => { const topics = [...note.topics]; const subs = [...topics[ti].subtopics]; subs[si] = { ...s, content: move(subs[si].content, bi, 1) }; topics[ti] = { ...t, subtopics: subs }; setTopics(topics); }}
                   />
@@ -1157,7 +1199,7 @@ export function NoteBuilder({ note, onChange, initialStep }: { note: UnifyNote; 
                     key={qi}
                     q={q}
                     onChange={(nq) => { const topics = [...note.topics]; const subs = [...topics[ti].subtopics]; const qs = [...subs[si].miniCheck.questions]; qs[qi] = nq; subs[si] = { ...s, miniCheck: { questions: qs } }; topics[ti] = { ...t, subtopics: subs }; setTopics(topics); }}
-                    onDelete={() => { const topics = [...note.topics]; const subs = [...topics[ti].subtopics]; subs[si] = { ...s, miniCheck: { questions: subs[si].miniCheck.questions.filter((_, xi) => xi !== qi) } }; topics[ti] = { ...t, subtopics: subs }; setTopics(topics); }}
+                    onDelete={() => { const topics = [...note.topics]; const subs = [...topics[ti].subtopics]; subs[si] = { ...s, miniCheck: { questions: subs[si].miniCheck.questions.filter((_, xi) => xi !== qi) } }; topics[ti] = { ...t, subtopics: subs }; delTopics(topics, 'Quick check deleted'); }}
                   />
                 ))}
                 <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 6 }}>
@@ -1169,7 +1211,7 @@ export function NoteBuilder({ note, onChange, initialStep }: { note: UnifyNote; 
                 </div>
               </div>
               {t.subtopics.length > 1 && (
-                <button onClick={() => { const topics = [...note.topics]; topics[ti] = { ...t, subtopics: t.subtopics.filter((_, xi) => xi !== si) }; setTopics(renumber(topics)); setSec('details'); }} style={{ ...dangerBtn, marginTop: 8, fontSize: 12, fontWeight: 700, padding: '6px 12px' }}>
+                <button onClick={() => { const topics = [...note.topics]; topics[ti] = { ...t, subtopics: t.subtopics.filter((_, xi) => xi !== si) }; delTopics(renumber(topics), `Part ${s.number} removed`); setSec('details'); }} style={{ ...dangerBtn, marginTop: 8, fontSize: 12, fontWeight: 700, padding: '6px 12px' }}>
                   Remove this part
                 </button>
               )}
@@ -1185,7 +1227,7 @@ export function NoteBuilder({ note, onChange, initialStep }: { note: UnifyNote; 
                 <div style={{ display: 'flex', gap: 6, alignItems: 'center', marginBottom: 8 }}>
                   <span style={{ fontSize: 11, fontWeight: 800, color: 'var(--u-good)' }}>CARD {ci + 1}</span>
                   <span style={{ flex: 1 }} />
-                  <button onClick={() => { const topics = [...note.topics]; topics[ti] = { ...t, activeRecall: (topics[ti].activeRecall || []).filter((_, xi) => xi !== ci) }; setTopics(topics); }} style={dangerBtn} aria-label="Delete recall card"><Trash2 size={14} /></button>
+                  <button onClick={() => { const topics = [...note.topics]; topics[ti] = { ...t, activeRecall: (topics[ti].activeRecall || []).filter((_, xi) => xi !== ci) }; delTopics(topics, 'Recall card deleted'); }} style={dangerBtn} aria-label="Delete recall card"><Trash2 size={14} /></button>
                 </div>
                 <label style={label}>Badge (Definition / Mechanism / Comparison / Application)<input value={c.badge} onChange={(e) => { const topics = [...note.topics]; const cards = [...(topics[ti].activeRecall || [])]; cards[ci] = { ...c, badge: e.target.value }; topics[ti] = { ...t, activeRecall: cards }; setTopics(topics); }} placeholder="Definition" style={input} /></label>
                 <label style={{ ...label, marginTop: 8 }}>Question<textarea value={c.question} onChange={(e) => { const topics = [...note.topics]; const cards = [...(topics[ti].activeRecall || [])]; cards[ci] = { ...c, question: e.target.value }; topics[ti] = { ...t, activeRecall: cards }; setTopics(topics); }} rows={2} style={area} /></label>
@@ -1307,7 +1349,7 @@ export function NoteBuilder({ note, onChange, initialStep }: { note: UnifyNote; 
               <span style={{ flex: 1 }} />
               {/* Renumber after a delete: the quiz keys questions by number, so a gap
               followed by "+ MCQ" gave two questions the same number. */}
-              <button onClick={() => set({ eoq: { ...note.eoq, questions: note.eoq.questions.filter((_, xi) => xi !== qi).map((x, i) => ({ ...x, number: i + 1 })) } })} style={dangerBtn} aria-label="Delete EOQ question"><Trash2 size={14} /></button>
+              <button onClick={() => delNote({ ...note, eoq: { ...note.eoq, questions: note.eoq.questions.filter((_, xi) => xi !== qi).map((x, i) => ({ ...x, number: i + 1 })) } }, `Quiz question ${qi + 1} deleted`)} style={dangerBtn} aria-label="Delete EOQ question"><Trash2 size={14} /></button>
             </div>
             <label style={label}>Question<textarea value={q.question} onChange={(e) => { const qs = [...note.eoq.questions]; qs[qi] = { ...q, question: e.target.value }; set({ eoq: { ...note.eoq, questions: qs } }); }} rows={2} placeholder={q.type === 'fitb' ? 'Use ________ for the blank…' : 'Question text…'} style={area} /></label>
             {q.type === 'mcq' && q.options && (
@@ -1379,7 +1421,21 @@ export function NoteBuilder({ note, onChange, initialStep }: { note: UnifyNote; 
             )}
             <label style={{ ...label, marginTop: 8 }}>Feedback when correct<input value={q.feedback?.correct || ''} onChange={(e) => { const qs = [...note.eoq.questions]; qs[qi] = { ...q, feedback: { correct: e.target.value, wrong: q.feedback?.wrong || '' } }; set({ eoq: { ...note.eoq, questions: qs } }); }} style={input} /></label>
             <label style={{ ...label, marginTop: 8 }}>Feedback when wrong<input value={q.feedback?.wrong || ''} onChange={(e) => { const qs = [...note.eoq.questions]; qs[qi] = { ...q, feedback: { correct: q.feedback?.correct || '', wrong: e.target.value } }; set({ eoq: { ...note.eoq, questions: qs } }); }} style={input} /></label>
-            <label style={{ ...label, marginTop: 8 }}>Topic ref<input value={q.topicRef || ''} onChange={(e) => { const qs = [...note.eoq.questions]; qs[qi] = { ...q, topicRef: e.target.value }; set({ eoq: { ...note.eoq, questions: qs } }); }} placeholder="e.g. 2" style={input} /></label>
+            {/* A picker, not free text: a typo here pointed the student's "Review: Topic N" at nothing. */}
+            <label style={{ ...label, marginTop: 8 }}>Tests which topic
+              <Drop
+                value={q.topicRef || '1'}
+                options={[
+                  ...(q.topicRef && !note.topics.some((t) => String(t.number) === q.topicRef) ? [{ value: q.topicRef, label: `Topic ${q.topicRef} (not in this week)` }] : []),
+                  ...note.topics
+                    .filter((t, i, all) => all.findIndex((x) => x.number === t.number) === i)
+                    .map((t) => ({ value: String(t.number), label: `Topic ${t.number}${t.title ? ` · ${t.title.slice(0, 40)}` : ''}` })),
+                ]}
+                onChange={(v) => { const qs = [...note.eoq.questions]; qs[qi] = { ...q, topicRef: v }; set({ eoq: { ...note.eoq, questions: qs } }); }}
+                label="Tests which topic"
+                style={{ width: '100%', marginTop: 4 }}
+              />
+            </label>
           </div>
         ))}
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 6 }}>
@@ -1399,6 +1455,15 @@ export function NoteBuilder({ note, onChange, initialStep }: { note: UnifyNote; 
       </div>
       )}
 
+      {undo && undo.after === note && (
+        <div role="status" aria-live="polite" className="nb-undo" style={{ display: 'flex', gap: 12, alignItems: 'center', padding: '10px 10px 10px 16px', borderRadius: 14, background: 'var(--u-black)', color: '#fff', fontSize: 13, fontWeight: 700, boxShadow: '0 6px 24px rgba(0,0,0,.25)', maxWidth: 'calc(100vw - 32px)' }}>
+          <span>{undo.label}</span>
+          <button type="button" onClick={() => { const u = undo; setUndo(null); onChange(u.prev); }} style={{ padding: '6px 14px', borderRadius: 9999, background: 'var(--u-amber)', color: 'var(--u-black)', border: 'none', fontWeight: 800, fontSize: 12 }}>
+            Undo
+          </button>
+          <button type="button" aria-label="Close" onClick={() => setUndo(null)} style={{ background: 'none', border: 'none', color: '#fff', display: 'flex', padding: 4 }}><X size={14} /></button>
+        </div>
+      )}
       <div className="nb-nav">
         <button className="chip" disabled={curIdx === 0} onClick={() => goStep(steps[curIdx - 1])}>← Back</button>
         <span className="nb-where">{steps[curIdx]?.label}</span>

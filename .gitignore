@@ -4,7 +4,6 @@ Thumbs.db
 desktop.ini
 
 # Editor directories
-.vscode/
 .idea/
 
 # Node (if added later)
@@ -15,8 +14,6 @@ node_modules/
 firebase-debug.log
 
 # Local environment
-.env
-.env.local
 
 # Local notes (do not commit — may hold pasted keys/logs)
 messages.txt
@@ -46,3 +43,4 @@ docs/Unify Learn Persona_s/
 supabase/test-users.sql
 # Broken animation placeholder left at the root
 readingStanding.json
+config.bat

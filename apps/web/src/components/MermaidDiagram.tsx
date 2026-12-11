@@ -38,6 +38,19 @@ function loadMermaid(): Promise<MermaidApi> {
   return loader;
 }
 
+/** Null when Mermaid can draw the code, otherwise its first error line. Used by the Studio's publish check. */
+export async function checkMermaid(code: string): Promise<string | null> {
+  const text = (code || '').trim();
+  if (!text) return 'No diagram code yet.';
+  try {
+    const mermaid = await loadMermaid();
+    await mermaid.parse(text);
+    return null;
+  } catch (e) {
+    return (e instanceof Error ? e.message : String(e)).split('\n')[0].slice(0, 160) || 'Diagram code has a mistake.';
+  }
+}
+
 export const MERMAID_TEMPLATES: { label: string; code: string }[] = [
   { label: 'Flowchart', code: 'flowchart LR\n  A[Raw water] --> B{Turbid?}\n  B -- yes --> C[Coagulation]\n  B -- no --> D[Filtration]\n  C --> D --> E[Storage tank]' },
   { label: 'Sequence (UML)', code: 'sequenceDiagram\n  participant S as Student\n  participant A as App\n  participant L as Lecturer\n  S->>A: Submit quiz\n  A->>L: Send class report\n  L-->>S: Feedback' },
