@@ -60,12 +60,15 @@ Roles lock at assignment and are enforced on the server, not just hidden in the 
 git clone https://github.com/knight-dev01/Unify.git
 cd Unify
 
-# Web app
+# Web app (no env needed — public fallbacks are built in; see COLLAB.md Tier A)
 cd apps/web && npm install && npm run dev        # http://localhost:3000
 
-# API (second shell). Needs notes-engine/.env, see .env.example
+# API (second shell). Needs notes-engine/.env, see .env.example — use your own
+# project's values or the loadtest fake below, never production's (COLLAB.md)
 cd notes-engine && npm install && npm run dev
 ```
+
+New collaborator? Read `COLLAB.md` first: what GitHub access does and does not grant, where every secret lives, and the safe local-dev tiers. A push to `main` here auto-deploys the API and runs production migrations — treat it as production.
 
 No Supabase project to hand? `notes-engine/scripts/loadtest/` has a fake Supabase you can point the API at for local work and load tests.
 
@@ -73,6 +76,7 @@ No Supabase project to hand? `notes-engine/scripts/loadtest/` has a fake Supabas
 
 | Doc | What is in it |
 |---|---|
+| `COLLAB.md` | Collaborator access: what GitHub Write grants, where secrets live, local-dev tiers, deploy rules, owner onboarding/offboarding (full monorepo only — excluded from the frontend mirror) |
 | `SETUP.md` | First-time Supabase, Render and Vercel setup, every environment variable |
 | `docs/OPERATIONS.md` | Running it: deploys, env, alerts, updates, backups, privacy, runbook |
 | `docs/PRODUCTION-READINESS.md` | Honest grade for production and for 100 simultaneous users, with the punch list |

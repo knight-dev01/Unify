@@ -1,5 +1,7 @@
 # Unify Backend Setup (Supabase + Prisma + Render + Vercel)
 
+> Collaborator on this repo? Read `COLLAB.md` first — it covers what your GitHub access does/does not grant, where secrets live, and how to run everything locally without production credentials. This guide is the owner's one-time production setup.
+
 Backend code is already in the repo (`notes-engine` combined server).
 **Render runs Prisma on Supabase for you**: every Render build executes
 `prisma generate && prisma migrate deploy && npm run build`, so the database
