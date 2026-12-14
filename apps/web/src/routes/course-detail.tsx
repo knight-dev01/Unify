@@ -8,7 +8,7 @@ import BackButton from '../components/BackButton';
 import { ROUTES } from '../lib/routes';
 import { BoxBoy } from '../components/redesign/brand';
 import Flash from '../components/Flash';
-import { api, type Material } from '../lib/api';
+import { api, type Material, type KitLive } from '../lib/api';
 import { log } from '../lib/log';
 import { describeError } from '../lib/errors';
 import Loading from '../components/Loading';
@@ -66,6 +66,8 @@ export default function CourseDetailRoute() {
   const [courseInfo, setCourseInfo] = useState<{ title: string; semesters: string[] } | null>(null);
   const [attendance, setAttendance] = useState<AttendanceData | null>(null);
   const [openWeek, setOpenWeek] = useState<number | null>(null);
+  // Course kit (G1–G8): contributor outline + past papers, once published.
+  const [kitLive, setKitLive] = useState<KitLive | null>(null);
 
   useEffect(() => {
     (async () => {
@@ -108,6 +110,7 @@ export default function CourseDetailRoute() {
         api.materials(courseCode).then((r) => setMaterials(r.materials || [])).catch(() => {});
         api.myCourseProgress(courseCode).then((r) => setProgress(r.weeks)).catch(() => {});
         api.courseLecturers(courseCode).then(setLect).catch(() => {});
+        if (!preview) api.kitLive(courseCode).then(setKitLive).catch(() => {});
         api.courses().then((list) => {
           const c = list.find((x) => x.code.toUpperCase().trim() === courseCode.toUpperCase());
           if (c) setCourseInfo({ title: c.title, semesters: c.semesters || [] });
@@ -233,8 +236,8 @@ export default function CourseDetailRoute() {
           <button key={t} role="tab" aria-selected={tab === t} className={`chip chip--sm${tab === t ? ' chip--on' : ''}`} onClick={() => setTab(t)} style={{ textTransform: 'capitalize' }}>{t}</button>
         ))}
       </div>
-      {tab === 'outline' && <Outline weeks={weeks} progress={progress} />}
-      {tab === 'practice' && <Practice course={courseCode} progress={progress} preview={preview} />}
+      {tab === 'outline' && <Outline weeks={weeks} progress={progress} kit={kitLive?.outline || null} />}
+      {tab === 'practice' && <Practice course={courseCode} progress={progress} preview={preview} kit={kitLive} />}
       {tab === 'weeks' && (
         <div style={{ marginTop: 14, display: 'flex', flexDirection: 'column', gap: 6 }}>
           {weeks.length === 0 && !error && sem.week === 0 && (
@@ -306,8 +309,25 @@ export default function CourseDetailRoute() {
 type Progress = Awaited<ReturnType<typeof api.myCourseProgress>>['weeks'];
 const box: React.CSSProperties = { padding: '14px 16px', background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 12 };
 
-// S24: the course outline, week by week (topic names from the published notes).
-function Outline({ weeks, progress }: { weeks: WeekRow[]; progress: Progress | null }) {
+// S24: the course outline, week by week. A published kit outline (titles from
+// the lecturer) wins over the note-derived list; coming-soon weeks are marked.
+function Outline({ weeks, progress, kit }: { weeks: WeekRow[]; progress: Progress | null; kit: KitLive['outline'] }) {
+  if (kit && kit.weeks.length) {
+    return (
+      <div style={{ ...box, marginTop: 16 }}>
+        <div style={{ fontWeight: 800, fontSize: 15, marginBottom: 6 }}>Course outline</div>
+        {kit.weeks.map((w) => (
+          <div key={w.week} style={{ display: 'flex', gap: 12, padding: '8px 0', borderTop: '1px solid var(--border)' }}>
+            <span style={{ width: 58, flexShrink: 0, fontSize: 12, fontWeight: 800, color: w.comingSoon ? 'var(--text2)' : 'var(--u-good)' }}>Week {w.week}</span>
+            <span style={{ flex: 1, minWidth: 0 }}>
+              <span style={{ display: 'block', fontSize: 14, fontWeight: 700 }}>{w.title || `Week ${w.week}`}</span>
+              <span style={{ display: 'block', fontSize: 12, color: 'var(--text2)', marginTop: 2 }}>{w.comingSoon ? 'Coming soon' : w.summary || ''}</span>
+            </span>
+          </div>
+        ))}
+      </div>
+    );
+  }
   if (!weeks.length) return <div style={{ ...box, marginTop: 16, color: 'var(--text2)', textAlign: 'center' }}>The outline appears as weeks are published.</div>;
   return (
     <div style={{ ...box, marginTop: 16 }}>
@@ -328,17 +348,40 @@ function Outline({ weeks, progress }: { weeks: WeekRow[]; progress: Progress | n
   );
 }
 
-// S25: practice: each week's quiz with your best score; past questions come later.
-function Practice({ course, progress, preview }: { course: string; progress: Progress | null; preview: boolean }) {
+// S25: practice: each week's quiz with your best score, plus live past questions.
+function Practice({ course, progress, preview, kit }: { course: string; progress: Progress | null; preview: boolean; kit: KitLive | null }) {
   const quizzes = (progress || []).filter((w) => w.hasQuiz);
+  const papers = kit?.papers || [];
+  const packs = kit?.packs || [];
   return (
     <div style={{ marginTop: 16, display: 'flex', flexDirection: 'column', gap: 8 }}>
-      <div style={{ ...box, display: 'flex', gap: 12, alignItems: 'center', opacity: 0.75 }}>
-        <span style={{ flex: 1 }}>
-          <span style={{ display: 'block', fontWeight: 700 }}>Past questions</span>
-          <span style={{ fontSize: 12, color: 'var(--text2)' }}>Coming once the Faculty approves them.</span>
-        </span>
-      </div>
+      {!preview && (
+        <Link to={ROUTES.practiceHome(course)} style={{ ...box, display: 'flex', gap: 12, alignItems: 'center', textDecoration: 'none', color: 'var(--text)', background: 'var(--u-amber)', border: 'none', borderBottom: '4px solid #c69a1a' }}>
+          <span style={{ flex: 1 }}>
+            <span style={{ display: 'block', fontWeight: 800 }}>Step practice</span>
+            <span style={{ fontSize: 12, opacity: 0.75 }}>Leveled steps, one mark each · unlock as you go</span>
+          </span>
+          <ChevronRight size={16} />
+        </Link>
+      )}
+      {papers.length > 0 || packs.length > 0 ? (
+        <Link to={ROUTES.pastQuestions(course)} style={{ ...box, display: 'flex', gap: 12, alignItems: 'center', textDecoration: 'none', color: 'var(--text)' }}>
+          <span style={{ flex: 1 }}>
+            <span style={{ display: 'block', fontWeight: 700 }}>Past questions</span>
+            <span style={{ fontSize: 12, color: 'var(--text2)' }}>
+              {papers.length} paper{papers.length === 1 ? '' : 's'}{packs.length ? ` · ${packs.length} practice pack${packs.length === 1 ? '' : 's'}` : ''} · tagged by week
+            </span>
+          </span>
+          <ChevronRight size={16} color="var(--text2)" />
+        </Link>
+      ) : (
+        <div style={{ ...box, display: 'flex', gap: 12, alignItems: 'center', opacity: 0.75 }}>
+          <span style={{ flex: 1 }}>
+            <span style={{ display: 'block', fontWeight: 700 }}>Past questions</span>
+            <span style={{ fontSize: 12, color: 'var(--text2)' }}>Coming once your contributors publish them.</span>
+          </span>
+        </div>
+      )}
       {!preview && <PracticeRunner course={course} />}
       {quizzes.length === 0 && <div style={{ ...box, color: 'var(--text2)', textAlign: 'center' }}>Weekly quizzes show here as weeks are published.</div>}
       {(progress || []).length > 0 && (

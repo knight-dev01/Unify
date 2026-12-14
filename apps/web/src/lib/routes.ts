@@ -35,6 +35,12 @@ export const ROUTES = {
   // Author tabs (lecturer / contributor)
   studio: '/studio',
   studioPipeline: '/studio/pipeline',
+  kit: (code: string) => `/studio/kit/${encodeURIComponent(code)}`,
+  kitOutline: (code: string) => `/studio/kit/${encodeURIComponent(code)}/outline`,
+  kitPaper: (code: string) => `/studio/kit/${encodeURIComponent(code)}/papers`,
+  kitPack: (code: string, packId: string) => `/studio/kit/${encodeURIComponent(code)}/packs/${encodeURIComponent(packId)}`,
+  pastQuestions: (code: string) => `/practice/past/${encodeURIComponent(code)}`,
+  practiceHome: (code: string) => `/practice/${encodeURIComponent(code)}`,
   browse: '/browse',
   myClasses: '/my-classes',
   lecturer: '/lecturer',

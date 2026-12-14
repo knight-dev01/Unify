@@ -69,6 +69,12 @@ const BrowseRoute = lazyRoute(() => import('./routes/browse'));
 const ShareRoute = lazyRoute(() => import('./routes/share'));
 const StudioRoute = lazyRoute(() => import('./routes/studio/index'));
 const StudioPipelineRoute = lazyRoute(() => import('./routes/studio/pipeline-page'));
+const KitRoute = lazyRoute(() => import('./routes/studio/kit'));
+const KitOutlineRoute = lazyRoute(() => import('./routes/studio/kitOutline'));
+const KitPaperRoute = lazyRoute(() => import('./routes/studio/kitPaper'));
+const KitPackRoute = lazyRoute(() => import('./routes/studio/kitPack'));
+const PastQuestionsRoute = lazyRoute(() => import('./routes/pastQuestions'));
+const PracticeHomeRoute = lazyRoute(() => import('./routes/practiceHome'));
 const MyClassesRoute = lazyRoute(() => import('./routes/my-classes'));
 
 // Old paths (still written by the backend into notification/push links)
@@ -411,6 +417,48 @@ export default function App() {
               </RequireAuth>
             }
           />
+          <Route
+            path="/studio/kit/:courseCode"
+            element={
+              <RequireAuth>
+                <RequireRole allow={AUTHOR_ONLY}>
+                  <KitRoute />
+                </RequireRole>
+              </RequireAuth>
+            }
+          />
+          <Route
+            path="/studio/kit/:courseCode/outline"
+            element={
+              <RequireAuth>
+                <RequireRole allow={AUTHOR_ONLY}>
+                  <KitOutlineRoute />
+                </RequireRole>
+              </RequireAuth>
+            }
+          />
+          <Route
+            path="/studio/kit/:courseCode/papers"
+            element={
+              <RequireAuth>
+                <RequireRole allow={AUTHOR_ONLY}>
+                  <KitPaperRoute />
+                </RequireRole>
+              </RequireAuth>
+            }
+          />
+          <Route
+            path="/studio/kit/:courseCode/packs/:packId"
+            element={
+              <RequireAuth>
+                <RequireRole allow={AUTHOR_ONLY}>
+                  <KitPackRoute />
+                </RequireRole>
+              </RequireAuth>
+            }
+          />
+          <Route path="/practice/past/:courseCode" element={<RequireAuth><PastQuestionsRoute /></RequireAuth>} />
+          <Route path="/practice/:courseCode" element={<RequireAuth><PracticeHomeRoute /></RequireAuth>} />
           <Route
             path={ROUTES.myClasses}
             element={

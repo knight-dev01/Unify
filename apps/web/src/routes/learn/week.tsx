@@ -454,8 +454,8 @@ export default function LearnPage() {
                 <BadgeCheck size={13} color="var(--u-good)" /> Checked by {lecturerCheck.by}
               </span>
             ) : (
-              <span className="meta-chip" title="A lecturer hasn't checked this week's notes yet. Read with care and report anything that looks wrong." style={{ display: 'inline-flex', gap: 5, alignItems: 'center' }}>
-                <Clock size={13} color="var(--u-amber)" /> Not yet checked by a lecturer
+              <span className="meta-chip" title="A lecturer hasn't checked this week's notes yet — checks usually land within a few days of publishing. Read with care and report anything that looks wrong." style={{ display: 'inline-flex', gap: 5, alignItems: 'center' }}>
+                <Clock size={13} color="var(--u-amber)" /> Awaiting lecturer check · usually within a few days
               </span>
             )
           )}

@@ -256,6 +256,9 @@ app.use("/v1", courseLecturers.default || courseLecturers);
 // Class rep: confirm today, class rules (Review 3, C7/C11).
 const classRep = require("./src/routes/classRep");
 app.use("/v1", classRep.default || classRep);
+// Course kit (outline, past papers, practice packs) and step practice levels.
+const coursekit = require("./src/routes/coursekit");
+app.use("/v1", coursekit.default || coursekit);
 
 // Authoring guard: lecturers/contributors only (students get 403).
 // convert costs Claude money; save/upload cost disk. validate/render/sample
