@@ -1,80 +1,126 @@
-import { ProgressBar } from '../../../components/redesign/ui';
+import { Check, ChevronLeft, ChevronRight } from 'lucide-react';
+import { MathPlain } from '../../../components/MathText';
+import type { UnifyNote } from '../../../types/note';
 
-// Paged-review shell: course · week header, Edit / Student view toggle,
-// Sections dropdown, progress. Footer carries the section-to-section nav so
-// every review page reads the same way.
+export type ShellFooter = {
+  /** Small line above the buttons, e.g. "2 sections still have items to finish". */
+  note?: string;
+  /** Both buttons the same width (overview). */
+  even?: boolean;
+  back?: { label: string; onClick: () => void; chevron?: boolean };
+  next: { label: string; onClick: () => void; disabled?: boolean; chevron?: boolean; tone?: 'amber' | 'white' };
+};
+
+// Paged-review shell (docs/Unify_student screens 5.0–5.4): course · week bar
+// with an Edit / Student view switch, the week header card (overview and
+// sections), named section tabs (sections) or a step bar (assessment), and a
+// sticky footer with the page-to-page buttons.
 export function ReviewShell({
-  course,
-  week,
-  stepLabel,
+  note,
+  mode,
   studentView,
   onStudentView,
   sections,
+  ready,
+  assessmentReady,
   pageIndex,
   onJump,
   footer,
-  showViewToggle = true,
   children,
 }: {
-  course: string;
-  week: number;
-  stepLabel: string;
+  note: UnifyNote;
+  mode: 'overview' | 'section' | 'assessment';
   studentView: boolean;
   onStudentView: (v: boolean) => void;
   sections: { ti: number; title: string }[];
-  pageIndex: number; // -1 overview, section index, -2 assessment
+  ready: boolean[];
+  assessmentReady: boolean;
+  pageIndex: number; // section index; ignored on overview / assessment
   onJump: (page: 'overview' | number | 'assessment') => void;
-  footer: { back: string; next: string; onBack: () => void; onNext: () => void } | null;
-  showViewToggle?: boolean;
+  footer: ShellFooter;
   children: React.ReactNode;
 }) {
-  const total = sections.length + 1; // sections + assessment
-  const done = pageIndex === -1 ? 0 : pageIndex === -2 ? total : pageIndex + 1;
+  const steps = sections.length + 1;
   return (
-    <div>
-      <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 2 }}>
-        <span className="t-13 muted" style={{ flex: 1 }}>{course} · Week {week} · {stepLabel}</span>
-        {showViewToggle && (
-          <button
-            type="button"
-            onClick={() => onStudentView(!studentView)}
-            style={{ fontSize: 12, fontWeight: 700, color: studentView ? 'var(--u-good)' : 'var(--text2)', background: 'none', border: 'none', textDecoration: 'underline', padding: 4 }}
-          >
-            {studentView ? 'Edit' : 'Student view'}
-          </button>
-        )}
-      </div>
-      <div style={{ display: 'flex', gap: 8, alignItems: 'center', margin: '8px 0 4px' }}>
-        <div style={{ flex: 1 }}>
-          <ProgressBar value={total ? done / total : 0} label={`${done} of ${total}`} />
+    <div className="rv">
+      <div className="rv-top">
+        <button type="button" className="rv-crumb" onClick={() => onJump('overview')} aria-label="Week overview">
+          {mode !== 'overview' && <ChevronLeft size={18} aria-hidden="true" />}
+          <span>{note.course} · Week {note.week}</span>
+        </button>
+        <div className="rv-toggle" role="group" aria-label="View">
+          <button type="button" className={!studentView ? 'on' : ''} aria-pressed={!studentView} onClick={() => onStudentView(false)}>Edit</button>
+          <button type="button" className={studentView ? 'on' : ''} aria-pressed={studentView} onClick={() => onStudentView(true)}>Student view</button>
         </div>
-        <select
-          aria-label="Sections"
-          value={pageIndex === -1 ? 'overview' : pageIndex === -2 ? 'assessment' : `t${pageIndex}`}
-          onChange={(e) => {
-            const v = e.target.value;
-            onJump(v === 'overview' ? 'overview' : v === 'assessment' ? 'assessment' : Number(v.slice(1)));
-          }}
-          style={{ padding: '8px 10px', borderRadius: 10, border: '1px solid var(--border)', background: 'var(--surface)', fontSize: 12, fontWeight: 700 }}
-        >
-          <option value="overview">Overview</option>
-          {sections.map((s, i) => (
-            <option key={s.ti} value={`t${i}`}>Section {i + 1} · {s.title.slice(0, 24)}</option>
-          ))}
-          <option value="assessment">Week assessment</option>
-        </select>
       </div>
-      {children}
-      {footer && (
-        <div style={{ display: 'flex', gap: 8, marginTop: 16 }}>
-          <button type="button" onClick={footer.onBack} style={{ flex: 1, padding: 12, borderRadius: 12, border: '1px solid var(--border)', background: 'var(--surface)', fontWeight: 700, fontSize: 13 }}>
-            ‹ {footer.back}
-          </button>
-          <button type="button" onClick={footer.onNext} className="btn btn--amber" style={{ flex: 1 }}>
-            {footer.next} ›
+
+      {mode === 'assessment' ? (
+        <div className="rv-steps-wrap">
+          <div className="rv-eyebrow">Week assessment · {note.eoq.questions.length} question{note.eoq.questions.length === 1 ? '' : 's'}</div>
+          <div className="rv-steps" aria-hidden="true">
+            {Array.from({ length: steps }, (_, i) => (
+              <span key={i} className={i < steps - 1 ? 'done' : 'current'} />
+            ))}
+          </div>
+        </div>
+      ) : (
+        <div className="hero rv-hero">
+          <div className="hero-eyebrow">{note.course} · Week {note.week}</div>
+          <div className="hero-title"><MathPlain text={note.title || 'Untitled week'} inline /></div>
+          {note.subtitle ? <div className="hero-subtitle"><MathPlain text={note.subtitle} inline /></div> : null}
+          {note.learningOutcome && (
+            <div className="hero-outcome" style={{ marginBottom: 0 }}>
+              {/^\s*by the end/i.test(note.learningOutcome) ? null : <strong>Outcome: </strong>}
+              <MathPlain text={note.learningOutcome} inline />
+            </div>
+          )}
+        </div>
+      )}
+
+      {mode === 'section' && sections.length > 0 && (
+        <div className="segbar segbar--sections rv-tabs" role="tablist" aria-label="Sections">
+          {sections.map((s, i) => (
+            <button
+              key={s.ti}
+              type="button"
+              role="tab"
+              aria-selected={i === pageIndex}
+              className={`${ready[i] ? 'done' : ''} ${i === pageIndex ? 'current' : ''}`}
+              onClick={() => onJump(i)}
+            >
+              {ready[i] && i !== pageIndex ? <Check size={12} /> : null}
+              <span className="seg-name"><MathPlain text={s.title} inline /></span>
+            </button>
+          ))}
+          <button type="button" role="tab" aria-selected={false} className={assessmentReady ? 'done' : ''} onClick={() => onJump('assessment')}>
+            {assessmentReady ? <Check size={12} /> : null}
+            <span className="seg-name">Assessment</span>
           </button>
         </div>
       )}
+
+      <div className="rv-body">{children}</div>
+
+      <div className="rv-foot">
+        {footer.note && <div className="rv-foot-note">{footer.note}</div>}
+        <div className={`reader-nav rv-nav${footer.even ? ' rv-nav--even' : ''}`}>
+          {footer.back && (
+            <button type="button" className="reader-nav-back" onClick={footer.back.onClick}>
+              {footer.back.chevron !== false && <ChevronLeft size={16} aria-hidden="true" />}
+              <span className="reader-nav-label">{footer.back.label}</span>
+            </button>
+          )}
+          <button
+            type="button"
+            className={footer.next.tone === 'white' ? 'reader-nav-back rv-grow' : 'reader-nav-next'}
+            onClick={footer.next.onClick}
+            disabled={footer.next.disabled}
+          >
+            <span className="reader-nav-label">{footer.next.label}</span>
+            {footer.next.chevron && <ChevronRight size={16} aria-hidden="true" />}
+          </button>
+        </div>
+      </div>
     </div>
   );
 }

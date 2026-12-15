@@ -1,8 +1,9 @@
+import { useEffect } from 'react';
 import { ReviewShell } from './ReviewShell';
 import { ReviewOverview } from './Overview';
 import { ReviewSection } from './SectionPage';
 import { ReviewStudentSection } from './StudentSection';
-import { ReviewAssessment } from './Assessment';
+import { ReviewAssessment, unkeptEoq } from './Assessment';
 import { deriveReviewSections, isAssessmentReady, isSectionReady } from './model';
 import type { UnifyNote } from '../../../types/note';
 
@@ -13,8 +14,6 @@ export type ReviewPage = 'overview' | number | 'assessment';
 // (design 6) and return here.
 export function PagedReview({
   note,
-  course,
-  week,
   page,
   onPage,
   studentView,
@@ -32,8 +31,6 @@ export function PagedReview({
   publishing,
 }: {
   note: UnifyNote;
-  course: string;
-  week: number;
   page: ReviewPage;
   onPage: (p: ReviewPage) => void;
   studentView: boolean;
@@ -50,88 +47,114 @@ export function PagedReview({
   onPublish: () => void;
   publishing: boolean;
 }) {
+  // Each page opens at its top, like turning to a new page.
+  useEffect(() => {
+    window.scrollTo({ top: 0 });
+  }, [page, studentView]);
   const sections = deriveReviewSections(note);
   const ready = sections.map((s) => isSectionReady(s, kept, reviewedTopics));
   const assessmentReady = isAssessmentReady(note, kept);
   const allReady = ready.every(Boolean) && assessmentReady;
   const lastIdx = sections.length - 1;
+  const sectionsLeft = ready.filter((r) => !r).length;
 
   const shellSections = sections.map((s) => ({ ti: s.ti, title: s.title }));
   const jump = (p: ReviewPage) => {
     onStudentView(false);
     onPage(p);
   };
+  const publish = () => { if (allReady && !publishing) onPublish(); };
+  const publishLabel = publishing ? 'Publishing…' : 'Publish week';
 
   // A stored page can outlive the topics (sections deleted in the editor):
   // clamp into range, or fall back to the overview when none remain.
   const pg: ReviewPage =
     typeof page !== 'number' ? page : sections.length ? Math.max(0, Math.min(page, sections.length - 1)) : 'overview';
+
+  // Student view from the overview or assessment opens Section 1 as students see it.
+  const toStudent = (v: boolean) => {
+    if (!v || !sections.length) return;
+    onPage(0);
+    onStudentView(true);
+  };
+  const shell = {
+    note, sections: shellSections, ready, assessmentReady, onJump: jump,
+  };
+
   if (pg === 'overview') {
+    const leftNote =
+      sectionsLeft && !assessmentReady
+        ? `${sectionsLeft} section${sectionsLeft === 1 ? '' : 's'} and the assessment still have items to finish`
+        : sectionsLeft
+          ? `${sectionsLeft} section${sectionsLeft === 1 ? '' : 's'} still ${sectionsLeft === 1 ? 'has' : 'have'} items to finish`
+          : !assessmentReady
+            ? 'The assessment still has items to finish'
+            : 'Everything is ready to publish';
     return (
       <ReviewShell
-        course={course} week={week} stepLabel="Review notes"
-        studentView={false} onStudentView={() => {}} showViewToggle={false}
-        sections={shellSections} pageIndex={-1} onJump={jump} footer={null}
+        {...shell} mode="overview" pageIndex={-1}
+        studentView={false} onStudentView={toStudent}
+        footer={{
+          note: leftNote,
+          even: true,
+          back: { label: sections.length ? 'Start Section 1' : 'Open assessment', chevron: false, onClick: () => onPage(sections.length ? 0 : 'assessment') },
+          next: { label: publishLabel, onClick: publish, disabled: !allReady || publishing },
+        }}
       >
         <ReviewOverview
           note={note} sections={sections} ready={ready} assessmentReady={assessmentReady}
-          onStart={() => onPage(sections.length ? 0 : 'assessment')}
           onOpenSection={(i) => onPage(i)}
           onOpenAssessment={() => onPage('assessment')}
-          onPublish={() => { if (allReady) onPublish(); }}
-          publishing={publishing}
         />
       </ReviewShell>
     );
   }
 
   if (pg === 'assessment') {
+    const unkept = unkeptEoq(note, kept);
+    const list = unkept.length > 1 ? `${unkept.slice(0, -1).join(', ')} and ${unkept[unkept.length - 1]}` : String(unkept[0] ?? '');
+    const footNote = !note.eoq.questions.length
+      ? 'Add assessment questions to publish'
+      : unkept.length
+        ? `Keep or edit question${unkept.length === 1 ? '' : 's'} ${list} to publish`
+        : sectionsLeft
+          ? `Finish ${sectionsLeft} section${sectionsLeft === 1 ? '' : 's'} to publish`
+          : 'Everything is ready to publish';
     return (
       <ReviewShell
-        course={course} week={week} stepLabel="Week assessment"
-        studentView={false} onStudentView={() => {}} showViewToggle={false}
-        sections={shellSections} pageIndex={-2} onJump={jump}
+        {...shell} mode="assessment" pageIndex={-2}
+        studentView={false} onStudentView={toStudent}
         footer={{
-          back: sections.length ? `Section ${sections.length}` : 'Overview',
-          next: 'Publish week',
-          onBack: () => onPage(sections.length ? lastIdx : 'overview'),
-          onNext: () => { if (allReady) onPublish(); },
+          note: footNote,
+          back: { label: sections.length ? `Section ${sections.length}` : 'Overview', onClick: () => onPage(sections.length ? lastIdx : 'overview') },
+          next: { label: publishLabel, onClick: publish, disabled: !allReady || publishing },
         }}
       >
-        <ReviewAssessment
-          note={note} kept={kept} onKeep={onKeep} onEditEoq={onEditEoq}
-          onPublish={() => { if (allReady) onPublish(); }}
-          publishing={publishing} allReady={allReady}
-        />
+        <ReviewAssessment note={note} kept={kept} sectionCount={sections.length} onKeep={onKeep} onEditEoq={onEditEoq} />
       </ReviewShell>
     );
   }
 
   const s = typeof pg === 'number' ? sections[pg] : undefined;
   if (!s) return null; // Unreachable: empty sections fall back to overview above.
-  const backLabel = pg === 0 ? 'Overview' : `Section ${pg}`;
-  const nextLabel = pg === lastIdx ? 'Week assessment' : `Section ${pg + 2}`;
   return (
     <ReviewShell
-      course={course} week={week} stepLabel={`Section ${pg + 1} of ${sections.length}`}
+      {...shell} mode="section" pageIndex={pg}
       studentView={studentView} onStudentView={onStudentView}
-      sections={shellSections} pageIndex={pg} onJump={jump}
       footer={{
-        back: backLabel,
-        next: nextLabel,
-        onBack: () => jump(pg === 0 ? 'overview' : pg - 1),
-        onNext: () => jump(pg === lastIdx ? 'assessment' : pg + 1),
+        back: { label: pg === 0 ? 'Overview' : `Section ${pg}`, onClick: () => onPage(pg === 0 ? 'overview' : pg - 1) },
+        next: { label: pg === lastIdx ? 'Week assessment' : `Next: Section ${pg + 2}`, chevron: true, onClick: () => onPage(pg === lastIdx ? 'assessment' : pg + 1) },
       }}
     >
       {studentView ? (
         <ReviewStudentSection note={note} ti={s.ti} />
       ) : (
         <ReviewSection
-          note={note} section={s} index={pg} total={sections.length}
+          note={note} section={s}
           kept={kept} ready={ready[pg]}
           onKeep={onKeep}
           onEditTopic={onEditTopic}
-          onOpenCheck={(ti, si, qi) => onOpenCheck(ti, si, qi)}
+          onOpenCheck={onOpenCheck}
           onTapBlock={onTapBlock}
           onAddBlock={onAddBlock}
           onMarkReviewed={() => onMarkReviewed(s.number)}

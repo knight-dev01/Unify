@@ -1167,9 +1167,7 @@ export default function StudioRoute() {
       {step === 1 && note && meta && review && !gate && (
         <div>
           <PagedReview
-            note={note}
-            course={meta.course}
-            week={meta.week}
+            note={{ ...note, course: note.course || meta.course, week: note.week || meta.week }}
             page={review.page}
             onPage={(p: ReviewPage) => setReview({ page: p })}
             studentView={studentView}
