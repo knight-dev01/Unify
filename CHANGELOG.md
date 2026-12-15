@@ -5,6 +5,20 @@ All notable changes to Unify Learn.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.53.0] - 2026-12-15
+
+The Studio review pages now follow the contributor screens in `docs/Unify_student screens` (5.0–5.4), in the app's own fonts and colours, with dark mode kept.
+
+### Changed
+- Top bar: course · week, with an Edit / Student view switch on every review page. Student view from the overview or assessment opens Section 1 as students see it.
+- Week overview (5.0): the week header card, numbered section rows with their part range and question count, Ready / To do dots, a tick on the assessment once it's ready, and a footer saying what's left before Publish week.
+- Section pages (5.1–5.3): the header card, named section tabs with an Assessment tab, and the section laid out exactly like the student reader. Tap any block to edit it, and + adds a block after it. The Section check shows the answers (correct option ticked, fill-in and model answers in green), with Kept / Keep and Edit on each question.
+- Week assessment (5.4): step bar, "Week N Assessment" with question count, time and pass mark, and one card per question showing its section, type and answer, with Kept / Keep and Edit. The footer names the questions still to keep.
+- Each review page opens at its top.
+
+### Not included
+- The designs' Regenerate button: there is no per-question regenerate in the Studio yet.
+
 ## [2.52.0] - 2026-12-15
 
 The student week reader now follows the student screens in `docs/Unify_student screens` (5.1s), kept in the app's own fonts and colours so dark mode still works. The Studio's "Student view" uses the same reader, so it shows this too.

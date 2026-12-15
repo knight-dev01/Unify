@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { ChevronRight, Check, Pencil } from 'lucide-react';
 import type { Topic } from '../types/note';
 import { ContentBlockView } from './ContentBlock';
@@ -74,7 +74,7 @@ function runs(blocks: Block[]): { card: boolean; start: number; blocks: Block[] 
 
 // onEditBlock (Studio Review only): every block becomes tappable and opens
 // that one block for editing. Students never get it.
-export function TopicSlice({ topic, stepped = false, storeKey, onAllShown, onEditBlock }: { topic: Topic; stepped?: boolean; storeKey?: string; onAllShown?: (all: boolean) => void; onEditBlock?: (subIndex: number, blockIndex: number) => void }) {
+export function TopicSlice({ topic, stepped = false, storeKey, onAllShown, onEditBlock, onAddBlock, review = false }: { topic: Topic; stepped?: boolean; storeKey?: string; onAllShown?: (all: boolean) => void; onEditBlock?: (subIndex: number, blockIndex: number) => void; /** Studio review: a + after each block inserts a new one there. */ onAddBlock?: (subIndex: number, index: number) => void; /** Studio review: content only; the review page shows its own checks. */ review?: boolean }) {
   const total = topic.subtopics.length;
   const stepping = stepped && total > 1;
   const [shown, setShown] = useState(() => (stepping ? Math.min(readShown(storeKey), total) : total));
@@ -111,7 +111,17 @@ export function TopicSlice({ topic, stepped = false, storeKey, onAllShown, onEdi
     figSeen += 1;
     return `${topic.number}.${figSeen}`;
   };
-  const renderBlock = (b: Block, si: number, i: number) =>
+  const addAfter = (si: number, i: number) =>
+    onAddBlock ? (
+      <button type="button" className="rv-add" onClick={() => onAddBlock(si, i + 1)} aria-label="Add a block here">+</button>
+    ) : null;
+  const renderBlock = (b: Block, si: number, i: number) => (
+    <Fragment key={i}>
+      {renderBlockBody(b, si, i)}
+      {addAfter(si, i)}
+    </Fragment>
+  );
+  const renderBlockBody = (b: Block, si: number, i: number) =>
     onEditBlock ? (
       <div
         key={i}
@@ -165,7 +175,7 @@ export function TopicSlice({ topic, stepped = false, storeKey, onAllShown, onEdi
               </div>
             )
           )}
-          {sub.miniCheck?.questions?.length > 0 && (
+          {!review && sub.miniCheck?.questions?.length > 0 && (
             <MiniCheck questions={sub.miniCheck.questions} subTitle={sub.title} topicNum={topic.number} subAbbr={sub.abbr} />
           )}
         </Beat>
@@ -184,12 +194,12 @@ export function TopicSlice({ topic, stepped = false, storeKey, onAllShown, onEdi
           </button>
         </div>
       )}
-      {allShown && topic.activeRecall && topic.activeRecall.length > 0 && (
+      {!review && allShown && topic.activeRecall && topic.activeRecall.length > 0 && (
         <Beat>
           <RecallDeck items={topic.activeRecall} />
         </Beat>
       )}
-      {allShown && topic.pulseCheck && (
+      {!review && allShown && topic.pulseCheck && (
         <Beat>
           <SectionCheck questions={topic.pulseCheck.questions} idBase={`sc-${topic.number}`} />
         </Beat>
