@@ -5,6 +5,7 @@ import ReactDOM from 'react-dom/client';
 import App from './App';
 import './index.css';
 import './styles/redesign/index.css';
+import './styles/studio-min.css';
 import './styles/redesign/boxboy-motion.css';
 import './styles/redesign/motion.css';
 import './styles/redesign/african.css';

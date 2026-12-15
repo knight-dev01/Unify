@@ -285,6 +285,20 @@ export type AdminContentCourse = {
   weeks: AdminContentWeek[];
 };
 
+export type KitWeek = { week: number; title: string; summary: string; comingSoon: boolean };
+export type KitOutline = { id: string; course: string; status: 'draft' | 'live'; weeks: KitWeek[] } | null;
+export type KitPaperSummary = { id: string; course: string; session: string; kind: string; instructions: string; status: string; questionCount: number };
+export type KitState = { outline: KitOutline; papers: KitPaperSummary[] };
+export type KitPackStep = { id: string; position: number; text: string; checked: boolean; kind?: string };
+export type KitPackQuestion = { questionId: string; position: number; text: string; marks: number; state: 'checked' | 'to_check' | 'not_started'; steps?: KitPackStep[] };
+export type KitPack = { id: string; paperId: string; session: string; kind: string; title: string; status: string; questions: KitPackQuestion[] };
+export type KitLiveStep = { id: string; position: number; text: string };
+export type KitLivePackQuestion = { questionId: string; position: number; text: string; marks: number; steps: KitLiveStep[] };
+export type KitLivePack = { id: string; paperId: string; session: string; kind: string; title: string; questions: KitLivePackQuestion[] };
+export type KitLivePaperQuestion = { id: string; position: number; text: string; marks: number; week: number | null; diagramNeeded: boolean };
+export type KitLivePaper = { id: string; session: string; kind: string; instructions: string; questions: KitLivePaperQuestion[] };
+export type KitLive = { outline: { weeks: KitWeek[] } | null; papers: KitLivePaper[]; packs: KitLivePack[] };
+
 export type MeResponse = { onboarded: boolean; profile: Profile | null; isAdmin: boolean; courses: string[]; avatar: string; pendingRole?: 'lecturer' | 'contributor' | null; resume: { course: string; week: number; topic: number; lecture: number } | null };
 
 // Short-TTL memo for me(): the layout gate + every route each call it on
@@ -313,6 +327,10 @@ export function clearMeCache(): void {
 // ---- Head of Class + attendance ----
 export type OwnSlot = { id: string; day: number; start: string; end: string; title: string; venue: string };
 export type PracticeQuestion = { id: string; week: number | null; question: string; options: string[]; correctIndex: number; explanation: string; mine: boolean };
+export type PracticeStep = { key: string; questionId: string | null; question: string; options: string[]; correctIndex: number; explanation: string; week: number | null };
+export type PracticeLevel = { key: string; title: string; subtitle: string; steps: PracticeStep[] };
+export type PracticeProgress = Record<string, { done: boolean; best: number; total: number }>;
+export type PracticeStepStats = { levels: { key: string; title: string; attempts: number; questions: { key: string; position: number; question: string; asked: number; wrongPct: number; avgMs: number | null }[] }[] };
 export type PostKind = 'announcement' | 'tip' | 'reminder' | 'test' | 'assignment' | 'exam' | 'notice';
 export type BugReport = { id: string; what: string; doing: string; page: string; appVersion: string; device: string; status: 'open' | 'resolved'; resolvedAt: string | null; createdAt: string; by: { name: string; role: string; email: string } };
 export type HocPost = {
@@ -791,6 +809,22 @@ export const api = {
   practice: (course: string) => apiFetch<{ questions: PracticeQuestion[] }>(`/v1/practice?course=${encodeURIComponent(course)}`),
   practiceAdd: (body: { course: string; week?: number; question: string; options: string[]; correctIndex: number; explanation?: string }) => apiFetch<{ ok: boolean }>('/v1/practice', { method: 'POST', body: JSON.stringify(body) }, 0),
   practiceDelete: (id: string) => apiFetch<{ ok: boolean }>(`/v1/practice/${id}`, { method: 'DELETE' }, 0),
+  practiceLevelCreate: (course: string, title: string, subtitle?: string) =>
+    apiFetch<{ ok: boolean; level: { key: string; title: string; subtitle: string } }>('/v1/practice/levels', { method: 'POST', body: JSON.stringify({ course, title, subtitle }) }, 0),
+  practiceLevelDelete: (id: string) => apiFetch<{ ok: boolean }>(`/v1/practice/levels/${encodeURIComponent(id)}`, { method: 'DELETE' }, 0),
+  practiceAssign: (id: string, levelKey: string | null) =>
+    apiFetch<{ ok: boolean }>(`/v1/practice/${id}`, { method: 'PATCH', body: JSON.stringify({ levelKey }) }, 0),
+  // Step practice (design D): auto-built levels from the pool above.
+  practiceLevels: (course: string) =>
+    apiFetch<{ levels: PracticeLevel[]; progress: PracticeProgress }>(`/v1/practice/levels?course=${encodeURIComponent(course)}`),
+  practiceAttempt: (body: { course: string; level: string; step: number; questionId?: string; correct: boolean; ms: number; week?: number }) => {
+    const payload = JSON.stringify(body);
+    // Step results bank locally offline and flush on reconnect.
+    if (queueWrite('/v1/practice/attempt', payload)) return Promise.resolve({ ok: true });
+    return apiFetch<{ ok: boolean }>('/v1/practice/attempt', { method: 'POST', body: payload }, 0);
+  },
+  lecturerPracticeSteps: (course: string) =>
+    apiFetch<PracticeStepStats>(`/v1/lecturer/practice-steps?course=${encodeURIComponent(course)}`),
   // Lecturer <-> contributor messages per course.
   courseChatThreads: () => apiFetch<{ threads: { course: string; last: { body: string; at: string; mine: boolean } | null; unread: number }[] }>('/v1/course-chat/threads'),
   courseChat: (course: string) => apiFetch<{ course: string; team: { id: string; name: string; role: string; avatar: string }[]; messages: { id: string; body: string; at: string; mine: boolean; author: string; role: string }[] }>(`/v1/course-chat?course=${encodeURIComponent(course)}`),
@@ -965,5 +999,26 @@ export const api = {
   classListUnclaim: (id: string) => apiFetch<{ ok: boolean }>(`/v1/class-list/entries/${id}/unclaim`, { method: 'POST', body: '{}' }),
   classListAnswer: (id: string, action: 'approve' | 'reject', note?: string) =>
     apiFetch<{ ok: boolean }>(`/v1/class-list/claims/${id}`, { method: 'POST', body: JSON.stringify({ action, note }) }),
+  // Course kit (contributor outlines + past papers, G1–G8)
+  kitGet: (course: string) =>
+    apiFetch<KitState>(`/v1/course-kit?course=${encodeURIComponent(course)}`),
+  kitSaveOutline: (course: string, weeks: { week: number; title: string; summary: string }[], comingSoonWeeks?: number[]) =>
+    apiFetch<{ ok: boolean; outlineId: string }>('/v1/course-kit/outline', { method: 'POST', body: JSON.stringify({ course, weeks, comingSoonWeeks }) }),
+  kitPublishOutline: (course: string) =>
+    apiFetch<{ ok: boolean }>('/v1/course-kit/outline/publish', { method: 'POST', body: JSON.stringify({ course }) }),
+  kitSavePaper: (payload: { course: string; session: string; kind: 'exam' | 'mid-semester' | 'quiz'; instructions?: string; questions: { text: string; marks: number; week?: number | null; diagramNeeded?: boolean }[]; makePracticePack?: boolean }) =>
+    apiFetch<{ ok: boolean; paperId: string; packId: string | null }>('/v1/course-kit/papers', { method: 'POST', body: JSON.stringify(payload) }, 0),
+  kitPatchPaper: (id: string, payload: { session?: string; kind?: 'exam' | 'mid-semester' | 'quiz'; instructions?: string; questions?: { text: string; marks: number; week?: number | null; diagramNeeded?: boolean }[] }) =>
+    apiFetch<{ ok: boolean }>(`/v1/course-kit/papers/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(payload) }, 0),
+  kitPublishPaper: (id: string) =>
+    apiFetch<{ ok: boolean }>(`/v1/course-kit/papers/${encodeURIComponent(id)}/publish`, { method: 'POST', body: '{}' }, 0),
+  kitPacks: (course: string) =>
+    apiFetch<{ packs: KitPack[] }>(`/v1/course-kit/packs?course=${encodeURIComponent(course)}`),
+  kitSavePackSteps: (packId: string, questionId: string, steps: { text: string; checked: boolean }[]) =>
+    apiFetch<{ ok: boolean }>(`/v1/course-kit/packs/${encodeURIComponent(packId)}/steps`, { method: 'PATCH', body: JSON.stringify({ questionId, steps }) }, 0),
+  kitPublishPack: (packId: string) =>
+    apiFetch<{ ok: boolean }>(`/v1/course-kit/packs/${encodeURIComponent(packId)}/publish`, { method: 'POST', body: '{}' }, 0),
+  kitLive: (course: string) =>
+    apiFetch<KitLive>(`/v1/course-kit/live?course=${encodeURIComponent(course)}`),
 };
 

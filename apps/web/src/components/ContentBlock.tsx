@@ -40,7 +40,7 @@ function DiagramPicture({ src, alt }: { src: string; alt: string }) {
   );
 }
 
-export function ContentBlockView({ block, fig }: { block: ContentBlock; fig?: number }) {
+export function ContentBlockView({ block, fig }: { block: ContentBlock; fig?: number | string }) {
   switch (block.type) {
     case 'paragraph':
       return <MathText html={block.text} />;

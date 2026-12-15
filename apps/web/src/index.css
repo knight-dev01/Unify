@@ -362,3 +362,86 @@ sticky icon sidebar; phones get a horizontal pill rail on top. */
 /* Studio review: the actions stay in reach above the bottom nav (or the desktop rail). */
 .studio-actions{position:sticky;bottom:calc(var(--nav-h) - 6px + env(safe-area-inset-bottom));z-index:30;margin-top:20px;padding:10px;background:var(--surface);border:1px solid var(--border);border-radius:20px;box-shadow:var(--shadow)}
 [data-rail="1"] .studio-actions{bottom:12px}
+
+/* ── Student reader (v2.52, docs/Unify_student screens 5.1s) ─────────────
+   Layout from the student screens; app fonts and colour tokens kept, so
+   dark mode and the Story variant still follow the theme. */
+.hero,[data-design="story"] .hero{background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:16px;padding:20px;box-shadow:none}
+.hero::before{display:none}
+.hero-eyebrow,[data-design="story"] .hero-eyebrow{color:var(--green-deep);font-weight:800;letter-spacing:1px;font-size:10px}
+.hero-title,[data-design="story"] .hero-title{color:var(--text);font-size:26px;line-height:1.2}
+.hero-subtitle,[data-design="story"] .hero-subtitle{color:var(--text2);font-style:italic;font-size:13px;margin-bottom:14px}
+.hero-outcome,[data-design="story"] .hero-outcome{background:rgba(59,91,140,.09);border:none;border-left:3px solid #3b5b8c;border-radius:0 10px 10px 0;color:var(--text);font-size:13px;line-height:1.6;padding:12px 14px;margin-bottom:14px}
+.hero-outcome strong,[data-design="story"] .hero-outcome strong{color:var(--text)}
+.meta-chip,[data-design="story"] .meta-chip{background:var(--u-chip,var(--surface2));border:1px solid var(--border);color:var(--text2)}
+[data-theme="dark"] .hero-outcome{background:rgba(120,160,220,.12);border-left-color:#7fa3d8}
+
+/* Section tabs: two columns of section names on a sunken track. */
+.segbar.segbar--sections{display:grid;grid-template-columns:1fr 1fr;gap:2px 8px;background:var(--u-card-2,var(--surface2));border-radius:12px;padding:4px}
+.segbar.segbar--sections button{height:auto;min-height:28px;border:none;background:transparent;color:var(--text3);font-size:12px;font-weight:700;justify-content:flex-start;padding:4px 10px;border-radius:8px;text-align:left}
+.segbar.segbar--sections button.done{background:transparent;color:var(--green-deep)}
+.segbar.segbar--sections button.current{background:var(--text);color:var(--bg)}
+.seg-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+
+/* Topic and part headings */
+.section-title{font-size:24px;margin-bottom:12px}
+.subtopic-heading{margin:22px 0 10px}
+.subtopic-num{font-size:11px;letter-spacing:0;text-transform:none;border:none;padding:3px 8px;border-radius:6px}
+
+/* Text in white cards; callouts and figures stand between them. */
+.topic-card{margin-bottom:14px}
+.topic-card p,.topic-card ul,.topic-card ol{color:var(--text)}
+.topic-standalone{margin-bottom:14px}
+.topic-standalone>.tap-edit>*:first-child,.topic-standalone>*:first-child{margin-top:0;margin-bottom:0}
+.topic-standalone .insight-box{background:rgba(59,91,140,.09);border:none;border-left:3px solid #3b5b8c;border-radius:0 12px 12px 0}
+.topic-standalone .insight-box .i-label{color:#3b5b8c}
+.topic-standalone .insight-box p{color:var(--text);font-size:14px}
+[data-theme="dark"] .topic-standalone .insight-box{background:rgba(120,160,220,.12);border-left-color:#7fa3d8}
+[data-theme="dark"] .topic-standalone .insight-box .i-label{color:#9db8e3}
+.topic-standalone .analogy-box{background:var(--surface);border:none;border-left:4px solid var(--text);border-radius:0 12px 12px 0}
+.topic-standalone .analogy-box .a-label{color:var(--text)}
+.topic-standalone .diagram-wrap{background:var(--surface);padding:12px 12px 10px}
+.diagram-wrap .d-caption{font-style:normal;text-align:left}
+
+/* Pulse check (end of each part) */
+.mini-check.pulse-check{border:1px solid var(--border);border-radius:12px;padding:14px 16px;margin:0 0 18px}
+.pulse-check .mini-check-title,.mc-think{font-size:10px;font-weight:800;letter-spacing:1px;text-transform:uppercase;color:var(--green-deep)}
+.pulse-check .mc-q{font-size:14px;font-weight:700}
+.pulse-check .mc-mcq-opts{max-width:none;gap:8px}
+.pulse-check .mc-mcq-opt{font-size:13px;padding:10px 12px;border-radius:10px;color:var(--text)}
+.pulse-check .mc-ltr{background:none;color:var(--green-deep);font-size:12px;width:auto;height:auto}
+.pulse-check>div:nth-child(n+3){border-top:1px solid var(--border);padding-top:12px;margin-top:4px}
+.mc-think{margin-bottom:8px}
+.pulse-check .mc-reveal-btn,.section-check .mc-reveal-btn{width:100%;background:var(--surface);color:var(--text);border:1px solid var(--border);border-bottom:1px solid var(--border);border-radius:10px;padding:11px 16px;font-size:13px}
+
+/* Section check (end of each section) */
+.section-check{background:var(--surface);border:1px solid var(--border);border-left:4px solid var(--green);border-radius:12px;padding:16px;margin:24px 0 18px}
+.section-check-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.section-check-title{font-size:11px;font-weight:800;letter-spacing:1px;text-transform:uppercase;color:var(--green-deep)}
+.section-check-count{font-size:11px;font-weight:700;color:var(--text2);background:var(--u-chip,var(--surface2));border:1px solid var(--border);border-radius:9999px;padding:2px 10px}
+.section-check-intro{font-size:12px;color:var(--text3);margin:6px 0 4px;line-height:1.5}
+.sc-q{padding:14px 0;border-bottom:1px solid var(--border)}
+.sc-q-text{font-size:16px;font-weight:700;color:var(--text);line-height:1.45;margin-bottom:10px}
+.sc-opts{display:flex;flex-direction:column;gap:8px}
+.sc-opt{display:flex;align-items:center;gap:10px;width:100%;text-align:left;font:inherit;font-size:13px;color:var(--text);background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:9px 12px;cursor:pointer}
+.sc-opt:disabled{cursor:default}
+.sc-ltr{flex-shrink:0;width:22px;height:22px;border-radius:50%;background:var(--u-chip,var(--surface2));display:inline-flex;align-items:center;justify-content:center;font-size:11px;font-weight:800}
+.sc-opt.sc-picked{border-color:var(--text);box-shadow:inset 0 0 0 1px var(--text)}
+.sc-opt.sc-correct{background:var(--green-bg);border-color:var(--green-deep);color:var(--green-deep);font-weight:700}
+.sc-opt.sc-wrong{background:rgba(239,68,68,.07);border-color:rgba(239,68,68,.35);color:#b91c1c}
+.sc-input{width:100%}
+.sc-fb{display:flex;gap:6px;align-items:center;font-size:12px;font-weight:700;margin-top:8px}
+.sc-fb--ok{color:var(--u-good)}.sc-fb--bad{color:var(--u-red)}
+.sc-submit{margin-top:16px;border:none;border-radius:9999px;background:var(--u-amber);color:var(--u-black);font-weight:800;font-size:13px;padding:11px 18px;cursor:pointer}
+.sc-submit:disabled{opacity:.5;cursor:default}
+.sc-result{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:14px;font-size:14px;color:var(--text)}
+.sc-again{border:1px solid var(--border);background:var(--surface);color:var(--text);border-radius:9999px;padding:8px 14px;font-weight:700;font-size:12px;cursor:pointer}
+
+/* Bottom navigation: ‹ Overview · Next: Section › */
+.reader-nav{display:flex;gap:10px;margin-top:12px;padding-top:14px;border-top:1px solid var(--border)}
+.reader-nav button{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:48px;border-radius:9999px;font:inherit;font-weight:800;font-size:14px;cursor:pointer;min-width:0}
+.reader-nav-back{flex:0 0 auto;padding:0 18px;background:var(--surface);color:var(--text);border:1px solid var(--border)}
+.reader-nav-next{flex:1;padding:0 18px;background:var(--u-amber);color:var(--u-black);border:none}
+.reader-nav button:disabled{opacity:.5;cursor:default}
+.reader-nav-label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+@media print{.section-check,.pulse-check{break-inside:avoid}}

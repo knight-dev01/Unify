@@ -1,5 +1,5 @@
 import { toastError } from '../../lib/toast';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Plus, Trash2, ChevronUp, ChevronDown, Check, X } from 'lucide-react';
 import ConfirmModal from '../../components/ConfirmModal';
@@ -1003,7 +1003,9 @@ function QuestionEditor({
 }
 
 // ---- main builder ----
-export function NoteBuilder({ note, onChange }: { note: UnifyNote; onChange: (n: UnifyNote) => void }) {  const set = (patch: Partial<UnifyNote>) => onChange({ ...note, ...patch });
+export type BuilderFocus = { view: 'topics' | 'quiz'; ti?: number; sec?: string };
+
+export function NoteBuilder({ note, onChange, initialStep }: { note: UnifyNote; onChange: (n: UnifyNote) => void; initialStep?: BuilderFocus | null }) {  const set = (patch: Partial<UnifyNote>) => onChange({ ...note, ...patch });
   const setTopics = (topics: Topic[]) => set({ topics });
 
   const renumber = renumberTopics;
@@ -1029,8 +1031,22 @@ export function NoteBuilder({ note, onChange }: { note: UnifyNote; onChange: (n:
   // same order, so nothing is skipped and nothing is crowded onto one screen.
   const stepsRef = useRef<HTMLDivElement>(null);
   type View = 'week' | 'topics' | 'quiz';
-  const [view, setView] = useState<View>('week');
-  const [secRaw, setSec] = useState('details');
+  const [view, setView] = useState<View>(initialStep?.view || 'week');
+  const [secRaw, setSec] = useState(initialStep?.sec || 'details');
+  // Deep link from review (per-question Edit): land on the right step and
+  // scroll it into view on mount.
+  const focusedOnce = useRef(false);
+  useEffect(() => {
+    if (!initialStep || focusedOnce.current) return;
+    focusedOnce.current = true;
+    if (typeof initialStep.ti === 'number') setActive(Math.max(0, initialStep.ti));
+    window.requestAnimationFrame(() => {
+      const bar = stepsRef.current;
+      if (!bar) return;
+      try { bar.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch { /* ignore */ }
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const curTopic = note.topics[at];
   const sec = secRaw.startsWith('part') && Number(secRaw.slice(4)) >= (curTopic?.subtopics.length ?? 0) ? 'details' : secRaw;
   type Step = { view: View; ti: number; sec: string; label: string };

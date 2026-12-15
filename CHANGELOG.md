@@ -5,6 +5,38 @@ All notable changes to Unify Learn.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.52.0] - 2026-12-15
+
+The student week reader now follows the student screens in `docs/Unify_student screens` (5.1s), kept in the app's own fonts and colours so dark mode still works. The Studio's "Student view" uses the same reader, so it shows this too.
+
+### Changed
+- Week header is a light card: course and week eyebrow, title, italic subtitle, and the outcome in a tinted callout (the "Outcome" label drops when the text already starts "By the end of this week").
+- Section tabs show each section's name in two columns, with "Assessment" in place of "Quiz".
+- Running text sits in white cards; key insights, analogies, figures and worked examples stand on their own between them. Figures are numbered per topic (Fig 1.1, Fig 1.2).
+- The check after each numbered part is now the "Pulse check", with reveal questions under "Think it through".
+- The check at the end of a topic is now the "Section check": numbered questions, answered first and marked together with "Check my answers", then a score and "Try again".
+- Bottom buttons are "Overview" (back to the course page from the first section) and an amber "Next: <section name>".
+- The step-through inside a topic counts parts ("2 of 3 parts", "1.1 done"), since "Section" now means a whole tab.
+
+## [2.51.0] - 2026-12-14
+
+Sam-Charles's Studio work (DIBBLS/Unify #40, knight-dev01/Unify #1) brought onto main, with the server side it needed and our publishing safeguards kept.
+
+### Added
+- **Past questions and step practice for students.** A Past Questions screen per course (live papers, with worked steps where a practice pack is published) and a practice home with levels: each step is one mark, levels unlock in order, runs are timed. The course page's Practice tab links to both (`routes/pastQuestions.tsx`, `routes/practiceHome.tsx`).
+- **Course kit in the Studio** (`/studio/kit/:course`): build the course outline from the lecturer's photos (3 steps, missing weeks marked "coming soon"), add past papers (exam, mid-semester, quiz) by pasting what your AI copied, and turn a paper into a practice pack with step-by-step solutions to check before publishing.
+- **Lecturers:** group practice questions into levels, and see per-step stats (how often each step is missed, average time).
+- **Server:** `/v1/course-kit/*` (outline, papers, packs, live view), `/v1/practice/levels`, `/v1/practice/attempt`, `PATCH /v1/practice/:id` and `/v1/lecturer/practice-steps` (`notes-engine/src/routes/coursekit.ts`). Migration `0067_course_kit_step_practice` adds `course_outlines`, `past_papers`, `past_paper_questions`, `practice_packs`, `practice_pack_steps`, `practice_levels`, `practice_attempts` and `practice_questions.level_id`.
+
+### Changed
+- **Studio compose and review follow the new design.** Pick a course card and a week tile; "Add your notes in 2 steps" (copy the prompt to your AI app, paste back); a building checklist; Check what we found; Diagrams needed; then a **paged review**: overview, one page per section ending in its own Section check, and a Week assessment where each exam question is kept or edited, with an Edit / Student view toggle.
+- **Ready to publish?** now has two hard gates: every equation must render, and every diagram must actually show (pictures are load-tested; links to other sites, empty slots and diagram code with mistakes fail, as in 2.50). Empty slots can be removed from there. Five confirmations.
+
+### Kept from 2.50
+- **Write it yourself, no AI** (Manual) is on the first screen.
+- **Retry part N** on Check when part of a long week failed twice; its topics go back in place.
+- **Publish just one topic** is on Ready to publish, behind the same checks and boxes. The old one-topic button in the editor view, which skipped them, is gone.
+
 ## [2.50.1] - 2026-12-09
 
 ### Changed
