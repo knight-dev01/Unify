@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { Target, ChevronRight, Check, Pencil } from 'lucide-react';
+import { ChevronRight, Check, Pencil } from 'lucide-react';
 import type { Topic } from '../types/note';
 import { ContentBlockView } from './ContentBlock';
 import { MiniCheck } from './MiniCheck';
+import { SectionCheck } from './SectionCheck';
 import { RecallDeck } from './RecallDeck';
 import { MathPlain } from './MathText';
 
@@ -55,6 +56,22 @@ function readShown(k: string | undefined): number {
   }
 }
 
+type Block = Topic['subtopics'][number]['content'][number];
+
+// Student screens (5.1s): running text sits in white cards; definitions,
+// analogies, figures and worked examples stand on their own between them.
+const STANDALONE = new Set<Block['type']>(['insight', 'analogy', 'diagram', 'workedExample']);
+function runs(blocks: Block[]): { card: boolean; start: number; blocks: Block[] }[] {
+  const out: { card: boolean; start: number; blocks: Block[] }[] = [];
+  blocks.forEach((b, i) => {
+    const card = !STANDALONE.has(b.type);
+    const last = out[out.length - 1];
+    if (card && last && last.card) last.blocks.push(b);
+    else out.push({ card, start: i, blocks: [b] });
+  });
+  return out;
+}
+
 // onEditBlock (Studio Review only): every block becomes tappable and opens
 // that one block for editing. Students never get it.
 export function TopicSlice({ topic, stepped = false, storeKey, onAllShown, onEditBlock }: { topic: Topic; stepped?: boolean; storeKey?: string; onAllShown?: (all: boolean) => void; onEditBlock?: (subIndex: number, blockIndex: number) => void }) {
@@ -87,13 +104,30 @@ export function TopicSlice({ topic, stepped = false, storeKey, onAllShown, onEdi
       })
     );
   };
-  // Number diagram blocks per topic so figures read "Fig 1, Fig 2…".
+  // Number diagram blocks per topic so figures read "Fig 1.1, Fig 1.2…".
   let figSeen = 0;
-  const figFor = (b: Topic['subtopics'][number]['content'][number]): number | undefined => {
+  const figFor = (b: Block): string | undefined => {
     if (b.type !== 'diagram') return undefined;
     figSeen += 1;
-    return figSeen;
+    return `${topic.number}.${figSeen}`;
   };
+  const renderBlock = (b: Block, si: number, i: number) =>
+    onEditBlock ? (
+      <div
+        key={i}
+        className="tap-edit"
+        role="button"
+        tabIndex={0}
+        aria-label={`Edit this ${b.type === 'paragraph' ? 'text' : b.type === 'workedExample' ? 'worked example' : b.type} block`}
+        onClick={() => onEditBlock(si, i)}
+        onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); onEditBlock(si, i); } }}
+      >
+        <ContentBlockView block={b} fig={figFor(b)} />
+        <span className="tap-edit-pen" aria-hidden="true"><Pencil size={11} /> Edit</span>
+      </div>
+    ) : (
+      <ContentBlockView key={i} block={b} fig={figFor(b)} />
+    );
   const visible = topic.subtopics.slice(0, shown);
   const next = topic.subtopics[shown];
   return (
@@ -103,8 +137,8 @@ export function TopicSlice({ topic, stepped = false, storeKey, onAllShown, onEdi
         <MathPlain text={topic.title} />
       </div>
       {stepping && (
-        <div role="status" aria-label={`Section ${shown} of ${total}`} style={{ display: 'flex', alignItems: 'center', gap: 8, margin: '4px 0 12px', fontSize: 12, fontWeight: 700, color: 'var(--text2)' }}>
-          <span>Section {Math.min(shown, total)} of {total}</span>
+        <div role="status" aria-label={`${shown} of ${total} parts open`} style={{ display: 'flex', alignItems: 'center', gap: 8, margin: '4px 0 12px', fontSize: 12, fontWeight: 700, color: 'var(--text2)' }}>
+          <span>{Math.min(shown, total)} of {total} parts</span>
           <span aria-hidden="true" style={{ display: 'flex', gap: 4, flex: 1 }}>
             {topic.subtopics.map((s, i) => (
               <span key={s.number} style={{ flex: 1, maxWidth: 28, height: 4, borderRadius: 2, background: i < shown ? 'var(--u-good)' : 'var(--border)' }} />
@@ -120,34 +154,27 @@ export function TopicSlice({ topic, stepped = false, storeKey, onAllShown, onEdi
               <MathPlain text={sub.title} />
             </h3>
           </div>
-          <div className="topic-card">
-            {sub.content.map((b, i) =>
-              onEditBlock ? (
-                <div
-                  key={i}
-                  className="tap-edit"
-                  role="button"
-                  tabIndex={0}
-                  aria-label={`Edit this ${b.type === 'paragraph' ? 'text' : b.type === 'workedExample' ? 'worked example' : b.type} block`}
-                  onClick={() => onEditBlock(si, i)}
-                  onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); onEditBlock(si, i); } }}
-                >
-                  <ContentBlockView block={b} fig={figFor(b)} />
-                  <span className="tap-edit-pen" aria-hidden="true"><Pencil size={11} /> Edit</span>
-                </div>
-              ) : (
-                <ContentBlockView key={i} block={b} fig={figFor(b)} />
-              )
-            )}
-          </div>
-          <MiniCheck questions={sub.miniCheck.questions} subTitle={sub.title} topicNum={topic.number} subAbbr={sub.abbr} />
+          {runs(sub.content).map((run) =>
+            run.card ? (
+              <div key={run.start} className="topic-card">
+                {run.blocks.map((b, k) => renderBlock(b, si, run.start + k))}
+              </div>
+            ) : (
+              <div key={run.start} className="topic-standalone">
+                {renderBlock(run.blocks[0], si, run.start)}
+              </div>
+            )
+          )}
+          {sub.miniCheck?.questions?.length > 0 && (
+            <MiniCheck questions={sub.miniCheck.questions} subTitle={sub.title} topicNum={topic.number} subAbbr={sub.abbr} />
+          )}
         </Beat>
       ))}
       {next && (
         // The break between sections: what's done, what's next, one button.
         <div className="g-in" style={{ marginTop: 20, padding: 14, borderRadius: 14, background: 'var(--surface)', border: '1px solid var(--border)', display: 'flex', flexDirection: 'column', gap: 10 }}>
           <div style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 13, fontWeight: 700, color: 'var(--u-good)' }}>
-            <Check size={14} /> Section {topic.subtopics[shown - 1]?.number} done
+            <Check size={14} /> {topic.subtopics[shown - 1]?.number} done
           </div>
           <div style={{ fontSize: 14, color: 'var(--text2)' }}>
             Next: <b style={{ color: 'var(--text)' }}>{next.number} <MathPlain text={next.title} inline /></b>
@@ -164,13 +191,7 @@ export function TopicSlice({ topic, stepped = false, storeKey, onAllShown, onEdi
       )}
       {allShown && topic.pulseCheck && (
         <Beat>
-          <div className="mini-check" style={{ borderLeft: '3px solid var(--green-deep)', marginTop: 32 }}>
-            <div className="mini-check-header">
-              <Target size={14} color="var(--u-good)" />
-              <span className="mini-check-title">Pulse Check 0{topic.pulseCheck.number}</span>
-            </div>
-            <MiniCheck questions={topic.pulseCheck.questions as any} subTitle="Pulse Check" topicNum={topic.number} subAbbr="pulse" />
-          </div>
+          <SectionCheck questions={topic.pulseCheck.questions} idBase={`sc-${topic.number}`} />
         </Beat>
       )}
     </div>

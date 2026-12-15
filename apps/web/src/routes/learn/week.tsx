@@ -439,7 +439,12 @@ export default function LearnPage() {
         <div className="hero-title"><MathPlain text={note.title} inline /></div>
         {note.subtitle ? <div className="hero-subtitle"><MathPlain text={note.subtitle} inline /></div> : null}
         {note.learningOutcome && (
-          <div className="hero-outcome"><strong>Outcome — </strong><MathPlain text={note.learningOutcome} inline /></div>
+          // Written as "By the end of this week, …" it reads on its own (5.1s);
+          // other wording keeps the "Outcome" lead-in.
+          <div className="hero-outcome">
+            {/^\s*by the end/i.test(note.learningOutcome) ? null : <strong>Outcome: </strong>}
+            <MathPlain text={note.learningOutcome} inline />
+          </div>
         )}
         <div className="hero-meta">
           {(note.metaChips || []).map((chip) => (
@@ -466,7 +471,7 @@ export default function LearnPage() {
                   a.avatar ? (
                     <img key={ai} src={a.avatar} alt={a.name} title={a.name} style={{ width: 18, height: 18, borderRadius: '50%', objectFit: 'cover', marginLeft: ai === 0 ? 0 : -5 }} />
                   ) : (
-                    <span key={ai} title={a.name} style={{ width: 18, height: 18, borderRadius: '50%', background: 'rgba(16,185,129,.2)', color: '#4ade80', fontWeight: 800, fontSize: 10, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', marginLeft: ai === 0 ? 0 : -5 }}>
+                    <span key={ai} title={a.name} style={{ width: 18, height: 18, borderRadius: '50%', background: 'var(--u-good-tint)', color: 'var(--u-good)', fontWeight: 800, fontSize: 10, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', marginLeft: ai === 0 ? 0 : -5 }}>
                       {a.name.trim().charAt(0).toUpperCase()}
                     </span>
                   )
@@ -518,7 +523,7 @@ export default function LearnPage() {
         </div>
       )}
       {tabCount > 1 && (
-        <div ref={headerRef} className="segbar" role="tablist" aria-label={lectures.length > 1 ? `Part ${selLecture} chapters` : 'Week chapters'}>
+        <div ref={headerRef} className="segbar segbar--sections" role="tablist" aria-label={lectures.length > 1 ? `Part ${selLecture} chapters` : 'Week chapters'}>
           {classTopics.map((t) => {
             const done = isDone(weekNum, t.number, selLecture);
             const idx = classTopics.indexOf(t);
@@ -531,7 +536,7 @@ export default function LearnPage() {
                 className={`${done ? 'done' : ''} ${idx === tab ? 'current' : ''}`}
                 onClick={() => goTab(idx)}
               >
-                {done ? <Check size={12} /> : null} T{t.number}
+                {done ? <Check size={12} /> : null} <span className="seg-name"><MathPlain text={t.title || `Topic ${t.number}`} inline /></span>
               </button>
             );
           })}
@@ -539,11 +544,11 @@ export default function LearnPage() {
             <button
               role="tab"
               aria-selected={classTopics.length === tab}
-              title="End-of-week quiz"
+              title="End-of-week assessment"
               className={classTopics.length === tab ? 'current' : ''}
               onClick={() => goTab(classTopics.length)}
             >
-              Quiz
+              <span className="seg-name">Assessment</span>
             </button>
           )}
         </div>
@@ -590,28 +595,30 @@ export default function LearnPage() {
       </div>
 
       {tabCount > 1 && (() => {
+        // Student screens (5.1s): "‹ Overview" / "Next: <section> ›". The
+        // first section's back button returns to the course page.
         const li = lectures.indexOf(selLecture);
         const atFirst = tab === 0 && li === 0;
         const atLast = tab >= tabCount - 1 && li === lectures.length - 1;
-        const nextLabel = tab < tabCount - 1 ? null : li < lectures.length - 1 ? `Part ${lectures[li + 1]}` : null;
-        const backLabel = tab > 0 ? null : li > 0 ? `Part ${lectures[li - 1]}` : null;
+        const canOverview = atFirst && !preview && !nonLearner && !!courseCode;
+        const tabName = (i: number) => (i < classTopics.length ? classTopics[i].title || `Topic ${classTopics[i].number}` : 'Assessment');
+        const nextName = tab < tabCount - 1 ? tabName(tab + 1) : li < lectures.length - 1 ? `Part ${lectures[li + 1]}` : '';
+        const backLabel = tab > 0 ? 'Back' : li > 0 ? `Part ${lectures[li - 1]}` : 'Overview';
         return (
-          <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
+          <div className="reader-nav">
             <button
-              onClick={() => (tab > 0 ? goTab(tab - 1) : goLecture(lectures[li - 1]))}
-              disabled={atFirst}
-              className="beat-next"
-              style={{ flex: 1, justifyContent: 'center', opacity: atFirst ? 0.5 : 1 }}
+              onClick={() => (tab > 0 ? goTab(tab - 1) : li > 0 ? goLecture(lectures[li - 1]) : navigate(`/courses/${encodeURIComponent(courseCode || '')}`))}
+              disabled={atFirst && !canOverview}
+              className="reader-nav-back"
             >
-              <ChevronLeft size={16} /> {backLabel ? `Back · ${backLabel}` : 'Back'}
+              <ChevronLeft size={16} /> {backLabel}
             </button>
             <button
               onClick={() => (tab < tabCount - 1 ? goTab(tab + 1) : goLecture(lectures[li + 1]))}
               disabled={atLast}
-              className="beat-next"
-              style={{ flex: 1, justifyContent: 'center', opacity: atLast ? 0.5 : 1 }}
+              className="reader-nav-next"
             >
-              {nextLabel ? `Next · ${nextLabel}` : 'Next'} <ChevronRight size={16} />
+              <span className="reader-nav-label">{atLast ? 'End of week' : <>Next: <MathPlain text={nextName} inline /></>}</span> <ChevronRight size={16} />
             </button>
           </div>
         );

@@ -5,6 +5,19 @@ All notable changes to Unify Learn.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.52.0] - 2026-12-15
+
+The student week reader now follows the student screens in `docs/Unify_student screens` (5.1s), kept in the app's own fonts and colours so dark mode still works. The Studio's "Student view" uses the same reader, so it shows this too.
+
+### Changed
+- Week header is a light card: course and week eyebrow, title, italic subtitle, and the outcome in a tinted callout (the "Outcome" label drops when the text already starts "By the end of this week").
+- Section tabs show each section's name in two columns, with "Assessment" in place of "Quiz".
+- Running text sits in white cards; key insights, analogies, figures and worked examples stand on their own between them. Figures are numbered per topic (Fig 1.1, Fig 1.2).
+- The check after each numbered part is now the "Pulse check", with reveal questions under "Think it through".
+- The check at the end of a topic is now the "Section check": numbered questions, answered first and marked together with "Check my answers", then a score and "Try again".
+- Bottom buttons are "Overview" (back to the course page from the first section) and an amber "Next: <section name>".
+- The step-through inside a topic counts parts ("2 of 3 parts", "1.1 done"), since "Section" now means a whole tab.
+
 ## [2.51.0] - 2026-12-14
 
 Sam-Charles's Studio work (DIBBLS/Unify #40, knight-dev01/Unify #1) brought onto main, with the server side it needed and our publishing safeguards kept.

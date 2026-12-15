@@ -1,0 +1,122 @@
+import { useState } from 'react';
+import { Check, X } from 'lucide-react';
+import type { MiniCheckQuestion } from '../types/note';
+import { MathText, MathPlain } from './MathText';
+
+// Student screens (docs/Unify_student screens, 5.1s): every section ends in a
+// "Section check": numbered questions answered first, then marked together with
+// "Check my answers". Reveal-type questions are self-checked and not scored.
+export function SectionCheck({ questions, idBase }: { questions: MiniCheckQuestion[]; idBase: string }) {
+  const [picks, setPicks] = useState<Record<number, number>>({});
+  const [typed, setTyped] = useState<Record<number, string>>({});
+  const [revealed, setRevealed] = useState<Record<number, boolean>>({});
+  const [checked, setChecked] = useState(false);
+
+  const scored = questions.map((q, i) => ({ q, i })).filter(({ q }) => q.type !== 'reveal');
+  const isRight = (q: MiniCheckQuestion, i: number): boolean => {
+    if (q.type === 'mcq') return picks[i] === q.correctIndex;
+    if (q.type === 'fitb') {
+      const a = (typed[i] || '').trim().toLowerCase();
+      return a.length > 0 && q.acceptedAnswers.some((x) => x.trim().toLowerCase() === a);
+    }
+    return false;
+  };
+  const right = scored.filter(({ q, i }) => isRight(q, i)).length;
+  const answered = scored.filter(({ q, i }) => (q.type === 'mcq' ? picks[i] !== undefined : (typed[i] || '').trim().length > 0)).length;
+
+  const reset = () => {
+    setPicks({});
+    setTyped({});
+    setChecked(false);
+  };
+
+  return (
+    <section className="section-check" aria-label="Section check">
+      <div className="section-check-head">
+        <span className="section-check-title">Section check</span>
+        <span className="section-check-count">
+          {questions.length} question{questions.length === 1 ? '' : 's'}
+        </span>
+      </div>
+      <p className="section-check-intro">Answer these before you move on. They cover everything in this section.</p>
+      {questions.map((q, i) => {
+        const id = `${idBase}-${i}`;
+        const ok = checked && q.type !== 'reveal' ? isRight(q, i) : null;
+        return (
+          <div key={id} className="sc-q">
+            <div className="sc-q-text">
+              {i + 1}. <MathPlain text={q.question} inline />
+            </div>
+            {q.type === 'mcq' && (
+              <div className="sc-opts" role="radiogroup" aria-label={`Question ${i + 1}`}>
+                {q.options.map((opt, oi) => {
+                  const picked = picks[i] === oi;
+                  const cls = checked ? (oi === q.correctIndex ? 'sc-correct' : picked ? 'sc-wrong' : '') : picked ? 'sc-picked' : '';
+                  return (
+                    <button
+                      key={oi}
+                      type="button"
+                      role="radio"
+                      aria-checked={picked}
+                      disabled={checked}
+                      className={`sc-opt ${cls}`}
+                      onClick={() => setPicks((p) => ({ ...p, [i]: oi }))}
+                    >
+                      <span className="sc-ltr">{String.fromCharCode(65 + oi)}</span>
+                      <span><MathPlain text={opt} inline /></span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+            {q.type === 'fitb' && (
+              <>
+                <input
+                  className="mc-fitb-input sc-input"
+                  aria-label={`Answer to question ${i + 1}`}
+                  placeholder="Your answer"
+                  value={typed[i] || ''}
+                  disabled={checked}
+                  onChange={(e) => setTyped((t) => ({ ...t, [i]: e.target.value }))}
+                />
+                {checked && !ok && (
+                  <div className="sc-fb sc-fb--bad">
+                    <MathPlain text={`Accepted: ${q.acceptedAnswers.join(' OR ')}`} inline />
+                  </div>
+                )}
+              </>
+            )}
+            {q.type === 'reveal' && (
+              <>
+                <button type="button" className="mc-reveal-btn" onClick={() => setRevealed((r) => ({ ...r, [i]: !r[i] }))}>
+                  {revealed[i] ? 'Hide answer' : 'Reveal answer'}
+                </button>
+                {revealed[i] && <MathText html={q.answer} className="mc-answer show" />}
+              </>
+            )}
+            {ok !== null && (
+              <div className={`sc-fb ${ok ? 'sc-fb--ok' : 'sc-fb--bad'}`}>
+                {ok ? <Check size={13} /> : <X size={13} />} {ok ? 'Correct' : q.type === 'mcq' ? 'Not quite, the right answer is marked' : 'Not quite'}
+              </div>
+            )}
+          </div>
+        );
+      })}
+      {scored.length > 0 &&
+        (checked ? (
+          <div className="sc-result" role="status">
+            <b>
+              {right} of {scored.length} right
+            </b>
+            <button type="button" className="sc-again" onClick={reset}>
+              Try again
+            </button>
+          </div>
+        ) : (
+          <button type="button" className="sc-submit" disabled={answered === 0} onClick={() => setChecked(true)}>
+            Check my answers
+          </button>
+        ))}
+    </section>
+  );
+}

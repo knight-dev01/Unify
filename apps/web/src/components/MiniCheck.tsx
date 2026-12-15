@@ -1,15 +1,15 @@
 import { useState } from 'react';
-import { Zap, Check, X } from 'lucide-react';
+import { Check, X } from 'lucide-react';
 import type { MiniCheckQuestion } from '../types/note';
 import { MathText, MathPlain } from './MathText';
 
 export function MiniCheck({ questions, subTitle, topicNum, subAbbr }: { questions: MiniCheckQuestion[]; subTitle: string; topicNum: number; subAbbr: string }) {
   return (
-    <div className="mini-check">
+    // Student screens (docs/Unify_student screens, 5.1s): each part ends in a
+    // "Pulse check" card; reveal questions sit under "Think it through".
+    <div className="mini-check pulse-check" aria-label={`Pulse check: ${subTitle}`}>
       <div className="mini-check-header">
-        <Zap size={14} color="var(--u-good)" />
-        <span className="mini-check-title">Quick Check — {subTitle}</span>
-        <span className="mini-check-sub">{questions.length} question(s)</span>
+        <span className="mini-check-title">Pulse check</span>
       </div>
       {questions.map((q, idx) => (
         <MiniCheckItem key={`${topicNum}-${subAbbr}-${idx}`} q={q} id={`mc-${topicNum}-${subAbbr}-${idx}`} />
@@ -89,11 +89,12 @@ function MiniCheckItem({ q, id }: { q: MiniCheckQuestion; id: string }) {
   }
   return (
     <div className="mc-reveal-item">
+      <div className="mc-think">Think it through</div>
       <div className="mc-q">
         <MathPlain text={q.question} />
       </div>
       <button className="mc-reveal-btn" onClick={() => setRevealed(!revealed)}>
-        {revealed ? 'Hide Answer' : 'Reveal Answer'}
+        {revealed ? 'Hide answer' : 'Reveal answer'}
       </button>
       {revealed && <MathText html={q.answer} className="mc-answer show" />}
     </div>
