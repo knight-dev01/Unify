@@ -5,6 +5,11 @@ All notable changes to Unify Learn.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.53.1] - 2026-12-16
+
+### Fixed
+- Studio review: a section check's model answer now sits on the same line as "Model answer:" instead of dropping below it.
+
 ## [2.53.0] - 2026-12-15
 
 The Studio review pages now follow the contributor screens in `docs/Unify_student screens` (5.0–5.4), in the app's own fonts and colours, with dark mode kept.

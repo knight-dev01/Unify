@@ -481,6 +481,7 @@ sticky icon sidebar; phones get a horizontal pill rail on top. */
 .rv-add:hover,.rv-add:focus-visible{opacity:1;color:var(--u-good)}
 .rv-check{border:1.5px solid var(--u-good)}
 .rv-answer{font-size:12px;color:var(--green-deep);margin:6px 0 0;line-height:1.5}
+.rv-answer>div,.rv-answer>p{display:inline;margin:0}
 .rv-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
 .rv-pill{display:inline-flex;align-items:center;gap:5px;border:1px solid var(--border);background:var(--surface);color:var(--text);border-radius:9999px;padding:6px 12px;font:inherit;font-size:12px;font-weight:700;cursor:pointer}
 .rv-pill--keep{color:var(--green-deep)}
