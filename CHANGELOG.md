@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - Studio review: a section check's model answer now sits on the same line as "Model answer:" instead of dropping below it.
+- Studio review, dark mode: the "Tap any block to edit it." hint, the section check intro and the unselected section tabs were too faint; they now use the secondary text colour.
 
 ## [2.53.0] - 2026-12-15
 
