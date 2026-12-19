@@ -1236,7 +1236,22 @@ export default function StudioRoute() {
                 <p className="stmin-sub">Guided forms in the same format the AI produces. No JSON, no AI.</p>
               </div>
               <NoteBuilder note={note} onChange={(n) => { setNote(n); setValidation(null); }} />
-              <button type="button" className="stmin-cta" onClick={() => setSub('diagrams')}>
+              <button
+                type="button"
+                className="stmin-cta"
+                onClick={() => {
+                  // The diagrams screen and the review need the week's meta; the
+                  // AI routes set it when the build finishes, so manual sets it here.
+                  const weekNum = Number(week);
+                  const code = course.trim().toUpperCase();
+                  if (!code || !Number.isInteger(weekNum) || weekNum < 1) { setError('Pick a course and week first.'); return; }
+                  const synced = { ...note, course: code, week: weekNum };
+                  setNote(synced);
+                  setMeta({ course: code, week: weekNum, title: synced.title, subtitle: synced.subtitle });
+                  setError('');
+                  setSub('diagrams');
+                }}
+              >
                 Continue to diagrams <ArrowRight size={18} aria-hidden="true" />
               </button>
             </>
