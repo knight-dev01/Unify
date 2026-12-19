@@ -5,6 +5,19 @@ All notable changes to Unify Learn.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.54.1] - 2026-12-19
+
+Note pages follow the 19 Dec design brief (Figma 5.1s). Only the note pages change; the rest of the app stays Nunito.
+
+### Changed
+- Note pages (week reader, shared note, the Studio's preview of a note) use Inter for text, tabs and labels, and Playfair Display for the week, topic and subtopic titles.
+- Week hero is now a white card with a Playfair title, italic subtitle and a blue "By the end of this week" box.
+- Note body text is 15px at 150% line height; cards have 16px corners; labels 11–12px; captions 12px.
+- Section tabs, Pulse check and Section check use the brief's sizes and spacing; dark mode keeps the same layout.
+
+### Fixed
+- A subtopic with exactly three content cards now shows its Pulse check after the third card, as the brief says (it came after the first).
+
 ## [2.54.0] - 2026-12-16
 
 The contributor side goes back to the 2.50 look (the app's own theme), with the features added since 2.51 kept.

@@ -141,7 +141,7 @@ export function TopicSlice({ topic, stepped = false, storeKey, onAllShown, onEdi
   const visible = topic.subtopics.slice(0, shown);
   const next = topic.subtopics[shown];
   return (
-    <div>
+    <div className="note-page">
       <div className="section-label">Topic {topic.number}</div>
       <div className="section-title">
         <MathPlain text={topic.title} />
@@ -168,7 +168,7 @@ export function TopicSlice({ topic, stepped = false, storeKey, onAllShown, onEdi
             // Pulse check (note rules, Dec 2026): in the middle of the subtopic,
             // after the 3rd content card, or after the 1st when it is short.
             const rs = runs(sub.content);
-            const at = rs.length > 3 ? 2 : 0;
+            const at = rs.length >= 3 ? 2 : 0;
             const pulse = !review && sub.miniCheck?.questions?.length > 0 && (
               <MiniCheck questions={sub.miniCheck.questions} subTitle={sub.title} topicNum={topic.number} subAbbr={sub.abbr} />
             );

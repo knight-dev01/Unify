@@ -100,7 +100,7 @@ export default function ShareRoute() {
   const quizCount = note?.eoq?.questions?.length || 0;
 
   return (
-    <div style={{ maxWidth: 640, margin: '0 auto', padding: '20px 16px 100px' }}>
+    <div className="note-page" style={{ maxWidth: 640, margin: '0 auto', padding: '20px 16px 100px' }}>
       <BackButton to={authed ? '/home' : '/auth'} />
       <div style={{ display: 'flex', justifyContent: 'center', margin: '4px 0 12px' }}>
         <Wordmark size={18} />

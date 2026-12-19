@@ -1,0 +1,89 @@
+/* NOTE PAGES ONLY (design brief, 19 Dec 2026; Figma 5.1s · 1611:5676).
+   The week reader, a shared note and the Studio's preview of a note use the
+   Figma type: Inter for text, tabs and labels; Playfair Display for the week,
+   topic and subtopic titles. Everything else in the app stays Nunito.
+   Colours come from the --u-* tokens, plus the note's own blue/ink tones,
+   with dark-mode values at the bottom. */
+
+.note-page{
+  --note-sans:'Inter',system-ui,sans-serif;
+  --note-serif:'Playfair Display',Georgia,serif;
+  --note-body:#3a3a38;        /* card body text */
+  --note-blue-bg:#eef2f8;     /* outcome + definition */
+  --note-blue:#3f5b7d;
+  --note-blue-ink:#2b3f57;
+  --note-aside-bg:#f4f4f2;    /* labelled aside (analogy box) */
+  --note-btn-border:#d6d3cc;
+  --font-body:var(--note-sans);--fb:var(--note-sans);--fd:var(--note-sans);
+  font-family:var(--note-sans)
+}
+.note-page button,.note-page input,.note-page textarea{font-family:inherit}
+
+/* Hero: white card, Playfair title, blue outcome box */
+.note-page .hero{background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:16px;padding:20px;margin-bottom:16px}
+.note-page .hero::before{display:none}
+.note-page .hero-eyebrow{font-size:11px;font-weight:600;letter-spacing:.3px;line-height:16px;color:var(--u-good);margin-bottom:8px}
+.note-page .hero-title{font-family:var(--note-serif);font-weight:700;font-size:24px;line-height:32px;letter-spacing:-.01em;color:var(--text);margin-bottom:8px}
+.note-page .hero-subtitle{font-family:var(--note-serif);font-style:italic;font-weight:400;font-size:12px;line-height:20px;color:var(--text3);margin-bottom:8px}
+.note-page .hero-outcome{background:var(--note-blue-bg);border:none;border-left:3px solid var(--note-blue);border-radius:12px;padding:16px;font-size:12px;font-weight:500;line-height:16px;color:var(--note-blue-ink);margin:0 0 12px}
+.note-page .hero-outcome strong{color:var(--text)}
+.note-page .meta-chip{font-weight:600;background:var(--surface2);border:1px solid var(--border);color:var(--text2)}
+
+/* Section tabs (5.1s): grey track, black pill for the open section */
+.note-page .segbar.segbar--sections{background:var(--u-chip,var(--surface2));border-radius:12px;padding:3px 4px;gap:0 6px}
+.note-page .segbar.segbar--sections button{font-size:12px;font-weight:600;line-height:normal;padding:5px 10px;border-radius:8px;color:var(--text3)}
+.note-page .segbar.segbar--sections button.current{font-weight:700;background:var(--text);color:var(--bg)}
+.note-page .segbar.segbar--sections button.done{color:var(--u-good)}
+
+/* Topic + subtopic headings */
+.note-page .section-label{font-size:12px;font-weight:600;letter-spacing:.3px;line-height:16px;color:var(--u-good);margin-bottom:8px}
+.note-page .section-title{font-family:var(--note-serif);font-weight:700;font-size:24px;line-height:32px;letter-spacing:0;color:var(--text)}
+.note-page .subtopic-heading{gap:12px}
+.note-page .subtopic-heading h3{font-family:var(--note-serif);font-weight:700;font-size:16px;line-height:24px;letter-spacing:0;color:var(--text)}
+.note-page .subtopic-num{font-size:12px;font-weight:600;line-height:16px;padding:4px 8px;border:none;border-radius:99px;background:var(--u-good-tint,var(--green-bg));color:var(--u-good)}
+
+/* Content cards: white, 1px border, 15px / 150% body */
+.note-page .topic-card{border-radius:16px;padding:16px}
+.note-page .topic-card p,.note-page .topic-card ul,.note-page .topic-card ol{font-size:15px;font-weight:500;line-height:1.5;color:var(--note-body);margin-bottom:12px}
+.note-page .topic-card li{margin-bottom:4px}
+.note-page .topic-card strong{font-weight:700;color:var(--text)}
+.note-page .topic-standalone .insight-box{background:var(--note-blue-bg);border-left:3px solid var(--note-blue);border-radius:12px;padding:16px}
+.note-page .topic-standalone .insight-box .i-label{font-size:12px;font-weight:600;letter-spacing:.3px;color:var(--note-blue)}
+.note-page .topic-standalone .insight-box p{font-size:15px;font-weight:500;line-height:1.5;color:var(--note-blue-ink)}
+.note-page .topic-standalone .analogy-box{background:var(--note-aside-bg);border-left:4px solid var(--text);border-radius:12px;padding:16px}
+.note-page .topic-standalone .analogy-box .a-label{font-size:12px;font-weight:600;letter-spacing:.3px;color:var(--text)}
+.note-page .topic-standalone .analogy-box p{font-size:15px;font-weight:500;line-height:1.5;font-style:normal;color:var(--note-body)}
+.note-page .diagram-wrap{background:var(--u-card-2,var(--surface2));border-radius:12px;padding:12px}
+.note-page .diagram-wrap .d-caption{font-size:12px;line-height:16px;font-style:normal;color:var(--text2);margin-top:8px}
+
+/* Pulse check (§4.4): one A–D question, then "Think it through" + Reveal */
+.note-page .mini-check.pulse-check{background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:16px}
+.note-page .pulse-check .mini-check-title,.note-page .mc-think{font-size:11px;font-weight:600;line-height:1.5;letter-spacing:0;color:var(--u-good)}
+.note-page .pulse-check .mc-q{font-size:15px;font-weight:600;line-height:1.5;color:var(--text)}
+.note-page .pulse-check .mc-mcq-opts{gap:6px}
+.note-page .pulse-check .mc-mcq-opt{font-size:14px;font-weight:400;line-height:1.5;padding:10px 12px;border-radius:10px;gap:10px;align-items:flex-start}
+.note-page .pulse-check .mc-ltr{font-size:14px;font-weight:600;color:var(--u-good)}
+.note-page .pulse-check>div:nth-child(n+3){border-top-color:var(--u-hairline,var(--border))}
+.note-page .pulse-check .mc-reveal-btn,.note-page .section-check .mc-reveal-btn{background:var(--surface);border:1.5px solid var(--note-btn-border);border-radius:12px;padding:12px;font-size:14px;font-weight:600;color:var(--text)}
+
+/* Section check */
+.note-page .section-check{border:1px solid var(--u-good-2);border-left-width:4px;border-radius:16px;padding:16px}
+.note-page .section-check-title{font-size:12px;font-weight:700;letter-spacing:.06em;color:var(--u-good)}
+.note-page .section-check-count{font-size:12px;font-weight:600;line-height:16px;padding:4px 8px;background:var(--u-card-2,var(--surface2));color:var(--text2)}
+.note-page .section-check-intro{font-size:12px;line-height:16px;color:var(--text2)}
+.note-page .sc-q-text{font-size:16px;font-weight:600;line-height:24px}
+.note-page .sc-opt{font-size:13px;font-weight:500;padding:8px 12px;border-radius:8px;gap:8px}
+.note-page .sc-ltr{width:24px;height:24px;font-size:12px;font-weight:700;background:var(--u-card-2,var(--surface2));color:var(--text)}
+.note-page .sc-submit{font-size:13px;font-weight:700;padding:12px 16px}
+
+/* Dark mode: same layout, dark tones */
+[data-theme="dark"] .note-page{
+  --note-body:#d6d5d1;
+  --note-blue-bg:rgba(120,160,220,.12);
+  --note-blue:#7fa3d8;
+  --note-blue-ink:#c9d8ee;
+  --note-aside-bg:var(--u-card-2,#222);
+  --note-btn-border:#3a3a3a
+}
+[data-theme="dark"] .note-page .hero-subtitle,
+[data-theme="dark"] .note-page .segbar.segbar--sections button:not(.current):not(.done){color:var(--text2)}
