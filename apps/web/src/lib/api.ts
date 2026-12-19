@@ -575,6 +575,28 @@ export const api = {
       1,
       60000
     ),
+  /** Studio: a new question of the same type for the given section text (author-only). */
+  regenerateQuestion: (payload: {
+    course: string;
+    week: number;
+    topic?: string;
+    context: string;
+    question: import('../types/note').MiniCheckQuestion;
+  }) =>
+    apiFetch<{ question: import('../types/note').MiniCheckQuestion }>(
+      '/api/studio/ai/question',
+      { method: 'POST', body: JSON.stringify(payload) },
+      1,
+      60000
+    ),
+  /** Studio "Upload photos": page photos (base64, in order) read into plain text. */
+  transcribePhotos: (images: { mime: string; data: string }[]) =>
+    apiFetch<{ text: string }>(
+      '/api/studio/ai/transcribe',
+      { method: 'POST', body: JSON.stringify({ images }) },
+      1,
+      120000
+    ),
   convertStatus: (jobId: string) =>
     apiFetch<
       | { status: 'working'; partsTotal: number; partsDone: number; currentModel: string }

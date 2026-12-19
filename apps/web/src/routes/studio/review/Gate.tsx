@@ -98,7 +98,7 @@ export function PublishGate({
         {course} · WEEK {week}
       </div>
       <h1 style={{ fontFamily: 'var(--fd)', fontWeight: 800, fontSize: 28, margin: '4px 0 0' }}>Ready to publish?</h1>
-      <p style={{ fontSize: 14, color: 'var(--text2)', margin: '6px 0 0' }}>Unify checked the structure. You confirm the academics.</p>
+      <p style={{ fontSize: 14, color: 'var(--text2)', margin: '6px 0 0' }}>Unify Learn checked the structure. You confirm the academics.</p>
 
       <div style={{ display: 'flex', gap: 8, marginTop: 14 }}>
         {[

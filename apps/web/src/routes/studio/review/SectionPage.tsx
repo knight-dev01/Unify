@@ -1,16 +1,34 @@
-import { Check, Pencil } from 'lucide-react';
+import { Check, Pencil, RotateCw } from 'lucide-react';
 import { TopicSlice } from '../../../components/TopicSlice';
 import { MathPlain, MathText } from '../../../components/MathText';
 import type { UnifyNote } from '../../../types/note';
 import type { SectionInfo } from './model';
 
 /** Kept / Keep and Edit, under every question on the review pages. */
-export function KeepEdit({ kept, onKeep, onEdit }: { kept: boolean; onKeep: () => void; onEdit: () => void }) {
+export function KeepEdit({
+  kept,
+  onKeep,
+  onEdit,
+  onRegenerate,
+  regenerating,
+}: {
+  kept: boolean;
+  onKeep: () => void;
+  onEdit: () => void;
+  /** Absent for question types the AI can't rewrite (number, maths). */
+  onRegenerate?: () => void;
+  regenerating?: boolean;
+}) {
   return (
     <div className="rv-actions">
       <button type="button" className={`rv-pill ${kept ? 'rv-pill--kept' : 'rv-pill--keep'}`} aria-pressed={kept} onClick={onKeep}>
         <Check size={13} strokeWidth={3} aria-hidden="true" /> {kept ? 'Kept' : 'Keep'}
       </button>
+      {onRegenerate && (
+        <button type="button" className="rv-pill" onClick={onRegenerate} disabled={regenerating} aria-busy={regenerating}>
+          <RotateCw size={12} aria-hidden="true" className={regenerating ? 'rv-spin' : undefined} /> {regenerating ? 'Writing…' : 'Regenerate'}
+        </button>
+      )}
       <button type="button" className="rv-pill" onClick={onEdit}>
         <Pencil size={12} aria-hidden="true" /> Edit
       </button>
@@ -29,6 +47,8 @@ export function ReviewSection({
   onKeep,
   onEditTopic,
   onOpenCheck,
+  onRegenCheck,
+  regenKey,
   onMarkReviewed,
   onTapBlock,
   onAddBlock,
@@ -40,6 +60,8 @@ export function ReviewSection({
   onKeep: (key: string) => void;
   onEditTopic: () => void;
   onOpenCheck: (ti: number, si: number, qi: number) => void;
+  onRegenCheck?: (ti: number, si: number, qi: number) => void;
+  regenKey?: string | null;
   onMarkReviewed: () => void;
   onTapBlock: (ti: number, si: number, bi: number) => void;
   onAddBlock: (ti: number, si: number, index: number) => void;
@@ -89,7 +111,13 @@ export function ReviewSection({
               {q.type === 'reveal' && (
                 <div className="rv-answer">Model answer: <MathText html={q.answer} /></div>
               )}
-              <KeepEdit kept={!!kept[c.key]} onKeep={() => onKeep(c.key)} onEdit={() => onOpenCheck(section.ti, c.si, c.qi)} />
+              <KeepEdit
+                kept={!!kept[c.key]}
+                onKeep={() => onKeep(c.key)}
+                onEdit={() => onOpenCheck(section.ti, c.si, c.qi)}
+                onRegenerate={onRegenCheck ? () => onRegenCheck(section.ti, c.si, c.qi) : undefined}
+                regenerating={regenKey === `c:${section.ti}:${c.si}:${c.qi}`}
+              />
             </div>
           );
         })}

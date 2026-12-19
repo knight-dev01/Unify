@@ -164,20 +164,34 @@ export function TopicSlice({ topic, stepped = false, storeKey, onAllShown, onEdi
               <MathPlain text={sub.title} />
             </h3>
           </div>
-          {runs(sub.content).map((run) =>
-            run.card ? (
-              <div key={run.start} className="topic-card">
-                {run.blocks.map((b, k) => renderBlock(b, si, run.start + k))}
-              </div>
-            ) : (
-              <div key={run.start} className="topic-standalone">
-                {renderBlock(run.blocks[0], si, run.start)}
-              </div>
-            )
-          )}
-          {!review && sub.miniCheck?.questions?.length > 0 && (
-            <MiniCheck questions={sub.miniCheck.questions} subTitle={sub.title} topicNum={topic.number} subAbbr={sub.abbr} />
-          )}
+          {(() => {
+            // Pulse check (note rules, Dec 2026): in the middle of the subtopic,
+            // after the 3rd content card, or after the 1st when it is short.
+            const rs = runs(sub.content);
+            const at = rs.length > 3 ? 2 : 0;
+            const pulse = !review && sub.miniCheck?.questions?.length > 0 && (
+              <MiniCheck questions={sub.miniCheck.questions} subTitle={sub.title} topicNum={topic.number} subAbbr={sub.abbr} />
+            );
+            return (
+              <>
+                {rs.map((run, ri) => (
+                  <Fragment key={run.start}>
+                    {run.card ? (
+                      <div className="topic-card">
+                        {run.blocks.map((b, k) => renderBlock(b, si, run.start + k))}
+                      </div>
+                    ) : (
+                      <div className="topic-standalone">
+                        {renderBlock(run.blocks[0], si, run.start)}
+                      </div>
+                    )}
+                    {ri === at && pulse}
+                  </Fragment>
+                ))}
+                {!rs.length && pulse}
+              </>
+            );
+          })()}
         </Beat>
       ))}
       {next && (

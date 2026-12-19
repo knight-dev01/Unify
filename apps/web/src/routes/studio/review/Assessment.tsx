@@ -36,12 +36,16 @@ export function ReviewAssessment({
   sectionCount,
   onKeep,
   onEditEoq,
+  onRegenEoq,
+  regenKey,
 }: {
   note: UnifyNote;
   kept: Record<string, boolean>;
   sectionCount: number;
   onKeep: (key: string) => void;
   onEditEoq: (qi: number) => void;
+  onRegenEoq?: (qi: number) => void;
+  regenKey?: string | null;
 }) {
   const qs = note.eoq.questions;
   return (
@@ -64,7 +68,13 @@ export function ReviewAssessment({
               <div className="rv-answer">
                 {TYPE_LABEL[q.type]} · Answer: <MathPlain text={answerOf(q)} inline />
               </div>
-              <KeepEdit kept={!!kept[key]} onKeep={() => onKeep(key)} onEdit={() => onEditEoq(qi)} />
+              <KeepEdit
+                kept={!!kept[key]}
+                onKeep={() => onKeep(key)}
+                onEdit={() => onEditEoq(qi)}
+                onRegenerate={onRegenEoq && (q.type === 'mcq' || q.type === 'fitb') ? () => onRegenEoq(qi) : undefined}
+                regenerating={regenKey === `e:${qi}`}
+              />
             </div>
           );
         })}

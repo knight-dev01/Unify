@@ -27,6 +27,7 @@ export function ReviewOverview({
   assessmentReady,
   onOpenSection,
   onOpenAssessment,
+  onClassic,
 }: {
   note: UnifyNote;
   sections: SectionInfo[];
@@ -34,6 +35,7 @@ export function ReviewOverview({
   assessmentReady: boolean;
   onOpenSection: (i: number) => void;
   onOpenAssessment: () => void;
+  onClassic?: () => void;
 }) {
   const n = sections.length;
   const qs = note.eoq.questions.length;
@@ -72,6 +74,11 @@ export function ReviewOverview({
       <p className="rv-hint">
         Each section is one scrolling page that ends with its own section check. Students move to the next section when they finish it.
       </p>
+      {onClassic && (
+        <button type="button" className="rv-classic" onClick={onClassic}>
+          Open the classic review (whole week on one page)
+        </button>
+      )}
     </div>
   );
 }
