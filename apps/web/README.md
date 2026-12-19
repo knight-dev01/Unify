@@ -1,6 +1,6 @@
 # Unify Learn: web app
 
-The student and author frontend. Vite 5, React 18, TypeScript 5, React Router 6. Deploys to Vercel from `DIBBLS/Unify`, a frontend-only mirror of the main monorepo (see the root `README.md`).
+The student and author frontend. Vite 5, React 18, TypeScript 5, React Router 6. Deploys to Vercel from `knight-dev01/unify0`, a frontend-only mirror of the main monorepo (see the root `README.md`).
 
 ## Scripts
 

@@ -14,11 +14,11 @@ Follow these rules on every task in this repo. If a request conflicts with them,
   - Additive only (new tables or columns, nullable or with defaults).
   - No drops, no renames, and no destructive data changes without the owner's explicit OK.
   - Number migrations after the latest one in `notes-engine/prisma/migrations/`.
-- The live website does NOT update on merge. It updates only when `scripts/Sync-Frontend.ps1` is run afterwards, which pushes the frontend to `DIBBLS/Unify` (Vercel then deploys production).
+- The live website does NOT update on merge. It updates only when `scripts/Sync-Frontend.ps1` is run afterwards, which pushes the frontend to `knight-dev01/unify0` (Vercel then deploys production).
   - An assistant may run `scripts/Sync-Frontend.ps1` **only** when the owner explicitly instructs it in the current conversation (e.g. "run the sync script" right after a merge), and only from a clean, up-to-date `main` checkout (`git checkout main && git pull`) so the synced frontend is exactly what merged.
   - Let the script's own malware scans run before and after the copy. If either fails, stop, push nothing, and tell the owner. Never bypass or edit the script to work around a failure (§3).
-  - Never push to `DIBBLS/Unify` or open PRs on it by any other means, and never merge `DIBBLS/Unify` back into this repo. The sync is one-way, through the script only.
-  - After a run, verify and report: the pushed commit on `DIBBLS/Unify`, and that `https://unifylearn.app/version.json` shows a new build id.
+  - Never push to `knight-dev01/unify0` or open PRs on it by any other means, and never merge `knight-dev01/unify0` back into this repo. The sync is one-way, through the script only.
+  - After a run, verify and report: the pushed commit on `knight-dev01/unify0`, and that `https://unifylearn.app/version.json` shows a new build id.
 
 ## 3. Security (non-negotiable)
 - Never commit secrets: no `.env` files, API keys, tokens, passwords, database URLs, or logs that contain them. Use the `*.env.example` files for placeholders.

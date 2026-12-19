@@ -6,7 +6,7 @@
 
 Merging to `main` auto-deploys the API on Render and runs production
 Prisma migrations. Frontend changes additionally need a frontend sync
-(`scripts/Sync-Frontend.ps1` to `DIBBLS/Unify`) before they go live.
+(`scripts/Sync-Frontend.ps1` to `knight-dev01/unify0`) before they go live.
 See `COLLAB.md`.
 
 ## Checklist
@@ -18,4 +18,4 @@ See `COLLAB.md`.
 - [ ] Malware scan green (CI `malware-scan` check)
 - [ ] `npm run build` passes in every touched app (`apps/web`, `notes-engine`)
 - [ ] Schema changes are new Prisma migrations only (migrations are immutable)
-- [ ] Frontend change flagged for a sync, or synced if you have `DIBBLS/Unify` write
+- [ ] Frontend change flagged for a sync, or synced if you have `knight-dev01/unify0` write
