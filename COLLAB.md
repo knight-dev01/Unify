@@ -25,14 +25,14 @@ Two facts shape everything below:
 |---|---|---|
 | Render (`unify-api-eu`, Frankfurt; blueprint `render.yaml`) | Dashboard: environment variables (all backend secrets), logs, settings, manual deploys | Owner account — invite needed |
 | Supabase (project `xouxvmprrosstzlitcsp`) | Dashboard: SQL editor, Auth/Google/SMTP config, Storage buckets, API keys (`SUPABASE_SECRET_KEY`), DB password inside `DATABASE_URL`/`DIRECT_URL` | Owner account — invite needed |
-| Vercel (frontend, built from `DIBBLS/Unify`) | Project settings, env vars, domains (`unifylearn.app`, `unify-virid.vercel.app`), deploys | Owner account — invite needed |
-| `DIBBLS/Unify` (frontend-only mirror) | Write access needed to run `scripts/Sync-Frontend.ps1` yourself and push the synced frontend | Separate repo; owner maintains it |
+| Vercel (frontend, built from `knight-dev01/unify0`) | Project settings, env vars, domains (`unifylearn.app`, `unify-virid.vercel.app`), deploys | Owner account — invite needed |
+| `knight-dev01/unify0` (frontend-only mirror) | Write access needed to run `scripts/Sync-Frontend.ps1` yourself and push the synced frontend | Separate repo; owner maintains it |
 | Brevo | API key (`BREVO_API_KEY`), SMTP key + login (Supabase auth email), verified senders/domains | Owner account |
 | Google Cloud | OAuth client behind Supabase "Continue with Google" | Owner account |
 | AI keys | `GEMINI_API_KEY` (Google AI Studio, default) or `ANTHROPIC_API_KEY`, used by Studio authoring only | Owner account |
 | Web Push / attendance signing | `VAPID_PRIVATE_KEY`, optional `ATTENDANCE_SECRET` | Owner generates; never commit (see `.gitignore`: `vapid-keys.txt`) |
 | Sentry, WhatsApp (Meta), domain registrar | `SENTRY_DSN`, `WHATSAPP_TOKEN`/`WHATSAPP_PHONE_ID`, DNS for `unifylearn.app` | Owner accounts |
-| GitHub repo secrets | Values of `UPSTREAM_TOKEN` (PAT with Contents read+write on `DIBBLS/Unify`) and `RENDER_API_URL` — collaborators cannot read or set secret values; only repo admins can | Repository admin only |
+| GitHub repo secrets | Values of `UPSTREAM_TOKEN` (PAT for the paused sync workflow, which still targets the old `DIBBLS/Unify`) and `RENDER_API_URL` — collaborators cannot read or set secret values; only repo admins can | Repository admin only |
 
 GitHub collaborator Write does **not** include: reading secret values, changing repo settings, collaborators, billing, or branch rules. Those stay with the repository owner/admin.
 
@@ -135,7 +135,7 @@ cd apps/web && npm install && npm run dev            # http://localhost:3000
 
 **What does not carry over:** production data (your database starts empty — users, attendance, class lists are yours to create), the production email sender (`notes@unify.learn` is verified only in the owner's Brevo), existing push subscriptions (your own VAPID pair), and Google sign-in (your own OAuth client). None of these block development.
 
-**Optional: a deployed replica.** Only if you want a shareable URL: fork this repo to your GitHub — one repo suffices (the `DIBBLS/Unify` mirror exists only because production's frontend owner is separate; the root `vercel.json` builds `apps/web` from this repo directly). Render → New Blueprint from your fork (`render.yaml`, root directory `notes-engine`, your Step-1 env values, `CORS_ORIGIN` = your Vercel URL); Vercel → import your fork (`SUPABASE_URL`/`SUPABASE_PUBLISHABLE_KEY`, `API_URL` = your Render URL, `USE_BACKEND=1`), then redeploy. Free tiers sleep when idle; expect a slow first hit.
+**Optional: a deployed replica.** Only if you want a shareable URL: fork this repo to your GitHub — one repo suffices (the `knight-dev01/unify0` frontend repo exists only because production's frontend owner is separate; the root `vercel.json` builds `apps/web` from this repo directly). Render → New Blueprint from your fork (`render.yaml`, root directory `notes-engine`, your Step-1 env values, `CORS_ORIGIN` = your Vercel URL); Vercel → import your fork (`SUPABASE_URL`/`SUPABASE_PUBLISHABLE_KEY`, `API_URL` = your Render URL, `USE_BACKEND=1`), then redeploy. Free tiers sleep when idle; expect a slow first hit.
 
 ## Day-to-day workflow
 
@@ -143,7 +143,7 @@ cd apps/web && npm install && npm run dev            # http://localhost:3000
 - **Commits and version:** SemVer. Bump `version` in the root, `apps/web`, and `notes-engine` `package.json` files plus `APP_VERSION` in `apps/web/src/lib/version.ts` together, add a `CHANGELOG.md` entry, and carry the version in the commit message (e.g. `feat: v2.51.0 …`). Details in `README.md`, "Versioning".
 - **Checks that exist:** `npm run build` in `apps/web` (type-check + Vite build) and in `notes-engine` (`tsc`); `npm run test:paging` for the paging helpers; `npm run test:render` for note rendering. There is no general unit-test suite in the repo yet, and the Puppeteer browser suites are not committed (`apps/web/README.md`, "Browser tests"; `docs/PRODUCTION-READINESS.md`). The malware scanner (`scripts/malware-scan.mjs`) runs in CI on every push/PR, at the start of the Vercel build, and inside the frontend sync — a red or refused sync means stop and clean the tree, never bypass it.
 - **Conventions that bite:** the 1,000-row rule and paging helpers (`notes-engine/README.md`, `docs/SCALABILITY.md`), the email budget/priority model (`notes-engine/src/lib/email*.ts`), protected UI conventions in `apps/web/README.md` ("Conventions"), and feature switches in `apps/web/src/lib/features.ts` rather than deleting held features.
-- **Frontend sync (deploying web changes):** merging to `main` does not update the live site. Someone with write access to `DIBBLS/Unify` runs `powershell -ExecutionPolicy Bypass -File scripts/Sync-Frontend.ps1`, which copies only `apps/web`, `api/`, `vercel.json`, `.gitignore` and `README.md` (plus the scanner) to the mirror Vercel builds from — backend, `supabase/`, `render.yaml`, `SETUP.md` and this file never leave the fork. If that is not you, open an issue or PR note saying the change needs a frontend sync. Never merge `DIBBLS/Unify` back into this repo. The `sync-frontend` GitHub workflow that would automate this is paused (it once pushed a stale tree and deleted live files); the script is canonical until that is diagnosed.
+- **Frontend sync (deploying web changes):** merging to `main` does not update the live site. Someone with write access to `knight-dev01/unify0` runs `powershell -ExecutionPolicy Bypass -File scripts/Sync-Frontend.ps1`, which copies only `apps/web`, `api/`, `vercel.json`, `.gitignore` and `README.md` (plus the scanner) to the mirror Vercel builds from — backend, `supabase/`, `render.yaml`, `SETUP.md` and this file never leave the fork. If that is not you, open an issue or PR note saying the change needs a frontend sync. Never merge `DIBBLS/Unify` back into this repo. The `sync-frontend` GitHub workflow that would automate this is paused (it once pushed a stale tree and deleted live files); the script is canonical until that is diagnosed.
 - **Verifying a deploy:** `GET <api>/healthz` → `{"ok":true,...}` (expect a 30–60s cold start on Render's free tier), and the web build id at `<web>/version.json` should change. Full runbook: `docs/OPERATIONS.md`.
 
 ## Owner checklist: onboarding a collaborator
@@ -152,7 +152,7 @@ In order — GitHub first, then only the services their task actually needs:
 
 1. **GitHub:** invite as collaborator (Write suffices; Admin is reserved for people who must manage secrets/settings). Confirm they enable 2FA. In Settings → Branches, protect `main` (require PR + the Malware scan check before merge) — this is the one control that stands between a collaborator and an accidental/silent production deploy, and it can only be set in the GitHub UI, not in this repo.
 2. **Decide the local tier** (above) and hand over only what it needs: Tier A and B need nothing from you; Tier C is a self-serve replica under their own accounts (send them that recipe) — production values are never handed over for it.
-3. **Production access, only if the task requires it**, one named human account each — never share the owner's login: Render workspace, Supabase project (`xouxvmprrosstzlitcsp`) membership, Vercel project, `DIBBLS/Unify` write (needed to run the frontend sync), Brevo, Sentry, WhatsApp/Meta, Google Cloud OAuth. Hand secrets over out-of-band (password manager share), never through git, issues, or chat logs.
+3. **Production access, only if the task requires it**, one named human account each — never share the owner's login: Render workspace, Supabase project (`xouxvmprrosstzlitcsp`) membership, Vercel project, `knight-dev01/unify0` write (needed to run the frontend sync), Brevo, Sentry, WhatsApp/Meta, Google Cloud OAuth. Hand secrets over out-of-band (password manager share), never through git, issues, or chat logs.
 4. **App-level access separately:** an in-app admin/contributor role is granted in the Admin hub (or `ADMIN_EMAILS` bootstrap), independent of all of the above. Downgrade/remove it when the task ends.
 
 ## Owner checklist: offboarding / rotation
@@ -160,7 +160,7 @@ In order — GitHub first, then only the services their task actually needs:
 When a collaborator leaves (or a secret may have been shared):
 
 1. Remove them as a GitHub collaborator; review open branches/PRs they authored; remove any app-level admin role and any `ADMIN_EMAILS` entry.
-2. Revoke per-service invites granted above: Render, Supabase, Vercel, `DIBBLS/Unify`, Brevo, Sentry, Meta, Google Cloud.
+2. Revoke per-service invites granted above: Render, Supabase, Vercel, `knight-dev01/unify0`, Brevo, Sentry, Meta, Google Cloud.
 3. Rotate every secret they ever held or could have seen, in the owning dashboard, then update Render/Vercel env: `SUPABASE_SECRET_KEY`, DB password (reset in Supabase → Database, then update both `DATABASE_URL` and `DIRECT_URL` in Render), `BREVO_API_KEY` and the Brevo SMTP key, `GEMINI_API_KEY`/`ANTHROPIC_API_KEY`, `VAPID_PRIVATE_KEY` (regenerate the pair and update the web fallback/`VITE_VAPID_PUBLIC_KEY`), `ATTENDANCE_SECRET`, `SENTRY_DSN`, `WHATSAPP_TOKEN`, and the GitHub `UPSTREAM_TOKEN` PAT.
 4. If `supabase/test-users.sql` was ever shared or committed anywhere, delete those accounts and change the shared password; confirm `SEED_TEST_USERS` is unset on Render.
 

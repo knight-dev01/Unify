@@ -9,7 +9,7 @@ Current version: see `CHANGELOG.md` (the app also shows it in Me).
 ```
 Browser (PWA) ──HTTPS──▶ Vercel (static web app) ──HTTPS──▶ Render (API) ──▶ Supabase (Postgres + Auth + Storage)
                               ▲                                  ▲
-                         DIBBLS/Unify                      knight-dev01/Unify
+                       knight-dev01/unify0                  knight-dev01/Unify
                        (frontend mirror)                    (full monorepo)
 ```
 
@@ -21,7 +21,7 @@ Browser (PWA) ──HTTPS──▶ Vercel (static web app) ──HTTPS──▶ 
 | Hosting | Vercel (web), Render (API, `render.yaml`) | |
 | AI authoring | Gemini by default, Anthropic optional, Studio only | `notes-engine/src/lib/ai*` |
 
-Two repos: the full monorepo is `knight-dev01/Unify` (backend deploys from here). `DIBBLS/Unify` is a **frontend-only mirror** that Vercel builds. Push to the fork, then run `scripts/Sync-Frontend.ps1` to update the mirror. Never merge the mirror back into the fork.
+Two repos: the full monorepo is `knight-dev01/Unify` (backend deploys from here). `knight-dev01/unify0` is the **frontend-only repo** that Vercel builds. Push to the fork, then run `scripts/Sync-Frontend.ps1` to update it. Never merge it back into the fork.
 
 ## Roles
 
