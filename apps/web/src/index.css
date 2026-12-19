@@ -476,11 +476,13 @@ sticky icon sidebar; phones get a horizontal pill rail on top. */
 .rv-dot{width:7px;height:7px;border-radius:50%;background:var(--u-amber)}
 .rv-status.ok .rv-dot{background:var(--u-good)}
 .rv-hint{font-size:12px;color:var(--text3);line-height:1.5;margin:10px 0 0}
+[data-theme="dark"] .rv-hint,[data-theme="dark"] .rv-check .section-check-intro,[data-theme="dark"] .rv-tabs.segbar--sections button:not(.current):not(.done){color:var(--text2)}
 .rv-sec-tools{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px}
 .rv-add{display:block;width:100%;padding:2px;margin:2px 0;background:none;border:none;color:var(--text3);font-size:15px;line-height:1;cursor:pointer;opacity:.55}
 .rv-add:hover,.rv-add:focus-visible{opacity:1;color:var(--u-good)}
 .rv-check{border:1.5px solid var(--u-good)}
 .rv-answer{font-size:12px;color:var(--green-deep);margin:6px 0 0;line-height:1.5}
+.rv-answer>div,.rv-answer>p{display:inline;margin:0}
 .rv-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
 .rv-pill{display:inline-flex;align-items:center;gap:5px;border:1px solid var(--border);background:var(--surface);color:var(--text);border-radius:9999px;padding:6px 12px;font:inherit;font-size:12px;font-weight:700;cursor:pointer}
 .rv-pill--keep{color:var(--green-deep)}
@@ -494,9 +496,14 @@ sticky icon sidebar; phones get a horizontal pill rail on top. */
 .rv-qhead{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .rv-chip{font-size:11px;font-weight:700;color:var(--text);background:var(--u-card-2,var(--surface2));border-radius:9999px;padding:3px 10px}
 .rv-qtext{font-size:16px;font-weight:700;line-height:1.45;color:var(--text);margin-top:8px}
-.rv-foot{margin:18px -16px 0;padding:12px 16px 0;border-top:1px solid var(--border)}
+.rv-foot{position:sticky;bottom:var(--nav-h,0px);z-index:5;margin:18px -16px 0;padding:12px 16px 12px;border-top:1px solid var(--border);background:var(--surface)}
 .rv-foot-note{font-size:12px;color:var(--text2);margin-bottom:8px}
 .rv-nav{margin:0;padding:0;border:none}
 .rv-nav--even button{flex:1}
 .rv-nav .rv-grow{flex:1}
 .rv-nav .reader-nav-next:disabled{background:var(--u-card-2,var(--surface2));color:var(--text3);opacity:1}
+.rv-classic{display:block;margin:10px 0 0;padding:0;border:none;background:none;font:inherit;font-size:12px;font-weight:700;color:var(--u-good);text-decoration:underline;text-underline-offset:3px;cursor:pointer;text-align:left}
+.rv-pill:disabled{opacity:.6;cursor:progress}
+.rv-spin{animation:rv-spin 1s linear infinite}
+@keyframes rv-spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.rv-spin{animation:none}}

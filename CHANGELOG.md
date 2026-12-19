@@ -5,6 +5,46 @@ All notable changes to Unify Learn.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.54.1] - 2026-12-19
+
+Note pages follow the 19 Dec design brief (Figma 5.1s). Only the note pages change; the rest of the app stays Nunito.
+
+### Changed
+- Note pages (week reader, shared note, the Studio's preview of a note) use Inter for text, tabs and labels, and Playfair Display for the week, topic and subtopic titles.
+- Week hero is now a white card with a Playfair title, italic subtitle and a blue "By the end of this week" box.
+- Note body text is 15px at 150% line height; cards have 16px corners; labels 11–12px; captions 12px.
+- Section tabs, Pulse check and Section check use the brief's sizes and spacing; dark mode keeps the same layout.
+
+### Fixed
+- A subtopic with exactly three content cards now shows its Pulse check after the third card, as the brief says (it came after the first).
+
+## [2.54.0] - 2026-12-16
+
+The contributor side goes back to the 2.50 look (the app's own theme), with the features added since 2.51 kept.
+
+### Changed
+- **Contributor Home is the 2.50 Home again** (hero, Published notes, Next up, My courses). Each assigned course in My courses now has a **Course kit ›** link, so the outline and past questions are still one tap away. The 2.51 contributor Home (`components/ContributorHome.tsx`) stays in the code, unused.
+- **Studio uses the app's theme again.** The 2.51 screens (course cards, week tiles, Add your notes in 2 steps, Building, Check what we found, Diagrams needed) keep their layout and features but drop the cream palette: surface cards, the app's colour tokens and the chunky amber button, so dark mode follows the app (`styles/studio-min.css`). The header is the 2.50 one again: today's greeting and **WRITE A WEEK.**
+- Studio: the selected step tab (Compose / Review / Live) is readable in dark mode.
+- Studio wording says "Unify Learn" where it said "Unify".
+
+### Added
+- **Regenerate** on every Section check question and on multiple-choice and fill-in assessment questions (Figma 5.1, 5.4): the AI writes a new question of the same type from that section's text. The new question shows as "Keep" again, so it has to be checked. Number and maths questions keep Edit only.
+- **Upload photos** (Figma 3b): add up to 8 page photos of the lecturer's notes; they are shrunk on the phone, read into text, and land in the paste step to check (and fix any [unclear] words) before building. "Write it yourself" (3c) stays as before.
+- **Server:** `POST /api/studio/ai/question` and `POST /api/studio/ai/transcribe`, author-only and on the same hourly AI limit as `/api/convert`. Nothing is saved there. Page photos work with both AI providers (`src/lib/ai.ts`). No database change.
+- **Pulse check in the middle of each subtopic** for students (note rules, Dec 2026): after the 3rd content card, or after the 1st when the subtopic is short, instead of at the end.
+- Studio review: the Back / Next buttons stay pinned at the bottom of the screen, above the app's bottom bar.
+- Studio review keeps both designs: the paged review (overview, one page per section, week assessment) stays the default, and the overview now has "Open the classic review (whole week on one page)". The classic review always has "← Review pages" to come back.
+
+### Fixed
+- Studio: a draft saved before 2.53 now reopens on the paged review overview instead of falling back to the classic review.
+
+## [2.53.1] - 2026-12-16
+
+### Fixed
+- Studio review: a section check's model answer now sits on the same line as "Model answer:" instead of dropping below it.
+- Studio review, dark mode: the "Tap any block to edit it." hint, the section check intro and the unselected section tabs were too faint; they now use the secondary text colour.
+
 ## [2.53.0] - 2026-12-15
 
 The Studio review pages now follow the contributor screens in `docs/Unify_student screens` (5.0–5.4), in the app's own fonts and colours, with dark mode kept.

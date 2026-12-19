@@ -272,6 +272,97 @@ app.use("/api/save", requireAuth, requireAuthor, authorWriteLimit);
 app.use("/api/upload", requireAuth, requireAuthor, authorWriteLimit);
 app.use("/api/notes", requireAuth, requireAuthor);
 
+// Studio helpers (v2.55): rewrite one question, and read page photos into text.
+// Author-only, on the same hourly AI budget as /api/convert. Both return plain
+// data for the contributor to check; nothing is saved or published here.
+app.use("/api/studio/ai", requireAuth, requireAuthor, convertLimit);
+
+function parseAiJson(text) {
+  const t = String(text || "").replace(/^\s*```(?:json)?\s*/i, "").replace(/```\s*$/, "");
+  const a = t.indexOf("{");
+  const b = t.lastIndexOf("}");
+  if (a < 0 || b <= a) throw new Error("The AI did not return JSON.");
+  return JSON.parse(t.slice(a, b + 1));
+}
+
+const REGEN_SHAPES = {
+  mcq: '{"type":"mcq","question":"...","options":["...","...","...","..."],"correctIndex":0}',
+  fitb: '{"type":"fitb","question":"... ____ ...","acceptedAnswers":["...","..."]}',
+  reveal: '{"type":"reveal","question":"...","answer":"..."}',
+};
+
+function cleanRegen(kind, q) {
+  const str = (v, max) => (typeof v === "string" ? v.trim().slice(0, max) : "");
+  const question = str(q && q.question, 600);
+  if (!question) return null;
+  if (kind === "mcq") {
+    const options = Array.isArray(q.options) ? q.options.map((o) => str(o, 300)).filter(Boolean).slice(0, 4) : [];
+    const ci = Number(q.correctIndex);
+    if (options.length !== 4 || !Number.isInteger(ci) || ci < 0 || ci > 3) return null;
+    return { type: "mcq", question, options, correctIndex: ci };
+  }
+  if (kind === "fitb") {
+    const acceptedAnswers = Array.isArray(q.acceptedAnswers) ? q.acceptedAnswers.map((o) => str(o, 120)).filter(Boolean).slice(0, 6) : [];
+    if (!acceptedAnswers.length) return null;
+    return { type: "fitb", question, acceptedAnswers };
+  }
+  const answer = str(q && q.answer, 1500);
+  if (!answer) return null;
+  return { type: "reveal", question, answer };
+}
+
+app.post("/api/studio/ai/question", async (req, res) => {
+  const { course, week, topic, context, question } = req.body || {};
+  const kind = question && ["mcq", "fitb", "reveal"].includes(question.type) ? question.type : null;
+  if (!kind || typeof question.question !== "string") return res.status(400).json({ error: "Send the question to replace (mcq, fitb or reveal)." });
+  const ctx = typeof context === "string" ? context.slice(0, 8000) : "";
+  if (!ctx.trim()) return res.status(400).json({ error: "Send the section text the question is about." });
+  const system = `You write one study question for Nigerian university engineering students, in Nigerian English (never Pidgin).
+Write a NEW question of the same type that tests the section text below. Do not repeat the old question. Use only facts in the text.
+Maths goes in LaTeX between \\( and \\). Reply with JSON only, exactly this shape:
+${REGEN_SHAPES[kind]}`;
+  const user = `Course: ${String(course || "").slice(0, 20)} · Week ${Number(week) || 1}${topic ? ` · Topic: ${String(topic).slice(0, 200)}` : ""}
+OLD QUESTION (write a different one): ${JSON.stringify(question).slice(0, 2000)}
+
+SECTION TEXT:
+${ctx}`;
+  try {
+    const { generateStructuredNote } = require("./src/lib/ai");
+    const out = await generateStructuredNote({ system, user });
+    const q = cleanRegen(kind, parseAiJson(out.text));
+    if (!q) return res.status(502).json({ error: "The AI's question was incomplete. Try Regenerate again." });
+    res.json({ question: q });
+  } catch (err) {
+    logger.error("studio regenerate failed", { message: err && err.message });
+    res.status(502).json({ error: "Could not write a new question right now. Try again in a minute." });
+  }
+});
+
+app.post("/api/studio/ai/transcribe", async (req, res) => {
+  const images = Array.isArray(req.body && req.body.images) ? req.body.images : [];
+  const ok = images.filter(
+    (im) => im && typeof im.data === "string" && /^image\/(jpeg|png|webp)$/.test(im.mime || "") && im.data.length <= 2_000_000
+  );
+  if (!ok.length || ok.length !== images.length || ok.length > 8) {
+    return res.status(400).json({ error: "Send 1 to 8 page photos (JPEG, PNG or WebP, under 1.5 MB each)." });
+  }
+  const system = `You read photos of a lecturer's handwritten or printed notes, in page order.
+Type out everything on the pages as plain text: keep headings, numbered and bulleted lists, definitions and worked examples in order.
+Write equations in LaTeX between \\( and \\). Where a page has a diagram, write [DIAGRAM: what it shows] in its place.
+If a word cannot be read, write [unclear]. Do not add, explain or summarise anything.
+Reply with JSON only: {"text":"..."}`;
+  try {
+    const { generateStructuredNote } = require("./src/lib/ai");
+    const out = await generateStructuredNote({ system, user: `${ok.length} page photo(s), in order.`, images: ok.map((im) => ({ mime: im.mime, data: im.data })) });
+    const text = String(parseAiJson(out.text).text || "").trim();
+    if (!text) return res.status(502).json({ error: "No text could be read from these photos." });
+    res.json({ text: text.slice(0, 60000) });
+  } catch (err) {
+    logger.error("studio transcribe failed", { message: err && err.message });
+    res.status(502).json({ error: "Could not read the photos right now. Try again, or paste the text instead." });
+  }
+});
+
 // Author-only: live Gemini models supporting generateContent (picker/debug).
 app.get("/api/models", requireAuth, requireAuthor, async (req, res) => {
   try {

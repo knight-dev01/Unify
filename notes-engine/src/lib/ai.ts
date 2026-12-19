@@ -17,7 +17,10 @@ export const CONVERT_PART_CHARS = 20000;
 export const CONVERT_MAX_PARTS = 3;
 export const CONVERT_HARD_CHARS = CONVERT_PART_CHARS * CONVERT_MAX_PARTS;
 
-async function anthropic(system: string, user: string, model: string, apiKey: string): Promise<string> {
+/** A page photo for the Studio's "Upload photos" route (base64, no data: prefix). */
+export type AiImage = { mime: string; data: string };
+
+async function anthropic(system: string, user: string, model: string, apiKey: string, images: AiImage[] = []): Promise<string> {
   const response = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
     headers: {
@@ -29,7 +32,17 @@ async function anthropic(system: string, user: string, model: string, apiKey: st
       model,
       max_tokens: MAX_TOKENS,
       system,
-      messages: [{ role: "user", content: user }],
+      messages: [
+        {
+          role: "user",
+          content: images.length
+            ? [
+                ...images.map((im) => ({ type: "image", source: { type: "base64", media_type: im.mime, data: im.data } })),
+                { type: "text", text: user },
+              ]
+            : user,
+        },
+      ],
     }),
   });
   if (!response.ok) {
@@ -44,7 +57,7 @@ async function anthropic(system: string, user: string, model: string, apiKey: st
   return text;
 }
 
-async function gemini(system: string, user: string, model: string, apiKey: string): Promise<string> {
+async function gemini(system: string, user: string, model: string, apiKey: string, images: AiImage[] = []): Promise<string> {
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
   const response = await fetch(url, {
     method: "POST",
@@ -53,7 +66,14 @@ async function gemini(system: string, user: string, model: string, apiKey: strin
     // instruction is not enabled"). The system prompt ships as the first
     // content block instead — accepted by every generateContent model.
     body: JSON.stringify({
-      contents: [{ parts: [{ text: `${system}\n\n---\n\n${user}` }] }],
+      contents: [
+        {
+          parts: [
+            { text: `${system}\n\n---\n\n${user}` },
+            ...images.map((im) => ({ inline_data: { mime_type: im.mime, data: im.data } })),
+          ],
+        },
+      ],
       generationConfig: {
         responseMimeType: "application/json",
         maxOutputTokens: MAX_TOKENS,
@@ -321,7 +341,9 @@ export async function generateStructuredNote(args: {
   system: string;
   user: string;
   apiKeyOverride?: string;
+  images?: AiImage[];
 }): Promise<{ text: string; provider: string; model: string }> {
+  const images = args.images || [];
   const provider = (process.env.AI_PROVIDER || "gemini").toLowerCase();
   if (provider === "gemini") {
     const apiKey = args.apiKeyOverride || process.env.GEMINI_API_KEY || "";
@@ -359,7 +381,7 @@ export async function generateStructuredNote(args: {
     let lastErr: unknown = null;
     for (const model of chain) {
       try {
-        const text = await gemini(args.system, args.user, model, apiKey);
+        const text = await gemini(args.system, args.user, model, apiKey, images);
         await recordModel(model, true);
         return { text, provider, model };
       } catch (e) {
@@ -376,5 +398,5 @@ export async function generateStructuredNote(args: {
     throw Object.assign(new Error("Missing Anthropic API Key. Set ANTHROPIC_API_KEY."), { status: 400 });
   }
   const model = process.env.CLAUDE_MODEL || "claude-3-7-sonnet-20250219";
-  return { text: await anthropic(args.system, args.user, model, apiKey), provider, model };
+  return { text: await anthropic(args.system, args.user, model, apiKey, images), provider, model };
 }

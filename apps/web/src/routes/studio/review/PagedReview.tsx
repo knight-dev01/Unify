@@ -29,6 +29,10 @@ export function PagedReview({
   onAddBlock,
   onPublish,
   publishing,
+  onClassic,
+  onRegenCheck,
+  onRegenEoq,
+  regenKey,
 }: {
   note: UnifyNote;
   page: ReviewPage;
@@ -46,6 +50,10 @@ export function PagedReview({
   onAddBlock: (ti: number, si: number, index: number) => void;
   onPublish: () => void;
   publishing: boolean;
+  onClassic?: () => void;
+  onRegenCheck?: (ti: number, si: number, qi: number) => void;
+  onRegenEoq?: (qi: number) => void;
+  regenKey?: string | null;
 }) {
   // Each page opens at its top, like turning to a new page.
   useEffect(() => {
@@ -105,6 +113,7 @@ export function PagedReview({
           note={note} sections={sections} ready={ready} assessmentReady={assessmentReady}
           onOpenSection={(i) => onPage(i)}
           onOpenAssessment={() => onPage('assessment')}
+          onClassic={onClassic}
         />
       </ReviewShell>
     );
@@ -130,7 +139,7 @@ export function PagedReview({
           next: { label: publishLabel, onClick: publish, disabled: !allReady || publishing },
         }}
       >
-        <ReviewAssessment note={note} kept={kept} sectionCount={sections.length} onKeep={onKeep} onEditEoq={onEditEoq} />
+        <ReviewAssessment note={note} kept={kept} sectionCount={sections.length} onKeep={onKeep} onEditEoq={onEditEoq} onRegenEoq={onRegenEoq} regenKey={regenKey} />
       </ReviewShell>
     );
   }
@@ -155,6 +164,8 @@ export function PagedReview({
           onKeep={onKeep}
           onEditTopic={onEditTopic}
           onOpenCheck={onOpenCheck}
+          onRegenCheck={onRegenCheck}
+          regenKey={regenKey}
           onTapBlock={onTapBlock}
           onAddBlock={onAddBlock}
           onMarkReviewed={() => onMarkReviewed(s.number)}

@@ -38,6 +38,7 @@ import { isOwnDiagram } from '../../lib/storage';
 import { hasFigure } from '../../lib/noteGaps';
 import { api } from '../../lib/api';
 import { localGreeting } from '../../lib/naija';
+import { pageToJpeg } from '../../lib/photoPages';
 import type { UnifyNote } from '../../types/note';
 import { describeError } from '../../lib/errors';
 
@@ -93,6 +94,8 @@ export default function StudioRoute() {
     | { kind: 'add'; ti: number; si: number; index: number }
     | { kind: 'sections' };
   const [sheet, setSheet] = useState<SheetState | null>(null);
+  // Regenerate (design 5.1/5.4): which question is being rewritten, c:ti:si:qi or e:qi.
+  const [regenKey, setRegenKey] = useState<string | null>(null);
   // Deep link target inside the editor (per-question Edit). Bumped on every
   // jump so the editor remounts onto the right step.
   const [editFocus, setEditFocus] = useState<null | (BuilderFocus & { n: number })>(null);
@@ -133,7 +136,11 @@ export default function StudioRoute() {
   const [showQuizPreview, setShowQuizPreview] = useState(false);
   const [catalog, setCatalog] = useState<{ code: string; title: string; staff: { name: string; avatar: string }[] }[]>([]);
   // Minimal compose flow (set A): select → paste → building → found → diagrams.
-  const [sub, setSub] = useState<'select' | 'paste' | 'building' | 'found' | 'diagrams' | 'manual'>('select');
+  const [sub, setSub] = useState<'select' | 'paste' | 'photos' | 'building' | 'found' | 'diagrams' | 'manual'>('select');
+  // Upload photos (design 3b): page photos in order, read into text, then the paste step.
+  const [photos, setPhotos] = useState<File[]>([]);
+  const [readingPhotos, setReadingPhotos] = useState(false);
+  const [fromPhotos, setFromPhotos] = useState(false);
   // Parts of a long week that failed twice: listed on Found with "Retry part N".
   const [failedParts, setFailedParts] = useState<FailedPartState[]>([]);
   const [retryingPart, setRetryingPart] = useState<number | null>(null);
@@ -193,6 +200,9 @@ export default function StudioRoute() {
         const rp = (d as Record<string, unknown>).reviewPage;
         if (rp === 'overview' || rp === 'assessment' || (typeof rp === 'number' && Number.isInteger(rp) && rp >= 0)) {
           setReview({ page: rp as 'overview' | number | 'assessment' });
+        } else {
+          // Drafts saved before the paged review (v2.53) have no page: open the overview.
+          setReview({ page: 'overview' });
         }
       }
       if (d.note && typeof d.note === 'object') {
@@ -919,9 +929,9 @@ export default function StudioRoute() {
   return (
     <div style={{ maxWidth: 'var(--shell, 480px)', margin: '0 auto', padding: '20px 16px 100px' }}>
       <BackButton to="/home" />
-      <div className="stmin-eyebrow" style={{ marginTop: 4 }}>STUDIO</div>
-      <h1 className="stmin-h1">Write a week.</h1>
-      <p className="stmin-sub">Pick a course and week. Add your notes. Review. Publish.</p>
+      <div className="eyebrow" style={{ marginTop: 4 }}>{localGreeting().text}</div>
+      <h1 className="display" style={{ fontSize: 30, lineHeight: 1.05, margin: '4px 0 0' }}>WRITE A WEEK.</h1>
+      <p style={{ margin: '6px 0 0', fontSize: 13, color: 'var(--text2)' }}>Pick the course and week, add your notes, check what we found, review, publish.</p>
       <div role="tablist" aria-label="Steps" style={{ display: 'flex', gap: 4, padding: 4, borderRadius: 9999, background: 'var(--surface2)', border: '1px solid var(--border)', margin: '14px 0 20px' }}>
         {['Compose', 'Review', 'Live'].map((label, i) => {
           // The fill-everything-in gate is for notes written by hand. A generated or
@@ -934,7 +944,7 @@ export default function StudioRoute() {
               aria-selected={i === step}
               disabled={i !== step && !canGo}
               onClick={() => { if (canGo) { if (i === 0) setTicks([false, false, false, false]); setStep(i as 0 | 1); } }}
-              style={{ flex: 1, minHeight: 40, borderRadius: 9999, border: 'none', fontWeight: 800, fontSize: 13, background: i === step ? '#0a0a0a' : 'transparent', color: i === step ? '#fff' : 'var(--text2)', opacity: i !== step && !canGo ? 0.55 : 1 }}
+              style={{ flex: 1, minHeight: 40, borderRadius: 9999, border: 'none', fontWeight: 800, fontSize: 13, background: i === step ? 'var(--text)' : 'transparent', color: i === step ? 'var(--bg)' : 'var(--text2)', opacity: i !== step && !canGo ? 0.55 : 1 }}
             >
               {label}
             </button>
@@ -1044,6 +1054,9 @@ export default function StudioRoute() {
                 copyBusy={formatLoading}
                 onNext={() => { if (!course.trim()) { setError('Pick a course first.'); return; } setError(''); setSub('paste'); }}
               />
+              <button type="button" className="stmin-ghost" style={{ justifyContent: 'center' }} onClick={() => { if (!course.trim()) { setError('Pick a course first.'); return; } setError(''); setSub('photos'); }}>
+                Or upload photos of the notes
+              </button>
               <button type="button" className="stmin-ghost" style={{ justifyContent: 'center' }} onClick={() => { if (!course.trim()) { setError('Pick a course first.'); return; } startManual(); }}>
                 Or write it yourself, no AI
               </button>
@@ -1057,8 +1070,11 @@ export default function StudioRoute() {
               <div>
                 <div className="stmin-eyebrow">{course.trim().toUpperCase() || 'COURSE'} · WEEK {week || '–'}</div>
                 <h2 className="stmin-h1">Paste your notes.</h2>
-                <p className="stmin-sub">Paste the notes your AI gave you. Unify finds the headings, lists, diagrams, equations and checks.</p>
+                <p className="stmin-sub">Paste the notes your AI gave you. Unify Learn finds the headings, lists, diagrams, equations and checks.</p>
               </div>
+              {fromPhotos && (
+                <div className="stmin-ok">Read from your photos. Check the text against the pages, fix any [unclear] words, then build.</div>
+              )}
               <label className="stmin-label">Your AI notes
                 <textarea
                   className="stmin-area"
@@ -1075,6 +1091,70 @@ export default function StudioRoute() {
                 Build my note <ArrowRight size={18} aria-hidden="true" />
               </button>
               <div className="stmin-muted">You&apos;ve read and understood these notes. You confirm that before publishing.</div>
+            </>
+          )}
+
+          {sub === 'photos' && (
+            <>
+              <MinBack onClick={() => setSub('select')} />
+              <div>
+                <div className="stmin-eyebrow">{course.trim().toUpperCase() || 'COURSE'} · WEEK {week || '–'}</div>
+                <h2 className="stmin-h1">Upload photos.</h2>
+                <p className="stmin-sub">Add the pages of the lecturer&apos;s notes in order, up to 8. Unify Learn types them out, you check the text, then it builds the week.</p>
+              </div>
+              <label className="stmin-addbtn" style={{ cursor: 'pointer' }}>
+                Add pages from your gallery
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  multiple
+                  hidden
+                  onChange={(e) => {
+                    const picked = Array.from(e.target.files || []);
+                    e.target.value = '';
+                    setPhotos((p) => [...p, ...picked].slice(0, 8));
+                  }}
+                />
+              </label>
+              {photos.length > 0 && (
+                <div className="stmin-card" style={{ padding: 8 }}>
+                  {photos.map((f, i) => (
+                    <div key={`${f.name}-${i}`} className="stmin-li" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                      <span className="stmin-countpill">Page {i + 1}</span>
+                      <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{f.name}</span>
+                      <button type="button" className="stmin-back" aria-label={`Remove page ${i + 1}`} onClick={() => setPhotos((p) => p.filter((_, j) => j !== i))}>
+                        <X size={16} aria-hidden="true" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+              <div className="stmin-muted">{photos.length} of 8 pages{photos.length >= 8 ? ' · that is the most for one go' : ''}</div>
+              <button
+                type="button"
+                className="stmin-cta"
+                disabled={!photos.length || readingPhotos}
+                onClick={async () => {
+                  setError('');
+                  setReadingPhotos(true);
+                  try {
+                    const images = [];
+                    for (const f of photos) images.push(await pageToJpeg(f));
+                    const { text } = await api.transcribePhotos(images);
+                    setPasted(text);
+                    setFromPhotos(true);
+                    setPhotos([]);
+                    setSub('paste');
+                  } catch (e) {
+                    setError(describeError(e));
+                  } finally {
+                    setReadingPhotos(false);
+                  }
+                }}
+              >
+                {readingPhotos ? 'Reading your pages…' : 'Read the pages'} {!readingPhotos && <ArrowRight size={18} aria-hidden="true" />}
+              </button>
+              <div className="stmin-muted">Clear, flat photos in good light read best. Nothing is published until you check it.</div>
             </>
           )}
 
@@ -1170,6 +1250,67 @@ export default function StudioRoute() {
             note={{ ...note, course: note.course || meta.course, week: note.week || meta.week }}
             page={review.page}
             onPage={(p: ReviewPage) => setReview({ page: p })}
+            onClassic={() => { reviewReturn.current = review; setEditing(false); setReview(null); }}
+            regenKey={regenKey}
+            onRegenCheck={(ti, si, qi) => {
+              const t = note.topics[ti];
+              const s = t?.subtopics[si];
+              const q = s?.miniCheck?.questions?.[qi];
+              if (!t || !s || !q || regenKey) return;
+              const key = `c:${ti}:${si}:${qi}`;
+              setRegenKey(key);
+              api.regenerateQuestion({
+                course: meta.course, week: Number(meta.week) || 1, topic: t.title,
+                context: JSON.stringify({ topic: t.title, section: s.title, content: s.content }).slice(0, 8000),
+                question: q,
+              })
+                .then(({ question }) => {
+                  setNote((n) => {
+                    if (!n) return n;
+                    const topics = n.topics.map((tt, i) => i !== ti ? tt : {
+                      ...tt,
+                      subtopics: tt.subtopics.map((ss, j) => j !== si ? ss : {
+                        ...ss,
+                        miniCheck: { ...ss.miniCheck, questions: ss.miniCheck.questions.map((qq, k) => (k === qi ? question : qq)) },
+                      }),
+                    });
+                    return { ...n, topics };
+                  });
+                  setValidation(null);
+                })
+                .catch((e) => toastError(describeError(e)))
+                .finally(() => setRegenKey(null));
+            }}
+            onRegenEoq={(qi) => {
+              const q = note.eoq.questions[qi];
+              if (!q || regenKey || (q.type !== 'mcq' && q.type !== 'fitb')) return;
+              const asCheck = q.type === 'mcq'
+                ? { type: 'mcq' as const, question: q.question, options: q.options || [], correctIndex: Math.max(0, (q.options || []).indexOf(q.correct || '')) }
+                : { type: 'fitb' as const, question: q.question, acceptedAnswers: q.acceptedAnswers || (q.correct ? [q.correct] : []) };
+              const ref = String(q.topicRef || '').split('.')[0];
+              const topics = note.topics.filter((t) => !ref || String(t.number) === ref);
+              setRegenKey(`e:${qi}`);
+              api.regenerateQuestion({
+                course: meta.course, week: Number(meta.week) || 1, topic: topics.length === 1 ? topics[0].title : undefined,
+                context: JSON.stringify(topics.map((t) => ({ topic: t.title, sections: t.subtopics.map((s) => ({ title: s.title, content: s.content })) }))).slice(0, 8000),
+                question: asCheck,
+              })
+                .then(({ question }) => {
+                  setNote((n) => {
+                    if (!n) return n;
+                    const questions = n.eoq.questions.map((qq, k) => {
+                      if (k !== qi) return qq;
+                      if (question.type === 'mcq') return { ...qq, type: 'mcq' as const, question: question.question, options: question.options, correct: question.options[question.correctIndex], acceptedAnswers: undefined };
+                      if (question.type === 'fitb') return { ...qq, type: 'fitb' as const, question: question.question, acceptedAnswers: question.acceptedAnswers, correct: question.acceptedAnswers[0], options: undefined };
+                      return qq;
+                    });
+                    return { ...n, eoq: { ...n.eoq, questions } };
+                  });
+                  setValidation(null);
+                })
+                .catch((e) => toastError(describeError(e)))
+                .finally(() => setRegenKey(null));
+            }}
             studentView={studentView}
             onStudentView={setStudentView}
             kept={keptChecks}
@@ -1378,20 +1519,18 @@ export default function StudioRoute() {
               );
             })()}
             <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
-              {reviewReturn.current && (
-                <button
+              <button
                   onClick={() => {
                     const back = reviewReturn.current;
                     reviewReturn.current = null;
                     setEditing(false);
                     setEditFocus(null);
-                    if (back) setReview(back);
+                    setReview(back || { page: 'overview' });
                   }}
                   style={{ flex: 1, padding: 10, background: 'var(--u-green)', color: '#0a0a0a', border: 'none', borderRadius: 12, fontWeight: 800, fontSize: 13 }}
                 >
                   ← Review pages
                 </button>
-              )}
               <button onClick={() => { setEditFocus(null); setEditing((v) => !v); }} style={{ flex: 1, padding: 10, background: editing ? 'var(--u-amber)' : 'var(--surface)', color: editing ? 'var(--u-black)' : 'var(--u-good)', border: '1px solid var(--border)', borderBottom: '4px solid var(--border)', borderRadius: 12, fontWeight: 800, fontSize: 13 }}>
                 {editing ? 'Done editing' : 'Edit content'}
               </button>

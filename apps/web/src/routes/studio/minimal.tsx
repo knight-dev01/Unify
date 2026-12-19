@@ -175,7 +175,7 @@ export function MinSteps({ onCopy, copied, copyBusy, onNext }: { onCopy: () => v
         <span className="stmin-ico" aria-hidden="true"><ArrowRight size={15} /></span>
         <span style={{ flex: 1 }}>
           <span style={{ display: 'block', fontWeight: 800, fontSize: 13 }}>2 - Paste your notes</span>
-          <span className="stmin-muted" style={{ display: 'block', marginTop: 2, lineHeight: 1.45 }}>Paste what the AI gave you. Unify builds the week from it.</span>
+          <span className="stmin-muted" style={{ display: 'block', marginTop: 2, lineHeight: 1.45 }}>Paste what the AI gave you. Unify Learn builds the week from it.</span>
         </span>
         <ChevronLeft size={16} style={{ transform: 'rotate(180deg)', color: 'var(--text3)' }} aria-hidden="true" />
       </button>
