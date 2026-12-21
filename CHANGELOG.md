@@ -5,6 +5,20 @@ All notable changes to Unify Learn.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.55.0] - 2026-12-22
+
+Contributors can no longer get stuck before publishing. The 2.50 review is the foundation again.
+
+### Changed
+- Studio: "Continue to review" opens the 2.50 review (whole week on one page) again. It never locks Publish: missing pieces show as warnings, and the four "Before you publish" ticks are the only gate. The section-by-section review is one tap away ("Review section by section").
+- Section-by-section review: "Publish week" is never locked any more. It always leads on to "Ready to publish?", which also offers publishing one topic on its own. The footer still says what is left.
+
+### Added
+- Section-by-section review:
+  - "Go to what's left" on the overview jumps to the first section or the assessment that still needs work.
+  - "Add a question" and "Write one with AI" in every Section check and in the week assessment.
+  - "Keep all" keeps every question in a section, or in the assessment, at once.
+
 ## [2.54.4] - 2026-12-21
 
 ### Fixed

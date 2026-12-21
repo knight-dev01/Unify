@@ -40,7 +40,7 @@ import { hasFigure } from '../../lib/noteGaps';
 import { api } from '../../lib/api';
 import { localGreeting } from '../../lib/naija';
 import { pageToJpeg } from '../../lib/photoPages';
-import type { UnifyNote } from '../../types/note';
+import type { MiniCheckQuestion, UnifyNote } from '../../types/note';
 import { describeError } from '../../lib/errors';
 
 // C02: how raw notes split into topics, shown as a visible choice (it used
@@ -74,6 +74,8 @@ export default function StudioRoute() {
   // Paged review (design 5): overview → per-section pages → assessment,
   // sitting between diagrams and the full edit block below.
   const [review, setReview] = useState<null | { page: 'overview' | number | 'assessment' }>(null);
+  // Review "Write one with AI": 'c:<ti>' (a section check) or 'e' (the assessment) while writing.
+  const [addingKey, setAddingKey] = useState<string | null>(null);
   // Publish gate (design C): machine checks + contributor confirms.
   const [gate, setGate] = useState(false);
   // Post-publish handover: who can read it + lecturer-check state.
@@ -704,7 +706,10 @@ export default function StudioRoute() {
       setKeptChecks({});
       setReviewedTopics([]);
     }
-    setReview({ page: 'overview' });
+    // The 2.50 review (whole week on one page) is the default again: it never
+    // locks Publish. The section-by-section pages stay one tap away.
+    reviewReturn.current = null;
+    setReview(null);
     setStudentView(false);
     setStep(1);
   };
@@ -1372,6 +1377,70 @@ export default function StudioRoute() {
             }}
             onPublish={() => setGate(true)}
             publishing={publishing}
+            addingKey={addingKey}
+            onKeepMany={(keys) => setKeptChecks((k) => ({ ...k, ...Object.fromEntries(keys.map((key) => [key, true])) }))}
+            onAddCheck={(ti, ai) => {
+              const t = note.topics[ti];
+              if (!t || !t.subtopics.length || addingKey) return;
+              const si = t.subtopics.length - 1;
+              const s = t.subtopics[si];
+              const qi = s.miniCheck?.questions?.length || 0;
+              const put = (q: MiniCheckQuestion) =>
+                setNote((n) => {
+                  if (!n) return n;
+                  const topics = n.topics.map((tt, i) => i !== ti ? tt : {
+                    ...tt,
+                    subtopics: tt.subtopics.map((ss, j) => j !== si ? ss : { ...ss, miniCheck: { ...ss.miniCheck, questions: [...(ss.miniCheck?.questions || []), q] } }),
+                  });
+                  return { ...n, topics };
+                });
+              if (!ai) {
+                put({ type: 'reveal', question: '', answer: '' });
+                setValidation(null);
+                setSheet({ kind: 'question', ti, si, qi });
+                return;
+              }
+              setAddingKey(`c:${ti}`);
+              api.regenerateQuestion({
+                course: meta.course, week: Number(meta.week) || 1, topic: t.title,
+                context: JSON.stringify({ topic: t.title, sections: t.subtopics.map((ss) => ({ title: ss.title, content: ss.content })) }).slice(0, 8000),
+                question: { type: 'reveal', question: '', answer: '' },
+              })
+                .then(({ question }) => { put(question); setValidation(null); })
+                .catch((e) => toastError(describeError(e)))
+                .finally(() => setAddingKey(null));
+            }}
+            onAddEoq={(ai) => {
+              if (addingKey) return;
+              const nextNo = (note.eoq.questions.reduce((m, q) => Math.max(m, q.number || 0), 0) || 0) + 1;
+              if (!ai) {
+                setNote((n) => n && { ...n, eoq: { ...n.eoq, questions: [...n.eoq.questions, { number: nextNo, type: 'mcq', question: '', options: ['', '', '', ''], correct: '' }] } });
+                setValidation(null);
+                reviewReturn.current = review;
+                setEditFocus((f) => ({ view: 'quiz', n: (f?.n || 0) + 1 }));
+                setReview(null);
+                setEditing(true);
+                return;
+              }
+              setAddingKey('e');
+              api.regenerateQuestion({
+                course: meta.course, week: Number(meta.week) || 1,
+                context: JSON.stringify(note.topics.map((t) => ({ topic: t.title, sections: t.subtopics.map((ss) => ({ title: ss.title, content: ss.content })) }))).slice(0, 8000),
+                question: { type: 'mcq', question: '', options: ['', '', '', ''], correctIndex: 0 },
+              })
+                .then(({ question }) => {
+                  const add = question.type === 'mcq'
+                    ? { number: nextNo, type: 'mcq' as const, question: question.question, options: question.options, correct: question.options[question.correctIndex] }
+                    : question.type === 'fitb'
+                      ? { number: nextNo, type: 'fitb' as const, question: question.question, acceptedAnswers: question.acceptedAnswers, correct: question.acceptedAnswers[0] }
+                      : null;
+                  if (!add) { toastError("The AI didn't write a quiz-style question. Try again, or add one yourself."); return; }
+                  setNote((n) => n && { ...n, eoq: { ...n.eoq, questions: [...n.eoq.questions, add] } });
+                  setValidation(null);
+                })
+                .catch((e) => toastError(describeError(e)))
+                .finally(() => setAddingKey(null));
+            }}
           />
         </div>
       )}
@@ -1554,7 +1623,7 @@ export default function StudioRoute() {
                   }}
                   style={{ flex: 1, padding: 10, background: 'var(--u-green)', color: '#0a0a0a', border: 'none', borderRadius: 12, fontWeight: 800, fontSize: 13 }}
                 >
-                  ← Review pages
+                  Review section by section
                 </button>
               <button onClick={() => { setEditFocus(null); setEditing((v) => !v); }} style={{ flex: 1, padding: 10, background: editing ? 'var(--u-amber)' : 'var(--surface)', color: editing ? 'var(--u-black)' : 'var(--u-good)', border: '1px solid var(--border)', borderBottom: '4px solid var(--border)', borderRadius: 12, fontWeight: 800, fontSize: 13 }}>
                 {editing ? 'Done editing' : 'Edit content'}
