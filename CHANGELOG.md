@@ -5,6 +5,11 @@ All notable changes to Unify Learn.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.54.2] - 2026-12-19
+
+### Fixed
+- Studio: "Or write it yourself, no AI" no longer stops at a blank screen after "Continue to diagrams". The manual route now sets the week's course, week and title before moving on, as the AI routes do.
+
 ## [2.54.1] - 2026-12-19
 
 Note pages follow the 19 Dec design brief (Figma 5.1s). Only the note pages change; the rest of the app stays Nunito.
