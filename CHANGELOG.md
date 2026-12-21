@@ -5,6 +5,12 @@ All notable changes to Unify Learn.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.54.4] - 2026-12-21
+
+### Fixed
+- Studio: empty question slots left over from "Or write it yourself, no AI" (section checks, Pulse checks, recall, week assessment) are dropped when a week or topic is published, so students never see a blank question. Review marks an empty question so the author can regenerate or edit it.
+- Studio "Upload photos": when reading the pages fails on the server, the message says so and suggests trying again or fewer pages, instead of "We're waking up the server".
+
 ## [2.54.3] - 2026-12-21
 
 ### Fixed

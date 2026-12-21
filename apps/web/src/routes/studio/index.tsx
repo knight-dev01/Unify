@@ -1,5 +1,6 @@
 import { toastError } from '../../lib/toast';
 import { useEffect, useRef, useState } from 'react';
+import { dropBlankQuestions, dropBlankTopicQuestions } from '../../lib/blankQuestions';
 import { ProgressBar } from '../../components/redesign/ui';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { ROUTES } from '../../lib/routes';
@@ -740,7 +741,7 @@ export default function StudioRoute() {
         week: meta.week,
         title: meta.title || note.title,
         subtitle: meta.subtitle || note.subtitle,
-        noteJson: note,
+        noteJson: dropBlankQuestions(note),
         ...(mode ? { mode } : {}),
       });
       const tags = (res.versions || []).map((v) => `L${v.lecture || 1}·Topic ${v.topic} → v${v.version}`).join(' · ');
@@ -846,7 +847,7 @@ export default function StudioRoute() {
         topic: topicNumber,
         lectureNo: lecture,
         title: single.title,
-        noteJson: single,
+        noteJson: dropBlankTopicQuestions(single),
         ...(mode ? { mode } : {}),
       });
       setSuccess(
@@ -1146,7 +1147,12 @@ export default function StudioRoute() {
                     setPhotos([]);
                     setSub('paste');
                   } catch (e) {
-                    setError(describeError(e));
+                    // A 5xx here is the reader failing on the pages, not a sleeping
+                    // server (it already retried once), so say what actually happened.
+                    const st = (e as { status?: number })?.status;
+                    setError(st && st >= 500
+                      ? "We couldn't read the pages this time. Press Read the pages again; if it keeps failing, try fewer pages at once."
+                      : describeError(e));
                   } finally {
                     setReadingPhotos(false);
                   }

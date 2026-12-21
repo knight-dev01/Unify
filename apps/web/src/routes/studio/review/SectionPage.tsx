@@ -93,7 +93,11 @@ export function ReviewSection({
           const q = c.q;
           return (
             <div key={c.key} className="sc-q">
-              <div className="sc-q-text"><MathPlain text={`${i + 1}. ${q.question}`} inline /></div>
+              {q.question.trim() ? (
+                <div className="sc-q-text"><MathPlain text={`${i + 1}. ${q.question}`} inline /></div>
+              ) : (
+                <div className="sc-q-text">{i + 1}. <span className="rv-hint">Empty question. Regenerate or edit it; left empty, it's dropped when you publish.</span></div>
+              )}
               {q.type === 'mcq' && (
                 <div className="sc-opts">
                   {q.options.map((o, oi) => (
