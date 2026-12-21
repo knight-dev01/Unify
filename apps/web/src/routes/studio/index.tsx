@@ -1214,7 +1214,11 @@ export default function StudioRoute() {
                 <h2 className="stmin-h1">
                   {(() => { const n = deriveDiagrams(note).filter((f) => !f.hasFigure).length; return `${n} diagram${n === 1 ? '' : 's'} needed.`; })()}
                 </h2>
-                <p className="stmin-sub">Copy this prompt, give it to your AI app, and save each drawing it makes. Then add them back.</p>
+                <p className="stmin-sub">
+                  {deriveDiagrams(note).length
+                    ? 'Copy this prompt, give it to your AI app, and save each drawing it makes. Then add them back.'
+                    : 'This week has no figures to draw.'}
+                </p>
               </div>
               <MinDiagrams
                 figs={deriveDiagrams(note)}

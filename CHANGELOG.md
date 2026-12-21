@@ -5,6 +5,12 @@ All notable changes to Unify Learn.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.54.3] - 2026-12-21
+
+### Fixed
+- Studio diagrams step: the "Copy this prompt…" line no longer shows twice. When a week has no figures, the step says so and hides the diagram prompt and the "0 of 0 added" counter.
+- Note links without the space in the course code (e.g. `/learn/CVE214/week/1`) now open the week instead of showing "Couldn't load". They redirect to the spaced code (`CVE 214`).
+
 ## [2.54.2] - 2026-12-19
 
 ### Fixed

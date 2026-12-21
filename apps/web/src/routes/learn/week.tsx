@@ -26,6 +26,15 @@ export default function LearnPage() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const weekNum = Number(weekParam) || 1;
+  // "CVE214" → "CVE 214": course codes are stored with a space, so a typed or
+  // shared link without one would otherwise fail to load.
+  const unspaced = /^([A-Za-z]{2,5})(\d{3}[A-Za-z]?)$/.exec(courseCode.trim());
+  useEffect(() => {
+    if (unspaced) {
+      const qs = searchParams.toString();
+      navigate(`/learn/${encodeURIComponent(`${unspaced[1].toUpperCase()} ${unspaced[2]}`)}/week/${weekNum}${qs ? `?${qs}` : ''}`, { replace: true });
+    }
+  }, [unspaced?.[0]]); // eslint-disable-line react-hooks/exhaustive-deps
   const [note, setNote] = useState<UnifyNote | null>(null);
   const [topicMeta, setTopicMeta] = useState<TopicMeta[]>([]);
   const [authors, setAuthors] = useState<{ name: string; avatar: string }[]>([]);
