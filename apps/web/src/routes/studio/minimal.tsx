@@ -300,11 +300,14 @@ export function MinDiagrams({
   const added = figs.filter((f) => f.hasFigure).length;
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-      <div className="stmin-muted">Copy this prompt, give it to your AI app, and save each drawing it makes. Then add them back.</div>
-      <button type="button" className="stmin-ghost" onClick={onCopyPrompt} style={{ justifyContent: 'center' }}>
-        {copiedPrompt ? 'Copied — paste it into your AI' : 'Copy diagram prompt'}
-      </button>
-      <div className="stmin-muted">{added} of {figs.length} added</div>
+      {figs.length > 0 && (
+        <>
+          <button type="button" className="stmin-ghost" onClick={onCopyPrompt} style={{ justifyContent: 'center' }}>
+            {copiedPrompt ? 'Copied — paste it into your AI' : 'Copy diagram prompt'}
+          </button>
+          <div className="stmin-muted">{added} of {figs.length} added</div>
+        </>
+      )}
       {figs.map((f) => (
         <div key={f.key} className="stmin-fig">
           <div className="stmin-rowtitle">Fig {f.n} - {f.caption}</div>
