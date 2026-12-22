@@ -1,5 +1,6 @@
 import { ReaderSkeleton } from '../../components/Skeletons';
 import { useEffect, useRef, useState } from 'react';
+import { markCourseSeen } from '../../lib/courseSeen';
 import { Link, useParams, useNavigate, Navigate, useSearchParams } from 'react-router-dom';
 import { ChevronLeft, ChevronRight, Check, Download, ArrowUp, Share2, Lock, Flag, Clock, BadgeCheck } from 'lucide-react';
 import ReportSheet from '../../components/ReportSheet';
@@ -26,6 +27,7 @@ export default function LearnPage() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const weekNum = Number(weekParam) || 1;
+  useEffect(() => { if (courseCode.trim()) markCourseSeen(courseCode.trim()); }, [courseCode]);
   // "CVE214" → "CVE 214": course codes are stored with a space, so a typed or
   // shared link without one would otherwise fail to load.
   const unspaced = /^([A-Za-z]{2,5})(\d{3}[A-Za-z]?)$/.exec(courseCode.trim());

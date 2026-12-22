@@ -62,19 +62,19 @@ export default function OfflineSaver({ courses }: { courses: string[] }) {
 
   if (!ask || !missing.length) return null;
   const courseCount = new Set(missing.map((m) => m.course)).size;
+  // Figma S14 "Offline (slim)": one dashed row, Save on the right. The detail
+  // (how many weeks, mobile data) sits under the line; Not now stays.
   return (
-    <div className="rise" style={{ margin: '0 16px 12px', background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 12, padding: 14, display: 'flex', gap: 12, alignItems: 'flex-start' }}>
-      <span style={{ width: 36, height: 36, borderRadius: 10, background: 'var(--u-good-tint)', color: 'var(--u-good)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}><Download size={18} /></span>
+    <div className="rise" style={{ margin: '0 16px 12px', border: '1px dashed var(--border)', borderRadius: 16, padding: '12px 16px', display: 'flex', gap: 12, alignItems: 'center' }}>
+      <Download size={18} color="var(--u-good)" style={{ flexShrink: 0 }} />
       <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{ fontWeight: 800, fontSize: 14 }}>Save your courses for offline?</div>
-        <div style={{ fontSize: 12, color: 'var(--text2)', marginTop: 2 }}>
-          {missing.length} week{missing.length === 1 ? '' : 's'} across {courseCount} course{courseCount === 1 ? '' : 's'}, so notes, quizzes and games work without data. This uses some mobile data. On Wi-Fi it happens by itself.
-        </div>
-        <div style={{ display: 'flex', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
-          <button className="btn btn--amber btn--sm" disabled={!!saving} onClick={() => void saveAll(missing, false)}>{saving || 'Save now'}</button>
-          {!saving && <button className="btn btn--white btn--sm" onClick={() => { setNum(SNOOZE, Date.now() + 3 * 86400000); setAsk(false); }}>Not now</button>}
+        <div style={{ fontWeight: 700, fontSize: 13 }}>Save your courses for offline use</div>
+        <div style={{ fontSize: 11, color: 'var(--text2)', marginTop: 2 }}>
+          {missing.length} week{missing.length === 1 ? '' : 's'} across {courseCount} course{courseCount === 1 ? '' : 's'}. Uses some mobile data; on Wi-Fi it happens by itself.
+          {!saving && <> <button onClick={() => { setNum(SNOOZE, Date.now() + 3 * 86400000); setAsk(false); }} style={{ background: 'none', border: 'none', padding: 0, fontSize: 11, fontWeight: 700, color: 'var(--text2)', textDecoration: 'underline' }}>Not now</button></>}
         </div>
       </div>
+      <button disabled={!!saving} onClick={() => void saveAll(missing, false)} style={{ background: 'none', border: 'none', padding: 0, fontSize: 15, fontWeight: 900, color: 'var(--u-good)', flexShrink: 0, opacity: saving ? 0.7 : 1 }}>{saving || 'Save'}</button>
     </div>
   );
 }

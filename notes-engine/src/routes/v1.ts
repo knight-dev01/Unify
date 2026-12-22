@@ -8,7 +8,7 @@ import rateLimit from "express-rate-limit";
 import { z } from "zod";
 import { courseLock, semesterEnded } from "../lib/courseLock";
 import { cachedWeek } from "../lib/weekCache";
-import { syncClassCourses } from "../lib/classCourses";
+import { courseKinds, syncClassCourses } from "../lib/classCourses";
 import { calcStreak, longestRun, streakDetail } from "../lib/streak";
 import { sendWelcomeEmail } from "../lib/welcomeEmail";
 import { supabaseAdmin } from "../lib/supabase";
@@ -2596,6 +2596,18 @@ router.get("/courses/:code/my-progress", requireAuth, requireCourseAccess, async
   }
 });
 
+// Home's course groups (Figma S14): compulsory, electives and how many
+// electives the student's class can pick from. Anything else they take
+// (carryovers, other levels) is in neither list.
+router.get("/my-courses/kinds", requireAuth, async (req: Request, res: Response) => {
+  const userId = (req as AuthedRequest).userId as string;
+  try {
+    res.json(await courseKinds(userId));
+  } catch (e) {
+    res.status(500).json(dbError(e));
+  }
+});
+
 // Home's course cards: topics done out of topics published, for several
 // courses in one request (was one my-progress request per card). Uses the
 // cached week list and cached weeks, plus one progress read for all courses.
@@ -2610,11 +2622,25 @@ router.get("/my-progress/summary", requireAuth, async (req: Request, res: Respon
     const sb = supabaseAdmin();
     const variantsOf = new Map(codes.map((c) => [c, courseVariants(c)]));
     const allVariants = [...new Set([...variantsOf.values()].flat())];
-    const [{ data: weekRows }, { data: prog }] = await Promise.all([
+    // Figma S14 card extras: notes published this past week ("New notes") and
+    // a class on today's timetable ("Class today", unless cancelled for today).
+    const lagos = new Date(new Date().toLocaleString("en-US", { timeZone: "Africa/Lagos" }));
+    const todayDow = lagos.getDay();
+    const todayDate = `${lagos.getFullYear()}-${String(lagos.getMonth() + 1).padStart(2, "0")}-${String(lagos.getDate()).padStart(2, "0")}`;
+    const since = new Date(Date.now() - 7 * 86400000).toISOString();
+    const [{ data: weekRows }, { data: prog }, { data: fresh }, { data: slots }] = await Promise.all([
       catalogWeeks(),
       sb.from("topic_progress").select("course,week,topic,lecture_no").eq("user_id", userId).in("course", allVariants).limit(5000),
+      sb.from("topic_notes").select("course,week,created_at").in("course", allVariants).gt("created_at", since).order("created_at", { ascending: false }).limit(1000),
+      sb.from("class_slots").select("id,course").in("course", allVariants).eq("day", todayDow).limit(1000),
     ]);
-    const out: Record<string, { done: number; topics: number }> = {};
+    const todaySlots = (slots ?? []) as { id: string; course: string }[];
+    const cancelled = new Set<string>();
+    if (todaySlots.length) {
+      const { data: ch } = await sb.from("slot_changes").select("slot_id,status").in("slot_id", todaySlots.map((t) => t.id)).eq("class_date", todayDate);
+      for (const c of (ch ?? []) as { slot_id: string; status: string }[]) if (c.status === "cancelled") cancelled.add(c.slot_id);
+    }
+    const out: Record<string, { done: number; topics: number; readTo: number; newAt: string | null; classToday: boolean }> = {};
     await Promise.all(codes.map(async (code) => {
       const vs = new Set(variantsOf.get(code));
       const weeks = [...new Set((weekRows ?? []).filter((w) => vs.has(w.course)).map((w) => w.week))];
@@ -2628,12 +2654,19 @@ router.get("/my-progress/summary", requireAuth, async (req: Request, res: Respon
       }
       let done = 0;
       let topics = 0;
+      // readTo: the furthest week the student has finished a topic in.
+      let readTo = 0;
       weeks.forEach((w, i) => {
         const n = assembled[i] ? topicsOf(assembled[i]!.note_json).length : 0;
         topics += n;
-        done += Math.min(doneBy.get(w)?.size || 0, n || Infinity);
+        const d = Math.min(doneBy.get(w)?.size || 0, n || Infinity);
+        done += d;
+        if (d > 0 && w > readTo) readTo = w;
       });
-      out[code] = { done, topics };
+      const live = new Set(weeks);
+      const newest = ((fresh ?? []) as { course: string; week: number; created_at: string }[]).find((f) => vs.has(f.course) && live.has(f.week));
+      const classToday = todaySlots.some((t) => vs.has(t.course) && !cancelled.has(t.id));
+      out[code] = { done, topics, readTo, newAt: newest ? newest.created_at : null, classToday };
     }));
     res.json({ courses: out });
   } catch (e) {

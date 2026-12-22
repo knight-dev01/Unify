@@ -4,7 +4,8 @@ import { CGPA_TARGET } from '../lib/features';
 import { useEffect, useMemo, useState } from 'react';
 import { ProgressBar } from '../components/redesign/ui';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
-import { BookOpen, ChevronRight, Trash2, MessageCircle, RotateCcw, Play, CalendarDays, CheckCircle2 } from 'lucide-react';
+import { BookOpen, ChevronRight, Trash2, MessageCircle, RotateCcw } from 'lucide-react';
+import { hasNewNotes } from '../lib/courseSeen';
 import { TermTiles } from '../components/GameIcons';
 import DailyGoal from '../components/DailyGoal';
 import OfflineSaver from '../components/OfflineSaver';
@@ -102,13 +103,6 @@ function WelcomeBack({ firstName, resume }: { firstName: string; resume: { cours
   );
 }
 
-function semesterWeekOf(start?: string | null, weeks?: number | null): { week: number; total: number } {
-  const total = weeks || 12;
-  if (!start) return { week: 0, total };
-  const w = Math.floor((Date.now() - new Date(start).getTime()) / (7 * 86400000)) + 1;
-  return { week: w >= 1 && w <= total ? w : 0, total };
-}
-
 // Home course card (design S19 CourseCard), in the app's own look: the lecturer's
 // Box Boy avatar, code (+ PRIORITY for another level's course), title, lecturer,
 // an In progress / Not started / Done pill, a progress bar of topics done, and
@@ -116,7 +110,7 @@ function semesterWeekOf(start?: string | null, weeks?: number | null): { week: n
 // Every card asks for its progress in the same render; the asks are gathered
 // and sent as one request instead of one per card. If the server doesn't have
 // the combined endpoint yet, each card falls back to its own request.
-type Prog = { done: number; topics: number };
+type Prog = { done: number; topics: number; readTo?: number; newAt?: string | null; classToday?: boolean };
 let progQueue: { course: string; resolve: (p: Prog | null) => void }[] = [];
 function loadProgress(course: string): Promise<Prog | null> {
   return new Promise((resolve) => {
@@ -126,7 +120,11 @@ function loadProgress(course: string): Promise<Prog | null> {
       const batch = progQueue;
       progQueue = [];
       const one = (c: string) => api.myCourseProgress(c)
-        .then((r) => ({ done: r.weeks.reduce((s, w) => s + w.done, 0), topics: r.weeks.reduce((s, w) => s + w.topics, 0) }))
+        .then((r) => ({
+          done: r.weeks.reduce((s, w) => s + w.done, 0),
+          topics: r.weeks.reduce((s, w) => s + w.topics, 0),
+          readTo: r.weeks.reduce((m, w) => (w.done > 0 && w.week > m ? w.week : m), 0),
+        }))
         .catch(() => null);
       api.progressSummary([...new Set(batch.map((b) => b.course))])
         .then((r) => batch.forEach((b) => b.resolve(r.courses[b.course.toUpperCase()] || r.courses[b.course] || { done: 0, topics: 0 })))
@@ -135,108 +133,60 @@ function loadProgress(course: string): Promise<Prog | null> {
   });
 }
 
-// Review 4: Home's first card, full width at the top of Your Courses. It holds
-// what used to be two cards above the courses: where you stopped (Resume),
-// today's goal ring and the quiz average.
-function PickUpCard({ resume, quizzes }: { resume: { course: string; week: number; topic: number; lecture?: number } | null; quizzes: { taken: number; avg: number } }) {
-  let to = '';
-  if (resume && resume.course) {
-    const q = new URLSearchParams();
-    if (resume.topic) q.set('t', String(resume.topic));
-    if (resume.lecture && resume.lecture > 1) q.set('c', String(resume.lecture));
-    const qs = q.toString();
-    to = `/learn/${encodeURIComponent(resume.course.trim())}/week/${resume.week}${qs ? `?${qs}` : ''}`;
-  }
-  return (
-    <div className="rise" style={{ gridColumn: '1 / -1', background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 18, padding: 14, display: 'flex', flexDirection: 'column', gap: 12 }}>
-      {to && resume && (
-        <Link to={to} style={{ display: 'flex', alignItems: 'center', gap: 12, color: 'var(--text)', textDecoration: 'none' }}>
-          <span style={{ flex: 1, minWidth: 0 }}>
-            <span style={{ display: 'block', fontSize: 11, fontWeight: 800, letterSpacing: 0.6, color: 'var(--u-good)', textTransform: 'uppercase' }}>Pick up where you stopped</span>
-            <span style={{ display: 'block', fontFamily: 'var(--fd)', fontWeight: 900, fontSize: 18, marginTop: 2 }}>{resume.course} · Week {resume.week}{resume.topic ? ` · Topic ${resume.topic}` : ''}</span>
-          </span>
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, padding: '8px 14px', borderRadius: 9999, background: 'var(--u-amber)', color: 'var(--u-black)', borderBottom: '3px solid #c69a1a', fontWeight: 800, fontSize: 13, flexShrink: 0 }}>
-            <Play size={14} /> Resume
-          </span>
-        </Link>
-      )}
-      {to && <div style={{ height: 1, background: 'var(--border)' }} />}
-      <DailyGoal bare />
-      {quizzes.taken > 0 && (
-        <div style={{ fontSize: 12, color: 'var(--text2)' }}>
-          {quizzes.taken} {quizzes.taken === 1 ? 'quiz' : 'quizzes'} taken · {quizzes.avg}% average
-        </div>
-      )}
-    </div>
-  );
+// Figma S14 course card, in the app's own look: code (+ a "Class today" or
+// "New notes" tag), title on two lines, the lecturer, a progress bar of topics
+// done, then where the student is ("All caught up", "Read to Wk 2"). The
+// whole card opens the course.
+function initials(name: string): string {
+  const parts = name.replace(/^(Dr|Prof|Engr|Mr|Mrs|Ms|Arc)\.?\s+/i, '').split(/[\s.]+/).filter(Boolean);
+  return ((parts[0]?.[0] || '') + (parts.length > 1 ? parts[parts.length - 1][0] : '')).toUpperCase() || '?';
 }
 
-function CourseCard({ index, course, title, staff, priority, semWeek }: {
-  index: number; course: string; title: string; staff: { name: string; avatar: string; persona?: string }[]; priority: boolean; semWeek: { week: number; total: number };
+function CourseCard({ index, course, title, staff, priority }: {
+  index: number; course: string; title: string; staff: { name: string; avatar: string; persona?: string }[]; priority: boolean;
 }) {
-  const [prog, setProg] = useState<{ done: number; topics: number } | null>(null);
+  const [prog, setProg] = useState<Prog | null>(null);
   useEffect(() => {
     let gone = false;
     void loadProgress(course).then((p) => { if (!gone && p) setProg(p); });
     return () => { gone = true; };
   }, [course]);
   const pct = prog && prog.topics ? Math.min(1, prog.done / prog.topics) : 0;
-  const state = !prog || prog.done === 0 ? 'Not started' : pct >= 1 ? 'Done' : 'In progress';
-  const lecturer = staff.map((s) => s.name).join(' · ');
-  // Square card (Review Round 2: "square, as in Figma"): lecturer photos and
-  // status on top, the course in the middle, progress at the bottom. Square is
-  // the minimum: a long title or several lecturers make the card taller instead
-  // of the lecturer line spilling over the topics line (no overflow clip).
+  // An API older than 2.56.0 sends no readTo: then say how many topics are done.
+  const status = !prog ? '' : !prog.topics ? 'No notes yet' : prog.done >= prog.topics ? 'All caught up'
+    : prog.readTo ? `Read to Wk ${prog.readTo}` : prog.done > 0 ? `${prog.done} of ${prog.topics} topics done` : 'Not started';
+  const tag = prog?.classToday ? 'today' : hasNewNotes(course, prog?.newAt) ? 'new' : priority ? 'priority' : '';
+  const lead = staff[0];
+  const pic = lead ? resolvePicture({ avatar_url: lead.avatar, box_boy_persona: lead.persona }) : null;
+  const tagStyle = { padding: '2px 8px', borderRadius: 9999, fontSize: 11, fontWeight: 800, whiteSpace: 'nowrap' as const, flexShrink: 0 };
   return (
     <Link
       to={`/courses/${encodeURIComponent(course)}`}
       className="rise"
-      style={{ animationDelay: `${Math.min(index, 6) * 40}ms`, aspectRatio: '1 / 1', minWidth: 0, background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 18, padding: 12, display: 'flex', flexDirection: 'column', gap: 6, textDecoration: 'none', color: 'var(--text)' }}
+      style={{ animationDelay: `${Math.min(index, 6) * 40}ms`, minWidth: 0, background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 20, padding: '16px 12px', display: 'flex', flexDirection: 'column', gap: 8, textDecoration: 'none', color: 'var(--text)' }}
     >
-      <div style={{ display: 'flex', alignItems: 'flex-start', gap: 6 }}>
-        <div style={{ display: 'flex', flex: 1, minWidth: 0 }}>
-          {(staff.length ? staff : [{ name: '', avatar: '', persona: '' }]).slice(0, 3).map((s, si) => {
-            const pic = resolvePicture({ avatar_url: s.avatar, box_boy_persona: s.persona });
-            // A lecturer's own photo or chosen Box Boy is their profile picture.
-            // No lecturer (or no picture): a plain course icon, never a stand-in Box Boy.
-            if (pic.kind === 'none') {
-              return (
-                <span key={si} title={s.name || undefined} style={{ width: 34, height: 34, borderRadius: '50%', border: '2px solid var(--surface)', marginLeft: si === 0 ? 0 : -12, background: 'var(--u-good-tint)', color: 'var(--u-good)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                  <BookOpen size={16} />
-                </span>
-              );
-            }
-            return (
-              <img
-                key={si}
-                src={pic.src}
-                alt=""
-                title={s.name || undefined}
-                width={34}
-                height={34}
-                loading="lazy"
-                style={{ width: 34, height: 34, borderRadius: '50%', objectFit: 'cover', border: '2px solid var(--surface)', marginLeft: si === 0 ? 0 : -12, background: 'var(--u-good-tint)' }}
-              />
-            );
-          })}
-        </div>
-        {/* Review 4: quieter card. Priority keeps its pill; done is a tick; the rest say it with the bar. */}
-        {priority
-          ? <span className="pill pill--amber" style={{ fontSize: 9, padding: '2px 7px' }}>PRIORITY</span>
-          : state === 'Done' ? <CheckCircle2 size={18} color="var(--u-good)" aria-label="Done" /> : null}
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, minHeight: 24 }}>
+        <span style={{ fontFamily: 'var(--fd)', fontWeight: 900, fontSize: 17, lineHeight: 1.2, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{course}</span>
+        {tag === 'today' && <span style={{ ...tagStyle, background: 'var(--u-warn-tint)', color: 'var(--u-warn-ink)' }}>Class today</span>}
+        {tag === 'new' && <span style={{ ...tagStyle, background: 'var(--u-good-tint)', color: 'var(--u-good)' }}>New notes</span>}
+        {tag === 'priority' && <span className="pill pill--amber" style={{ fontSize: 9, padding: '2px 7px' }}>PRIORITY</span>}
       </div>
-      <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
-        <div style={{ fontFamily: 'var(--fd)', fontWeight: 900, fontSize: 19, lineHeight: 1.1, overflowWrap: 'anywhere' }}>{course}</div>
-        {title && <div style={{ fontSize: 12, color: 'var(--text2)', marginTop: 3, lineHeight: 1.3, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{title}</div>}
-        {lecturer && <div style={{ fontSize: 11, color: 'var(--text3)', marginTop: 3, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{lecturer}</div>}
-      </div>
-      <div style={{ flexShrink: 0 }}><ProgressBar value={pct} label={`${Math.round(pct * 100)}% of published topics done`} /></div>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 11, fontWeight: 700, color: 'var(--text2)', whiteSpace: 'nowrap', overflow: 'hidden', flexShrink: 0 }}>
-        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }} aria-label={prog && prog.topics ? `${prog.done} of ${prog.topics} topics done` : 'No notes yet'}>
-          <BookOpen size={12} /> {prog && prog.topics ? `${prog.done}/${prog.topics}` : 'No notes yet'}
+      <div style={{ fontSize: 12, color: 'var(--text2)', lineHeight: '16px', height: 32, overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' }}>{title}</div>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, minHeight: 24, minWidth: 0 }}>
+        {lead && (pic && pic.kind !== 'none' ? (
+          <img src={pic.src} alt="" width={24} height={24} loading="lazy" style={{ width: 24, height: 24, borderRadius: '50%', objectFit: 'cover', flexShrink: 0, background: 'var(--u-good-tint)' }} />
+        ) : (
+          <span aria-hidden="true" style={{ width: 24, height: 24, borderRadius: '50%', background: 'var(--u-good-tint)', color: 'var(--text)', fontSize: 9, fontWeight: 900, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>{initials(lead.name)}</span>
+        ))}
+        {!lead && (
+          <span aria-hidden="true" style={{ width: 24, height: 24, borderRadius: '50%', background: 'var(--u-good-tint)', color: 'var(--u-good)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}><BookOpen size={13} /></span>
+        )}
+        <span style={{ fontSize: 12, fontWeight: 700, minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+          {lead ? `${lead.name}${staff.length > 1 ? ` +${staff.length - 1}` : ''}` : 'Lecturer not added yet'}
         </span>
-        {semWeek.week > 0 && <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }} aria-label={`Week ${semWeek.week}`}><CalendarDays size={12} /> Wk {semWeek.week}</span>}
       </div>
+      <div style={{ marginTop: 'auto' }}><ProgressBar value={pct} label={`${Math.round(pct * 100)}% of published topics done`} /></div>
+      <div style={{ fontSize: 12, color: 'var(--text2)', minHeight: 16, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{status}</div>
     </Link>
   );
 }
@@ -380,6 +330,8 @@ export default function HomeRoute() {
   }, []);
   const [resume, setResume] = useState<{ course: string; week: number; topic: number; lecture?: number } | null>(null);
   const [quizzes, setQuizzes] = useState({ taken: 0, avg: 0 });
+  // Figma S14 course groups (students); null until it answers or if it can't.
+  const [kinds, setKinds] = useState<{ compulsory: string[]; electives: string[]; offered: number } | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
   const [isAdmin, setIsAdmin] = useState(false);
@@ -474,6 +426,7 @@ export default function HomeRoute() {
         setWaitingLecturer(pendingRole === 'lecturer' && (me.profile?.role || 'student') === 'student');
         // Term of the Day: get today's word ready while Home is idle, so Play opens instantly.
         if ((me.profile?.role || 'student') === 'student') prefetchDaily(me.courses || []);
+        if ((me.profile?.role || 'student') === 'student') api.courseKinds().then(setKinds).catch(() => {});
         // Streak heartbeat: showing up counts (server records one/day).
         // The day's first open shows the streak screen (Review 3: C5, C13, C14).
         if ((me.profile?.role || 'student') === 'student') {
@@ -789,12 +742,15 @@ export default function HomeRoute() {
     return { id: 'live-' + u.id, pose: u.pose, tag: 'From Unify Learn', title: u.title, body: u.body, to: linkOk && u.link && u.link.startsWith('/') ? u.link : undefined, href: u.link && u.link.startsWith('https://') ? u.link : undefined, cta: u.cta || 'Open' };
   });
   // Continue-where-you-stopped leads the slideshow, opening the exact topic.
-  if (resume && resume.course && profile?.role !== 'student') {
+  // Owner, 22 Dec 2026: Figma S14 has no Resume card, so Resume leads the
+  // slides (it was Home's first card since Review 4), with the quiz average.
+  if (resume && resume.course) {
     const q = new URLSearchParams();
     if (resume.topic) q.set('t', String(resume.topic));
     if (resume.lecture && resume.lecture > 1) q.set('c', String(resume.lecture));
     const qs = q.toString();
-    updateSlides.unshift({ id: 'resume', pose: 'readingStanding', tag: 'Pick up', title: `${resume.course} · Week ${resume.week}`, body: 'You stopped here. A few minutes keeps the streak alive.', to: `/learn/${encodeURIComponent(resume.course.trim())}/week/${resume.week}${qs ? `?${qs}` : ''}`, cta: 'Resume' });
+    const quizLine = quizzes.taken > 0 ? ` ${quizzes.taken} ${quizzes.taken === 1 ? 'quiz' : 'quizzes'} taken · ${quizzes.avg}% average.` : ' A few minutes keeps the streak alive.';
+    updateSlides.unshift({ id: 'resume', pose: 'readingStanding', tag: 'Pick up where you stopped', title: `${resume.course} · Week ${resume.week}${resume.topic ? ` · Topic ${resume.topic}` : ''}`, body: `You stopped here.${quizLine}`, to: `/learn/${encodeURIComponent(resume.course.trim())}/week/${resume.week}${qs ? `?${qs}` : ''}`, cta: 'Resume' });
   }
   if (shown.length === 0) updateSlides.push({ id: 'enroll', pose: 'peeking', tag: 'Start here', title: 'Add your courses', body: 'Find your department’s courses and the notes appear on Home.', to: '/courses/find', cta: 'Find courses' });
   if (needsMatric && (profile?.role || 'student') === 'student') {
@@ -815,6 +771,25 @@ export default function HomeRoute() {
     const f = FACTS[new Date().getDate() % FACTS.length];
     updateSlides.push({ id: 'fact', pose: 'chairRelax', tag: f.tag, title: 'Did you know?', body: f.text });
   }
+  // Figma S14: Compulsory and Electives groups (from the class course sheet);
+  // anything else the student takes (carryovers, other levels) under Other
+  // courses. With no sheet for their class, one plain list as before.
+  const groups: { key: string; label: string; count: string; courses: string[] }[] = (() => {
+    const all = shown.map((c) => c.course.trim());
+    if (!kinds || (!kinds.compulsory.length && !kinds.electives.length)) return [{ key: 'all', label: '', count: '', courses: all }];
+    const norm = (c: string) => c.toUpperCase().replace(/\s+/g, ' ').trim();
+    const comp = new Set(kinds.compulsory.map(norm));
+    const elec = new Set(kinds.electives.map(norm));
+    const c1 = all.filter((c) => comp.has(norm(c)));
+    const c2 = all.filter((c) => !comp.has(norm(c)) && elec.has(norm(c)));
+    const c3 = all.filter((c) => !comp.has(norm(c)) && !elec.has(norm(c)));
+    const n = (k: number) => `${k} ${k === 1 ? 'course' : 'courses'}`;
+    return [
+      { key: 'compulsory', label: 'Compulsory', count: n(c1.length), courses: c1 },
+      { key: 'electives', label: 'Electives', count: kinds.offered ? `${c2.length} of ${kinds.offered} picked` : `${c2.length} picked`, courses: c2 },
+      { key: 'other', label: 'Other courses', count: n(c3.length), courses: c3 },
+    ].filter((g) => g.courses.length || (g.key === 'electives' && kinds.offered > 0));
+  })();
   return (
     <div style={{ maxWidth: 'var(--shell, 480px)', margin: '0 auto', paddingBottom: 80 }}>
       {streakShow > 0 && <StreakScreen streak={streakShow} resume={resume} onClose={() => setStreakShow(0)} />}
@@ -822,6 +797,11 @@ export default function HomeRoute() {
       {/* Review 4: XP and streak sit in the header; the stats card is gone
           (the course count is the list itself). */}
       <HomeHero profile={profile!} firstName={firstName} showCgpa={CGPA_TARGET && profile?.role === 'student'} stats={{ xp, streak }} />
+
+      {/* Figma S14: the update slides sit right under the header (Resume first). */}
+      <div style={{ marginTop: 16 }}>
+        <UpdatesSlider slides={updateSlides} />
+      </div>
 
       {profile?.role === 'student' && <WelcomeBack firstName={firstName} resume={resume} />}
 
@@ -833,7 +813,7 @@ export default function HomeRoute() {
       <LiveWire allowSend={false} countdown={false} />
 
       {pendingReq && (
-        <div style={{ margin: '0 16px 12px', background: 'var(--u-warn-tint)', border: '1px solid #fde68a', borderRadius: 12, padding: 16 }}>
+        <div style={{ margin: '0 16px 12px', background: 'var(--u-warn-tint)', border: '1px solid var(--border)', borderRadius: 12, padding: 16 }}>
           <div style={{ fontWeight: 800, fontSize: 15 }}>
             Welcome{profile?.first_name ? `, ${profile.first_name}` : ''} — your {pendingReq.role} application is with the admin
           </div>
@@ -856,81 +836,85 @@ export default function HomeRoute() {
         <OversightCard platform={platform} activity={activity} mainAdmin={profile?.role === 'admin'} />
       )}
 
-      <div style={{ margin: '16px 16px 0', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <h2 style={{ fontFamily: 'var(--fd)', fontWeight: 800 }}>Your Courses</h2>
-        <Link to="/courses/find" style={{ fontSize: 13, color: 'var(--u-good)', fontWeight: 700, textDecoration: 'none', display: 'flex', gap: 4, alignItems: 'center' }}>
-          Manage courses <ChevronRight size={14} />
-        </Link>
+      <div style={{ margin: '16px 16px 0', paddingTop: 8, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <h2 style={{ fontFamily: 'var(--fd)', fontWeight: 900, fontSize: 24 }}>Your courses</h2>
+        <Link to="/courses/find" style={{ fontSize: 12, color: 'var(--u-good)', fontWeight: 800, textDecoration: 'none' }}>Manage ›</Link>
       </div>
-      {/* Every course card the same size: each row as tall as the tallest card. */}
-      <div style={{ margin: '12px 16px', display: 'grid', gridTemplateColumns: shown.length ? 'repeat(auto-fill, minmax(150px, 1fr))' : '1fr', gridAutoRows: shown.length ? '1fr' : undefined, gap: 10 }}>
-        {shown.length === 0 ? (
-          <div style={{ padding: 24, textAlign: 'center', color: 'var(--text2)', background: 'var(--surface)', border: '2px solid var(--border)', borderRadius: 16 }}>
-            <BoxBoy pose="peeking" width={77} />
-            <div style={{ marginTop: 8 }}>No courses yet. Add the ones you're taking this semester.</div>
-            <Link to="/courses/find" style={{ display: 'inline-block', marginTop: 12, padding: '10px 22px', background: 'var(--u-amber)', color: 'var(--u-black)', borderRadius: 9999, textDecoration: 'none', fontWeight: 800, borderBottom: '4px solid #c69a1a' }}>
-              Explore courses to enroll
-            </Link>
-          </div>
-        ) : (
-          <>
-          {/* Review 4: the first card carries what used to sit above the
-              courses: where you stopped, today's goal and the quiz average. */}
-          {profile?.role === 'student' && <PickUpCard resume={resume} quizzes={quizzes} />}
-          {shown.map((c, i) => {
-            const key = c.course.toUpperCase().trim();
-            const meta = catalog[key];
-            const levels = meta?.levels || [];
-            return (
-              <CourseCard
-                key={c.course}
-                index={i}
-                course={c.course.trim()}
-                title={meta?.title || ''}
-                staff={(meta?.staff || []).slice(0, 3)}
-                // PRIORITY: a course from another level (carryover or elective).
-                priority={!!profile?.level && levels.length > 0 && !levels.includes(profile.level)}
-                semWeek={semesterWeekOf(profile?.semester_start, profile?.semester_weeks)}
-              />
-            );
-          })}
-          </>
-        )}
-      </div>
-
-      {/* Review 4: games and revision sit under the courses as two half tiles. */}
-      {profile?.role === 'student' && shown.length > 0 && (
-        <div style={{ margin: '4px 16px 12px', display: 'grid', gridTemplateColumns: courses.some((c) => c.topics > 0) ? '1fr 1fr' : '1fr', gap: 10 }}>
-          <Link to={ROUTES.dailyWord} aria-label="Term of the Day: guess today's key term in 6 tries" style={{ display: 'flex', flexDirection: 'column', gap: 8, background: 'var(--u-black)', borderRadius: 14, padding: 12, color: '#fff', textDecoration: 'none', minWidth: 0 }}>
-            <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-              <TermTiles size={10} />
-              <span style={{ padding: '3px 10px', borderRadius: 9999, background: 'var(--u-amber)', color: 'var(--u-black)', fontWeight: 800, fontSize: 11 }}>Play</span>
-            </span>
-            <span style={{ fontWeight: 800, fontSize: 14 }}>Term of the Day</span>
-            <span style={{ fontSize: 11, color: 'rgba(255,255,255,.7)', lineHeight: 1.35 }}>Today's key term in 6 tries</span>
+      {shown.length === 0 ? (
+        <div style={{ margin: '12px 16px', padding: 24, textAlign: 'center', color: 'var(--text2)', background: 'var(--surface)', border: '2px solid var(--border)', borderRadius: 16 }}>
+          <BoxBoy pose="peeking" width={77} />
+          <div style={{ marginTop: 8 }}>No courses yet. Add the ones you're taking this semester.</div>
+          <Link to="/courses/find" style={{ display: 'inline-block', marginTop: 12, padding: '10px 22px', background: 'var(--u-amber)', color: 'var(--u-black)', borderRadius: 9999, textDecoration: 'none', fontWeight: 800, borderBottom: '4px solid #c69a1a' }}>
+            Explore courses to enroll
           </Link>
+        </div>
+      ) : (
+        groups.map((g) => (
+          <section key={g.key} aria-label={g.label || 'Your courses'} style={{ margin: '12px 16px 0' }}>
+            {g.label && (
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingTop: 4, marginBottom: 8 }}>
+                <span style={{ display: 'flex', alignItems: 'baseline', gap: 8, fontSize: 12 }}>
+                  <span style={{ fontWeight: 900, letterSpacing: 1, textTransform: 'uppercase' }}>{g.label}</span>
+                  <span style={{ color: 'var(--text2)', fontWeight: 700 }}>{g.count}</span>
+                </span>
+                {g.key === 'electives' && <Link to="/courses/find" style={{ fontSize: 12, color: 'var(--u-good)', fontWeight: 800, textDecoration: 'none' }}>Change ›</Link>}
+              </div>
+            )}
+            {/* Two columns; every card in a row as tall as the tallest. */}
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gridAutoRows: '1fr', gap: 8 }}>
+              {g.courses.map((course, i) => {
+                const meta = catalog[course.toUpperCase().trim()];
+                const levels = meta?.levels || [];
+                return (
+                  <CourseCard
+                    key={course}
+                    index={i}
+                    course={course}
+                    title={meta?.title || ''}
+                    staff={(meta?.staff || []).slice(0, 3)}
+                    // PRIORITY: another level's course, when there are no groups to say so.
+                    priority={!g.label && !!profile?.level && levels.length > 0 && !levels.includes(profile.level)}
+                  />
+                );
+              })}
+            </div>
+          </section>
+        ))
+      )}
+
+      {/* Figma S14: Daily goal and Term of the Day as two half tiles under the courses. */}
+      {profile?.role === 'student' && shown.length > 0 && (
+        <div style={{ margin: '16px 16px 0', display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+          <DailyGoal tile />
+          <Link to={ROUTES.dailyWord} aria-label="Term of the Day: guess today's key term in 6 tries" style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 10, background: 'var(--u-black)', border: '1px solid var(--border)', borderRadius: 20, padding: 16, color: 'var(--u-on-dark)', textDecoration: 'none', minWidth: 0 }}>
+            <TermTiles size={16} />
+            <span style={{ fontWeight: 800, fontSize: 16 }}>Term of the Day</span>
+            <span style={{ fontSize: 12, color: 'var(--u-on-dark-2)', marginTop: -6 }}>Guess it in 6 tries</span>
+            <span style={{ marginTop: 'auto', padding: '6px 16px', borderRadius: 9999, background: 'var(--u-amber)', color: 'var(--u-black)', fontWeight: 900, fontSize: 15 }}>Play ›</span>
+          </Link>
+        </div>
+      )}
+      {/* Kept from before S14: Revise (once a topic is finished) and every game. */}
+      {profile?.role === 'student' && shown.length > 0 && (
+        <div style={{ margin: '12px 16px 0', display: 'flex', gap: 8 }}>
           {courses.some((c) => c.topics > 0) && (
-            <Link to="/revision" style={{ display: 'flex', flexDirection: 'column', gap: 8, background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 14, padding: 12, color: 'var(--text)', textDecoration: 'none', minWidth: 0 }}>
-              <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                <img src={myPersonaImg} alt="" width={28} height={28} loading="lazy" style={{ width: 28, height: 28, borderRadius: '50%' }} />
-                <RotateCcw size={16} color="var(--u-good)" />
+            <Link to="/revision" style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: 10, background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 16, padding: '10px 12px', color: 'var(--text)', textDecoration: 'none' }}>
+              <img src={myPersonaImg} alt="" width={28} height={28} loading="lazy" style={{ width: 28, height: 28, borderRadius: '50%', flexShrink: 0 }} />
+              <span style={{ flex: 1, minWidth: 0 }}>
+                <span style={{ display: 'block', fontWeight: 800, fontSize: 14 }}>Revise</span>
+                <span style={{ display: 'block', fontSize: 11, color: 'var(--text2)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>Quick recall cards from finished topics</span>
               </span>
-              <span style={{ fontWeight: 800, fontSize: 14 }}>Revise</span>
-              <span style={{ fontSize: 11, color: 'var(--text2)', lineHeight: 1.35 }}>Quick recall cards from finished topics</span>
+              <RotateCcw size={16} color="var(--u-good)" />
             </Link>
           )}
-        </div>
-      )}
-      {profile?.role === 'student' && shown.length > 0 && (
-        <div style={{ margin: '-4px 16px 12px', textAlign: 'center' }}>
-          <Link to={ROUTES.games} style={{ fontSize: 12, fontWeight: 700, color: 'var(--u-good)', textDecoration: 'none' }}>All games</Link>
+          <Link to={ROUTES.games} style={{ flexShrink: 0, display: 'flex', alignItems: 'center', gap: 4, background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 16, padding: '10px 14px', color: 'var(--u-good)', fontWeight: 800, fontSize: 13, textDecoration: 'none' }}>
+            All games <ChevronRight size={14} />
+          </Link>
         </div>
       )}
 
-      {/* Updates: guide, matric, pass, class notices, finish your profile, a fact. */}
-      <UpdatesSlider slides={updateSlides} />
       {/* Courses kept on the phone: automatic on Wi-Fi, asks on mobile data (hidden otherwise). */}
-      {profile?.role === 'student' && <OfflineSaver courses={shown.map((c) => c.course)} />}
+      {profile?.role === 'student' && <div style={{ marginTop: 12 }}><OfflineSaver courses={shown.map((c) => c.course)} /></div>}
       {confirmUnenroll && (
         <ConfirmModal
           title={`Remove ${confirmUnenroll}?`}

@@ -5,6 +5,23 @@ All notable changes to Unify Learn.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.56.0] - 2026-12-22
+
+Student Home follows the Figma design (S14 · Home v4), in the app's own fonts and colours.
+
+### Changed
+- Home order: header, then the update slides, then Your courses, then Daily goal and Term of the Day.
+- "Pick up where you stopped" is now the first slide (with the quiz average) instead of a card above the courses.
+- Header: the local greeting sits as a quiet line above the name; the level line uses the department code ("400 Level · ECE · Engineering"); chips read "2 days" and "240 XP"; Box Boy stands in a ring at the bottom right.
+- Course cards: code, title on two lines, the lecturer (photo or initials), a progress bar and where you are ("All caught up", "Read to Wk 2", "Not started", "No notes yet"). No longer forced square.
+- Daily goal is a half tile beside Term of the Day ("3 of 10 XP · Light", Change ›). Revise and All games stay, as one row below.
+- "Save your courses for offline use" is a slim dashed row with Save on the right.
+
+### Added
+- Courses grouped as Compulsory, Electives ("2 of 3 picked", Change ›) and Other courses, from the faculty course sheet. With no sheet for the class, one list as before.
+- Course card tags: "Class today" (a class on today's timetable, not cancelled) and "New notes" (published in the past week and since the student last opened the course).
+- API: `GET /v1/my-courses/kinds`; `GET /v1/my-progress/summary` also returns `readTo`, `newAt` and `classToday` per course. No database migration.
+
 ## [2.55.0] - 2026-12-22
 
 Contributors can no longer get stuck before publishing. The 2.50 review is the foundation again.

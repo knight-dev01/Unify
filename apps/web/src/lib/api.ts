@@ -966,8 +966,11 @@ export const api = {
     apiDownload(`/v1/attendance/sessions/${sessionId}/register.csv`, `${course.replace(/\s+/g, '')}-register.csv`),
   // Learning (S23–S36)
   // Topics done / published for several courses in one request (Home's cards).
+  // readTo / newAt / classToday arrive from API 2.56.0 on (Home's S14 cards).
   progressSummary: (courses: string[]) =>
-    apiFetch<{ courses: Record<string, { done: number; topics: number }> }>(`/v1/my-progress/summary?courses=${encodeURIComponent(courses.join(','))}`),
+    apiFetch<{ courses: Record<string, { done: number; topics: number; readTo?: number; newAt?: string | null; classToday?: boolean }> }>(`/v1/my-progress/summary?courses=${encodeURIComponent(courses.join(','))}`),
+  // Home's course groups: compulsory, electives, and how many electives the class offers.
+  courseKinds: () => apiFetch<{ compulsory: string[]; electives: string[]; offered: number }>('/v1/my-courses/kinds'),
   myCourseProgress: (course: string) =>
     apiFetch<{ course: string; lecturers?: { id: string; name: string }[]; namedLecturers?: string[]; weeks: { week: number; title: string; topics: number; topicTitles: string[]; done: number; quiz: { best: number; total: number; attempts: number } | null; hasQuiz: boolean }[] }>(`/v1/courses/${encodeURIComponent(course)}/my-progress`),
   learnActivity: (days = 35) => apiFetch<{ days: { date: string; xp: number }[]; active?: string[]; frozen?: string[]; streak: number; longest: number }>(`/v1/learn/activity?days=${days}`),

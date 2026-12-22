@@ -1,6 +1,7 @@
 import { DetailSkeleton } from '../components/Skeletons';
 import { toastError } from '../lib/toast';
 import { useEffect, useState } from 'react';
+import { markCourseSeen } from '../lib/courseSeen';
 import { ProgressBar } from '../components/redesign/ui';
 import { Link, Navigate, useParams, useSearchParams } from 'react-router-dom';
 import { ChevronRight, ExternalLink, FileText } from 'lucide-react';
@@ -34,6 +35,8 @@ export default function CourseDetailRoute() {
   // "No course selected" bug: the link was right, the read was wrong).
   const { courseCode: code = '' } = useParams();
   const [searchParams] = useSearchParams();
+  // Home's "New notes" tag clears once the course is opened.
+  useEffect(() => { if (code.trim()) markCourseSeen(code.trim()); }, [code]);
   // React Router already URL-decodes params — never decode again here
   // (a stray % once crashed this screen). Trimmed for lookups, but the
   // empty-guard tests the RAW param: a whitespace code is "present but
