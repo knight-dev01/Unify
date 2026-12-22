@@ -1,4 +1,4 @@
-import { Check, Pencil, RotateCw } from 'lucide-react';
+import { Check, Pencil, Plus, RotateCw } from 'lucide-react';
 import { TopicSlice } from '../../../components/TopicSlice';
 import { MathPlain, MathText } from '../../../components/MathText';
 import type { UnifyNote } from '../../../types/note';
@@ -52,6 +52,9 @@ export function ReviewSection({
   onMarkReviewed,
   onTapBlock,
   onAddBlock,
+  onAddCheck,
+  addingCheck,
+  onKeepAll,
 }: {
   note: UnifyNote;
   section: SectionInfo;
@@ -65,9 +68,15 @@ export function ReviewSection({
   onMarkReviewed: () => void;
   onTapBlock: (ti: number, si: number, bi: number) => void;
   onAddBlock: (ti: number, si: number, index: number) => void;
+  /** Add a question to this section's check: blank (opens the editor) or written by the AI. */
+  onAddCheck?: (ai: boolean) => void;
+  addingCheck?: boolean;
+  /** Keep every question in this section at once. */
+  onKeepAll?: () => void;
 }) {
   const topic = note.topics[section.ti];
   const n = section.checks.length;
+  const unkept = section.checks.filter((c) => !kept[c.key]).length;
   return (
     <div>
       <div className="rv-sec-tools">
@@ -93,7 +102,11 @@ export function ReviewSection({
           const q = c.q;
           return (
             <div key={c.key} className="sc-q">
-              <div className="sc-q-text"><MathPlain text={`${i + 1}. ${q.question}`} inline /></div>
+              {q.question.trim() ? (
+                <div className="sc-q-text"><MathPlain text={`${i + 1}. ${q.question}`} inline /></div>
+              ) : (
+                <div className="sc-q-text">{i + 1}. <span className="rv-hint">Empty question. Regenerate or edit it; left empty, it's dropped when you publish.</span></div>
+              )}
               {q.type === 'mcq' && (
                 <div className="sc-opts">
                   {q.options.map((o, oi) => (
@@ -121,7 +134,26 @@ export function ReviewSection({
             </div>
           );
         })}
-        {!n && <p className="rv-hint">No questions in this section yet. Add them in the editor, or mark it reviewed.</p>}
+        {!n && <p className="rv-hint">No questions in this section yet. Add one below, or mark the section reviewed.</p>}
+        {(onAddCheck || (onKeepAll && unkept > 1)) && (
+          <div className="rv-actions" style={{ marginTop: 10 }}>
+            {onKeepAll && unkept > 1 && (
+              <button type="button" className="rv-pill rv-pill--keep" onClick={onKeepAll}>
+                <Check size={13} strokeWidth={3} aria-hidden="true" /> Keep all {unkept}
+              </button>
+            )}
+            {onAddCheck && (
+              <>
+                <button type="button" className="rv-pill" onClick={() => onAddCheck(false)} disabled={addingCheck}>
+                  <Plus size={12} aria-hidden="true" /> Add a question
+                </button>
+                <button type="button" className="rv-pill" onClick={() => onAddCheck(true)} disabled={addingCheck} aria-busy={addingCheck}>
+                  <RotateCw size={12} aria-hidden="true" className={addingCheck ? 'rv-spin' : undefined} /> {addingCheck ? 'Writing…' : 'Write one with AI'}
+                </button>
+              </>
+            )}
+          </div>
+        )}
         {ready ? (
           <div className="rv-ready"><Check size={14} strokeWidth={3} /> Section ready</div>
         ) : (

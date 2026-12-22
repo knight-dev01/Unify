@@ -1,3 +1,4 @@
+import { Check, Plus, RotateCw } from 'lucide-react';
 import type { UnifyNote } from '../../../types/note';
 import { MathPlain } from '../../../components/MathText';
 import { eoqKey, passLabel } from './model';
@@ -38,6 +39,9 @@ export function ReviewAssessment({
   onEditEoq,
   onRegenEoq,
   regenKey,
+  onAddEoq,
+  addingEoq,
+  onKeepAll,
 }: {
   note: UnifyNote;
   kept: Record<string, boolean>;
@@ -46,8 +50,13 @@ export function ReviewAssessment({
   onEditEoq: (qi: number) => void;
   onRegenEoq?: (qi: number) => void;
   regenKey?: string | null;
+  /** Add an assessment question: blank (opens the editor) or written by the AI. */
+  onAddEoq?: (ai: boolean) => void;
+  addingEoq?: boolean;
+  onKeepAll?: () => void;
 }) {
   const qs = note.eoq.questions;
+  const unkept = unkeptEoq(note, kept).length;
   return (
     <div>
       <h1 className="rv-h1">Week {note.week} Assessment</h1>
@@ -78,7 +87,24 @@ export function ReviewAssessment({
             </div>
           );
         })}
-        {qs.length === 0 && <div className="rv-qcard rv-hint" style={{ textAlign: 'center' }}>No assessment questions yet. Add them in the editor.</div>}
+        {qs.length === 0 && <div className="rv-qcard rv-hint" style={{ textAlign: 'center' }}>No assessment questions yet. Add one below, or let the AI write some.</div>}
+        <div className="rv-actions" style={{ justifyContent: 'center' }}>
+          {onKeepAll && unkept > 1 && (
+            <button type="button" className="rv-pill rv-pill--keep" onClick={onKeepAll}>
+              <Check size={13} strokeWidth={3} aria-hidden="true" /> Keep all {unkept}
+            </button>
+          )}
+          {onAddEoq && (
+            <>
+              <button type="button" className="rv-pill" onClick={() => onAddEoq(false)} disabled={addingEoq}>
+                <Plus size={12} aria-hidden="true" /> Add a question
+              </button>
+              <button type="button" className="rv-pill" onClick={() => onAddEoq(true)} disabled={addingEoq} aria-busy={addingEoq}>
+                <RotateCw size={12} aria-hidden="true" className={addingEoq ? 'rv-spin' : undefined} /> {addingEoq ? 'Writing…' : 'Write one with AI'}
+              </button>
+            </>
+          )}
+        </div>
       </div>
     </div>
   );

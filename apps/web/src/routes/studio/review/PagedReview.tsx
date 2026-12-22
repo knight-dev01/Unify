@@ -4,7 +4,7 @@ import { ReviewOverview } from './Overview';
 import { ReviewSection } from './SectionPage';
 import { ReviewStudentSection } from './StudentSection';
 import { ReviewAssessment, unkeptEoq } from './Assessment';
-import { deriveReviewSections, isAssessmentReady, isSectionReady } from './model';
+import { deriveReviewSections, eoqKey, isAssessmentReady, isSectionReady } from './model';
 import type { UnifyNote } from '../../../types/note';
 
 export type ReviewPage = 'overview' | number | 'assessment';
@@ -33,6 +33,10 @@ export function PagedReview({
   onRegenCheck,
   onRegenEoq,
   regenKey,
+  onAddCheck,
+  onAddEoq,
+  addingKey,
+  onKeepMany,
 }: {
   note: UnifyNote;
   page: ReviewPage;
@@ -54,6 +58,11 @@ export function PagedReview({
   onRegenCheck?: (ti: number, si: number, qi: number) => void;
   onRegenEoq?: (qi: number) => void;
   regenKey?: string | null;
+  onAddCheck?: (ti: number, ai: boolean) => void;
+  onAddEoq?: (ai: boolean) => void;
+  /** 'c:<ti>' or 'e' while the AI writes a new question. */
+  addingKey?: string | null;
+  onKeepMany?: (keys: string[]) => void;
 }) {
   // Each page opens at its top, like turning to a new page.
   useEffect(() => {
@@ -62,16 +71,19 @@ export function PagedReview({
   const sections = deriveReviewSections(note);
   const ready = sections.map((s) => isSectionReady(s, kept, reviewedTopics));
   const assessmentReady = isAssessmentReady(note, kept);
-  const allReady = ready.every(Boolean) && assessmentReady;
   const lastIdx = sections.length - 1;
   const sectionsLeft = ready.filter((r) => !r).length;
+  // First page with something left to do, for "Go to what's left".
+  const firstLeft: ReviewPage | null = ready.indexOf(false) >= 0 ? ready.indexOf(false) : !assessmentReady ? 'assessment' : null;
 
   const shellSections = sections.map((s) => ({ ti: s.ti, title: s.title }));
   const jump = (p: ReviewPage) => {
     onStudentView(false);
     onPage(p);
   };
-  const publish = () => { if (allReady && !publishing) onPublish(); };
+  // Never lock the contributor in: Publish always leads on to "Ready to publish?"
+  // (its own checks); the footer still says what is left.
+  const publish = () => { if (!publishing) onPublish(); };
   const publishLabel = publishing ? 'Publishing…' : 'Publish week';
 
   // A stored page can outlive the topics (sections deleted in the editor):
@@ -105,8 +117,10 @@ export function PagedReview({
         footer={{
           note: leftNote,
           even: true,
-          back: { label: sections.length ? 'Start Section 1' : 'Open assessment', chevron: false, onClick: () => onPage(sections.length ? 0 : 'assessment') },
-          next: { label: publishLabel, onClick: publish, disabled: !allReady || publishing },
+          back: firstLeft !== null
+            ? { label: "Go to what's left", chevron: false, onClick: () => onPage(firstLeft) }
+            : { label: sections.length ? 'Start Section 1' : 'Open assessment', chevron: false, onClick: () => onPage(sections.length ? 0 : 'assessment') },
+          next: { label: publishLabel, onClick: publish, disabled: publishing },
         }}
       >
         <ReviewOverview
@@ -136,10 +150,14 @@ export function PagedReview({
         footer={{
           note: footNote,
           back: { label: sections.length ? `Section ${sections.length}` : 'Overview', onClick: () => onPage(sections.length ? lastIdx : 'overview') },
-          next: { label: publishLabel, onClick: publish, disabled: !allReady || publishing },
+          next: { label: publishLabel, onClick: publish, disabled: publishing },
         }}
       >
-        <ReviewAssessment note={note} kept={kept} sectionCount={sections.length} onKeep={onKeep} onEditEoq={onEditEoq} onRegenEoq={onRegenEoq} regenKey={regenKey} />
+        <ReviewAssessment
+          note={note} kept={kept} sectionCount={sections.length} onKeep={onKeep} onEditEoq={onEditEoq} onRegenEoq={onRegenEoq} regenKey={regenKey}
+          onAddEoq={onAddEoq} addingEoq={addingKey === 'e'}
+          onKeepAll={onKeepMany ? () => onKeepMany(note.eoq.questions.map((q) => eoqKey(q.number, q.question))) : undefined}
+        />
       </ReviewShell>
     );
   }
@@ -169,6 +187,9 @@ export function PagedReview({
           onTapBlock={onTapBlock}
           onAddBlock={onAddBlock}
           onMarkReviewed={() => onMarkReviewed(s.number)}
+          onAddCheck={onAddCheck ? (ai) => onAddCheck(s.ti, ai) : undefined}
+          addingCheck={addingKey === `c:${s.ti}`}
+          onKeepAll={onKeepMany ? () => onKeepMany(s.checks.map((c) => c.key)) : undefined}
         />
       )}
     </ReviewShell>
