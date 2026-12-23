@@ -4,7 +4,7 @@ import { CGPA_TARGET } from '../lib/features';
 import { useEffect, useMemo, useState } from 'react';
 import { ProgressBar } from '../components/redesign/ui';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
-import { BookOpen, ChevronRight, Trash2, MessageCircle, RotateCcw } from 'lucide-react';
+import { BookOpen, ChevronRight, Trash2, RotateCcw } from 'lucide-react';
 import { hasNewNotes } from '../lib/courseSeen';
 import { TermTiles } from '../components/GameIcons';
 import DailyGoal from '../components/DailyGoal';
@@ -25,6 +25,7 @@ import { HomeHero } from '../components/redesign/HomeHero';
 import { useClassListReady } from '../lib/classListReady';
 import { contributorNeedsWelcome } from './contributor-welcome';
 import LecturerDashboard from './lecturer-dashboard';
+import { ContributorCourses, CourseKitCard, HowStudioWorks } from '../components/ContributorHome';
 import { ROUTES } from '../lib/routes';
 import { UpdatesSlider, type UpdateSlide } from '../components/redesign/UpdatesSlider';
 import { FACTS } from '../lib/naija';
@@ -193,14 +194,14 @@ function CourseCard({ index, course, title, staff, priority }: {
 
 // C01 for authors: the next week to write in each course (with the lecturer's
 // materials for it, when they've shared some) and open student reports.
-function AuthorNextUp({ courses }: { courses: string[] }) {
+function AuthorNextUp({ courses, reportsOnly = false }: { courses: string[]; reportsOnly?: boolean }) {
   const [rows, setRows] = useState<{ course: string; next: number; material: string }[]>([]);
   const [reports, setReports] = useState<{ course: string; week: number; topic: string; text: string; reason: string }[]>([]);
   useEffect(() => {
     let gone = false;
     (async () => {
       const out: { course: string; next: number; material: string }[] = [];
-      for (const c of courses.slice(0, 4)) {
+      for (const c of reportsOnly ? [] : courses.slice(0, 4)) {
         try {
           const [w, m] = await Promise.all([api.courseWeeks(c), api.materials(c).catch(() => ({ materials: [] as { week: number; title: string }[] }))]);
           const have = new Set(w.weeks.map((x) => x.week));
@@ -218,7 +219,7 @@ function AuthorNextUp({ courses }: { courses: string[] }) {
   if (!rows.length && !reports.length) return null;
   return (
     <div style={{ margin: '16px 16px 0', display: 'flex', flexDirection: 'column', gap: 8 }}>
-      <h2 style={{ fontFamily: 'var(--fd)', fontWeight: 800 }}>Next up</h2>
+      {!reportsOnly && <h2 style={{ fontFamily: 'var(--fd)', fontWeight: 800 }}>Next up</h2>}
       {rows.map((r) => (
         <Link key={r.course} to={`/studio?course=${encodeURIComponent(r.course)}&week=${r.next}`} style={{ padding: 12, background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 12, display: 'flex', gap: 10, alignItems: 'center', textDecoration: 'none', color: 'var(--text)' }}>
           <span style={{ flex: 1, minWidth: 0 }}>
@@ -621,12 +622,6 @@ export default function HomeRoute() {
         {isAdmin && platform && (
           <OversightCard platform={platform} activity={activity} mainAdmin={profile?.role === 'admin'} />
         )}
-        <div style={{ margin: '16px 16px 0', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <h2 style={{ fontFamily: 'var(--fd)', fontWeight: 800 }}>Published notes</h2>
-          <Link to="/browse" style={{ fontSize: 13, color: 'var(--u-good)', fontWeight: 700, textDecoration: 'none', display: 'flex', gap: 4, alignItems: 'center' }}>
-            Browse {profile?.level ? `${profile.level} ` : ''}notes <ChevronRight size={14} />
-          </Link>
-        </div>
         {/* Lecturers only: contributors don't set timetables (Review Round 2). */}
         {profile?.role === 'lecturer' ? (
           <Link to="/my-classes" style={{ margin: '12px 16px 0', padding: 14, background: 'var(--u-green)', color: 'var(--u-black)', borderRadius: 12, display: 'flex', gap: 10, alignItems: 'center', textDecoration: 'none' }}>
@@ -638,50 +633,22 @@ export default function HomeRoute() {
             <ChevronRight size={16} />
           </Link>
         ) : null}
-        {(profile?.role === 'contributor' || profile?.role === 'lecturer') && myContribs.some((c) => c.assigned) && (
-          <AuthorNextUp courses={myContribs.filter((c) => c.assigned).map((c) => c.course)} />
-        )}
+        {/* Figma "1 · Home (contributor) v3": courses in two columns, then
+            the Course kit and How Studio works (2.50 look, owner 16 Dec). */}
         {(profile?.role === 'contributor' || profile?.role === 'lecturer') && (
-          <div style={{ margin: '16px 16px 0' }}>
-            <div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
-              <h2 style={{ fontFamily: 'var(--fd)', fontWeight: 800, flex: 1 }}>My courses</h2>
-              <Link to="/messages" style={{ fontSize: 12, fontWeight: 700, color: 'var(--u-good)', textDecoration: 'none' }}>Messages{unreadMsgs ? ` · ${unreadMsgs}` : ''}</Link>
-              {profile?.role === 'contributor' && <Link to={ROUTES.contributorWelcome} style={{ fontSize: 12, fontWeight: 700, color: 'var(--u-good)', textDecoration: 'none' }}>How it works</Link>}
-            </div>
-            <div style={{ fontSize: 12, color: 'var(--text2)', marginTop: 2, lineHeight: 1.5 }}>
-              The courses an admin assigned you to write notes for ({myContribs.filter((c) => c.assigned).length} of {profile?.role === 'contributor' ? '2' : myContribs.filter((c) => c.assigned).length}). Each shows how many notes are live for students and how many of them you wrote.
-            </div>
-            <div style={{ marginTop: 8, display: 'flex', flexDirection: 'column', gap: 8 }}>
-              {myContribs.length === 0 && (
-                <div style={{ padding: 20, textAlign: 'center', color: 'var(--text2)', background: 'var(--surface)', border: '1px dashed var(--border)', borderRadius: 12, fontSize: 13 }}>
-                  No courses assigned yet. An admin assigns your courses; they show here once they do.
-                </div>
-              )}
-              {myContribs.map((c) => (
-                <div key={c.course} style={{ padding: 12, background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 12, display: 'flex', gap: 10, alignItems: 'center' }}>
-                  {c.assigned && <Link to={`/messages/${encodeURIComponent(c.course)}`} aria-label={`Messages for ${c.course}`} style={{ display: 'flex', padding: 6, borderRadius: 10, background: 'var(--u-good-tint)', color: 'var(--u-good)' }}><MessageCircle size={16} /></Link>}
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ fontWeight: 800, fontSize: 14 }}>{c.course}</div>
-                    <div style={{ fontSize: 11, color: 'var(--text2)' }}>{[c.level, (c.semester || '').replace(' Semester', '')].filter(Boolean).join(' · ') || 'Unscoped'}</div>
-                    {(c.weeksLive || 0) > 0 && (
-                      <div style={{ fontSize: 11, marginTop: 2, color: 'var(--text2)' }}>
-                        {c.weeksLive} week{c.weeksLive === 1 ? '' : 's'} live · <span style={{ color: 'var(--u-good)', fontWeight: 700 }}>{c.weeksChecked || 0} checked by a lecturer</span>
-                        {(c.weeksLive || 0) - (c.weeksChecked || 0) > 0 && <> · <span style={{ color: 'var(--u-warn-ink, #92400e)', fontWeight: 700 }}>{(c.weeksLive || 0) - (c.weeksChecked || 0)} waiting</span></>}
-                      </div>
-                    )}
-                  </div>
-                  <div style={{ textAlign: 'right', fontSize: 11, color: 'var(--text2)' }}>
-                    <div><strong style={{ color: 'var(--text)', fontSize: 14 }}>{c.totalTopics}</strong> note{c.totalTopics === 1 ? '' : 's'} live</div>
-                    <div>{c.topics} written by you{c.versions > c.topics ? ` · ${c.versions - c.topics} update${c.versions - c.topics === 1 ? '' : 's'}` : ''}</div>
-                    {c.assigned && profile?.role === 'contributor' && (
-                      <Link to={ROUTES.kit(c.course)} style={{ display: 'inline-block', marginTop: 4, fontSize: 12, fontWeight: 800, color: 'var(--u-good)', textDecoration: 'none' }}>Course kit ›</Link>
-                    )}
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
+          <ContributorCourses courses={myContribs} catalog={catalog} unreadMsgs={unreadMsgs} showGuideLink={profile?.role === 'contributor'} />
         )}
+        {(profile?.role === 'contributor' || profile?.role === 'lecturer') && myContribs.some((c) => c.assigned) && (
+          <AuthorNextUp courses={myContribs.filter((c) => c.assigned).map((c) => c.course)} reportsOnly />
+        )}
+        {profile?.role === 'contributor' && <CourseKitCard courses={myContribs.filter((c) => c.assigned).map((c) => c.course)} />}
+        {profile?.role === 'contributor' && <HowStudioWorks />}
+        <div style={{ margin: '24px 16px 0', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <h2 style={{ fontFamily: 'var(--fd)', fontWeight: 800 }}>Published notes</h2>
+          <Link to="/browse" style={{ fontSize: 13, color: 'var(--u-good)', fontWeight: 700, textDecoration: 'none', display: 'flex', gap: 4, alignItems: 'center' }}>
+            Browse {profile?.level ? `${profile.level} ` : ''}notes <ChevronRight size={14} />
+          </Link>
+        </div>
         <div style={{ margin: '12px 16px', display: 'flex', flexDirection: 'column', gap: 8 }}>
           {notes.length === 0 ? (
             <div style={{ padding: 24, textAlign: 'center', color: 'var(--text2)', background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 12 }}>

@@ -5,6 +5,19 @@ All notable changes to Unify Learn.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.57.0] - 2026-12-23
+
+Contributor Home follows the Figma design (1 · Home (contributor) v3), in the app's own fonts and colours.
+
+### Changed
+- My courses sit in two columns, like the student Home. Each card shows the course, its lecturer, weeks live out of the course's weeks with a progress bar, how many a lecturer has checked, notes live and how many you wrote, and a "Write Week N" button for the next week to write. A "Materials in" tag shows when the lecturer has shared material for that week, otherwise a "N waiting" tag shows weeks still to be checked.
+- "Next up" now only shows student reports; the next week to write is on each course card.
+- Published notes move below the new sections.
+
+### Added
+- Course kit card: the outline and practice questions for each assigned course, with what is already added ("12 weeks", "2 papers") and an Add button for the rest, plus how many are left to add.
+- How Studio works: the four steps of the Studio flow as it works today, with a link to open Studio.
+
 ## [2.56.0] - 2026-12-22
 
 Student Home follows the Figma design (S14 · Home v4), in the app's own fonts and colours.
