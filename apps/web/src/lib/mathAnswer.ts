@@ -107,7 +107,24 @@ const close = (a: number, b: number, rel = 2e-3) => Math.abs(a - b) <= Math.max(
 
 /** True when the typed expression equals one of the accepted ones. Decimal answers
  *  (0.296ρV³ for (8/27)ρV³) pass within 0.2%. */
+// Units the S31 keypad offers. Dropped from the end of an answer only when the
+// accepted answer is a plain number, so "τ = 4 s" matches 4 but "4 s" can never
+// match an expression where s is a variable.
+const UNIT_TAIL = /\s+(?:m\/s²|m\/s|m³\/s|rad\/s|N·m|kPa|kW|kg|Pa|Hz|°C|min|m²|m³|mm|cm|s|m|N|J|W|V|A|Ω|K|h)$/u;
+
+/** "τ = 4" or "y(t) = 2e^(-t)": only the part after the last "=" is the answer. */
+const answerSide = (s: string) => (s.includes('=') ? s.slice(s.lastIndexOf('=') + 1) : s).trim();
+
 export function mathsMatches(typed: string, accepted: string[]): boolean {
+  const side = answerSide(typed);
+  if (accepted.some((acc) => { try { return vars(parse(acc)).size === 0; } catch { return false; } }) && UNIT_TAIL.test(side)) {
+    const bare = side.replace(UNIT_TAIL, '');
+    if (bare && matchesParsed(bare, accepted.filter((acc) => { try { return vars(parse(acc)).size === 0; } catch { return false; } }))) return true;
+  }
+  return matchesParsed(side, accepted);
+}
+
+function matchesParsed(typed: string, accepted: string[]): boolean {
   let a: Node;
   try { a = parse(typed); } catch { return false; }
   for (const acc of accepted) {

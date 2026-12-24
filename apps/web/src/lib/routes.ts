@@ -38,7 +38,7 @@ export const ROUTES = {
   kit: (code: string) => `/studio/kit/${encodeURIComponent(code)}`,
   kitOutline: (code: string) => `/studio/kit/${encodeURIComponent(code)}/outline`,
   kitPaper: (code: string) => `/studio/kit/${encodeURIComponent(code)}/papers`,
-  kitPack: (code: string, packId: string) => `/studio/kit/${encodeURIComponent(code)}/packs/${encodeURIComponent(packId)}`,
+  kitPack: (code: string, packId: string, q?: number) => `/studio/kit/${encodeURIComponent(code)}/packs/${encodeURIComponent(packId)}${q !== undefined ? `?q=${q + 1}` : ''}`,
   pastQuestions: (code: string) => `/practice/past/${encodeURIComponent(code)}`,
   practiceHome: (code: string) => `/practice/${encodeURIComponent(code)}`,
   browse: '/browse',

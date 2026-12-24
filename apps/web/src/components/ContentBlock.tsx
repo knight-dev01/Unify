@@ -1,5 +1,5 @@
 import type { ContentBlock } from '../types/note';
-import Formula from './Formula';
+import Formula, { escHtml } from './Formula';
 import { MathText, MathPlain } from './MathText';
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { SketchView } from './Sketch';
@@ -44,16 +44,14 @@ export function ContentBlockView({ block, fig }: { block: ContentBlock; fig?: nu
   switch (block.type) {
     case 'paragraph':
       return <MathText html={block.text} />;
-    case 'bullets':
-      return (
-        <ul>
-          {block.items.map((li, i) => (
-            <li key={i}>
-              <MathText html={li} />
-            </li>
-          ))}
-        </ul>
-      );
+    case 'bullets': {
+      const items = block.items.map((li, i) => (
+        <li key={i}>
+          <MathText html={li} />
+        </li>
+      ));
+      return block.ordered ? <ol>{items}</ol> : <ul>{items}</ul>;
+    }
     case 'symbol': {
       // BUG-011: the symbol is math (often raw LaTeX like \alpha) — render
       // it through Formula (KaTeX), never as raw text running into the name.
@@ -87,15 +85,45 @@ export function ContentBlockView({ block, fig }: { block: ContentBlock; fig?: nu
           )}
         </div>
       );
-    case 'insight':
+    case 'insight': {
+      // Escape everything, then allow back only bold, italics and line breaks.
+      const safe = escHtml(block.text || '')
+        .replace(/&lt;(\/?)(strong|b|em|i)&gt;/gi, '<$1$2>')
+        .replace(/&lt;br\s*\/?&gt;/gi, '<br>')
+        .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+      const label = block.kind === 'definition' ? 'Definition' : block.kind === 'note' ? block.label?.trim() || 'Take note' : 'Key Insight';
       return (
-        <div className="insight-box">
-          <div className="i-label">Key Insight</div>
+        <div className={block.kind === 'note' ? 'insight-box note-box' : block.kind === 'definition' ? 'insight-box def-box' : 'insight-box'}>
+          <div className="i-label">{label}</div>
+          {block.kind === 'definition' && block.label?.trim() ? <div className="def-term"><MathPlain text={block.label} inline /></div> : null}
           <p>
-            <MathPlain text={block.text} />
+            <MathText html={safe} inline />
           </p>
         </div>
       );
+    }
+    case 'table': {
+      const cell = (t: string) => <MathPlain text={t} inline />;
+      return (
+        <figure className="table-wrap" style={{ margin: 0 }}>
+          <div style={{ overflowX: 'auto', border: '1px solid var(--border)', borderRadius: 12, background: 'var(--surface)' }}>
+            <table className="note-table">
+              {block.headers.some((h) => h.trim()) && (
+                <thead>
+                  <tr>{block.headers.map((h, i) => <th key={i}>{cell(h)}</th>)}</tr>
+                </thead>
+              )}
+              <tbody>
+                {block.rows.map((r, ri) => (
+                  <tr key={ri}>{r.map((c, ci) => <td key={ci}>{cell(c)}</td>)}</tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {block.caption?.trim() && <figcaption className="d-caption" style={{ marginTop: 6 }}>{block.caption}</figcaption>}
+        </figure>
+      );
+    }
     case 'analogy':
       return (
         <div className="analogy-box">

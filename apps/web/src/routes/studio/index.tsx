@@ -4,7 +4,7 @@ import { dropBlankQuestions, dropBlankTopicQuestions } from '../../lib/blankQues
 import { ProgressBar } from '../../components/redesign/ui';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { ROUTES } from '../../lib/routes';
-import { ArrowRight, Check, X, ChevronDown, FileText, ExternalLink, AlertTriangle, Sparkles, PenLine, Bot } from 'lucide-react';
+import { ArrowRight, Check, X, ChevronDown, FileText, ExternalLink, AlertTriangle, Sparkles, PenLine, Bot, Clock, Eye } from 'lucide-react';
 import BackButton from '../../components/BackButton';
 import Drop from '../../components/Drop';
 import Flash from '../../components/Flash';
@@ -24,23 +24,35 @@ import { PagedReview, type ReviewPage } from './review/PagedReview';
 import { PublishGate } from './review/Gate';
 import { TextSheet } from './review/TextSheet';
 import { FormulaSheet, type SymbolRow } from './review/FormulaSheet';
-import { QuestionSheet } from './review/QuestionSheet';
-import { AddBlockSheet } from './review/AddBlockSheet';
-import { SectionsSheet } from './review/SectionsSheet';
-import { FigureSheet } from './review/FigureSheet';
+import { QuestionSheet, draftFromCheck, draftFromEoq, checkFromDraft, eoqFromDraft, eoqAsCheck, checkIntoEoq, type RegenDirection } from './review/QuestionSheet';
+import { AddBlockSheet, type AddKind } from './review/AddBlockSheet';
+import { SectionsPage } from './review/SectionsPage';
+import { FigurePage } from './review/FigurePage';
+import { CalloutSheet } from './review/CalloutSheet';
+import { BlockOptionsSheet, type BlockAction } from './review/BlockOptionsSheet';
+import { useUndo, UndoBar } from './review/Sheet';
+import type { SourceDoc } from './review/source';
 import {
   blankBlock, blockPosition, deleteCheckQuestion, getBlock, insertBlock,
   moveSubtopic, addTopic as addSectionTopic, renameTopic,
   setBlock, setCheckQuestion, setFormulaWithSymbols, symbolsAfter,
+  getCheckQuestion, addCheckQuestion, moveBlock, duplicateBlock, removeBlock,
+  moveBlockToSection, BLOCK_LABEL, blockName,
 } from './review/blocks';
-import { MinCourseCard, MinWeekGrid, MinSteps, MinBack, MinBuilding, MinFound, MinDiagrams, deriveDiagrams, buildDiagramPrompt } from './minimal';
+import { MinBack, deriveDiagrams, buildDiagramPrompt } from './minimal';
 import { uploadDiagram } from '../../lib/storage';
+import { StudioTop, CoursePicker, WeekPicker, AddNotesOptions, ReviewTab, LiveTab, type StudioTab, type DraftAction } from './tabs';
+import { deriveReviewSections, isSectionReady, isAssessmentReady, SECTION_CHECK } from './review/model';
+import type { StudioDraft, StudioDraftStatus } from '../../lib/api';
 import { isOwnDiagram } from '../../lib/storage';
 import { hasFigure } from '../../lib/noteGaps';
 import { api } from '../../lib/api';
 import { localGreeting } from '../../lib/naija';
 import { pageToJpeg } from '../../lib/photoPages';
-import type { MiniCheckQuestion, UnifyNote } from '../../types/note';
+import { PromptScreen, PasteScreen, PhotosScreen, ProblemScreen, pageList, MAX_PAGES, type PhotoPage } from './compose';
+import { contributorPrompt } from './prompts';
+import { BuildingScreen, FoundScreen, DiagramsScreen } from './build-screens';
+import type { ContentBlock as ContentBlockT, MiniCheckQuestion, UnifyNote } from '../../types/note';
 import { describeError } from '../../lib/errors';
 
 // C02: how raw notes split into topics, shown as a visible choice (it used
@@ -58,6 +70,12 @@ type Meta = { course: string; week: number; title: string; subtitle: string };
 export default function StudioRoute() {
   const navigate = useNavigate();
   const [step, setStep] = useState<0 | 1 | 2>(0);
+  // Studio tabs (handoff 2 / S-R / S-L): Compose is the writing flow below.
+  const [tab, setTab] = useState<StudioTab>('compose');
+  // This draft is a copy of a live week (S-L2 "Edit this week").
+  const [editOfLive, setEditOfLive] = useState(false);
+  // Server copy of the draft (S-R): saved a few seconds after each change.
+  const serverSaveAt = useRef<string>('');
   const [course, setCourse] = useState('');
   const [week, setWeek] = useState('1');
   const [weeks, setWeeks] = useState<{ week: number; title: string }[]>([]);
@@ -93,9 +111,22 @@ export default function StudioRoute() {
     | { kind: 'text'; ti: number; si: number; bi: number }
     | { kind: 'formula'; ti: number; si: number; bi: number }
     | { kind: 'question'; ti: number; si: number; qi: number }
+    | { kind: 'eoq'; qi: number }
     | { kind: 'diagram'; ti: number; si: number; bi: number }
+    | { kind: 'callout'; ti: number; si: number; bi: number }
+    | { kind: 'options'; ti: number; si: number; bi: number }
     | { kind: 'add'; ti: number; si: number; index: number }
     | { kind: 'sections' };
+  // Delete block / question (6.4, 6.5): Undo for 10 seconds.
+  const [undoLabel, setUndoLabel] = useState('Deleted');
+  const pageUndo = useUndo<UnifyNote>((prev) => { setNote(prev); setValidation(null); });
+  const withUndo = (label: string, prev: UnifyNote, next: UnifyNote) => {
+    setNote(next);
+    setValidation(null);
+    setUndoLabel(label);
+    pageUndo.markSaved(prev);
+  };
+  const [askingAi, setAskingAi] = useState(false);
   const [sheet, setSheet] = useState<SheetState | null>(null);
   // Regenerate (design 5.1/5.4): which question is being rewritten, c:ti:si:qi or e:qi.
   const [regenKey, setRegenKey] = useState<string | null>(null);
@@ -137,12 +168,18 @@ export default function StudioRoute() {
   // (expand for the full preview). Long generations stop being a scroll.
   const [expandedTopic, setExpandedTopic] = useState<string | null>(null);
   const [showQuizPreview, setShowQuizPreview] = useState(false);
-  const [catalog, setCatalog] = useState<{ code: string; title: string; staff: { name: string; avatar: string }[] }[]>([]);
+  const [catalog, setCatalog] = useState<{ code: string; title: string; staff: { name: string; avatar: string }[]; weeks: number }[]>([]);
   // Minimal compose flow (set A): select → paste → building → found → diagrams.
-  const [sub, setSub] = useState<'select' | 'paste' | 'photos' | 'building' | 'found' | 'diagrams' | 'manual'>('select');
-  // Upload photos (design 3b): page photos in order, read into text, then the paste step.
-  const [photos, setPhotos] = useState<File[]>([]);
-  const [readingPhotos, setReadingPhotos] = useState(false);
+  const [sub, setSub] = useState<'select' | 'prompt' | 'paste' | 'photos' | 'building' | 'found' | 'diagrams' | 'manual' | 'problem'>('select');
+  // Upload photos (handoff 3b): each page is read on its own as soon as it is
+  // added, so one blurry photo never costs the others (ER1).
+  const [pages, setPages] = useState<PhotoPage[]>([]);
+  const pagesRef = useRef<PhotoPage[]>([]);
+  pagesRef.current = pages;
+  // Problem screens: ER1 (a page needs a new photo), ER2 (AI down, retry in
+  // 2 min), ER3 (offline, resume when back online).
+  const [problem, setProblem] = useState<null | { kind: 'page' } | { kind: 'busy'; retryAt: number } | { kind: 'offline' }>(null);
+  const [, setProblemTick] = useState(0);
   const [fromPhotos, setFromPhotos] = useState(false);
   // Parts of a long week that failed twice: listed on Found with "Retry part N".
   const [failedParts, setFailedParts] = useState<FailedPartState[]>([]);
@@ -153,8 +190,6 @@ export default function StudioRoute() {
   const [copiedPrompt, setCopiedPrompt] = useState(false);
   const [method, setMethod] = useState<'ai' | 'manual' | 'external'>('ai');
   const [editing, setEditing] = useState(false);
-  const [formatPack, setFormatPack] = useState('');
-  const [formatLoading, setFormatLoading] = useState(false);
   const [copied, setCopied] = useState(false);
   const [pasted, setPasted] = useState('');
   const [searchParams] = useSearchParams();
@@ -164,6 +199,60 @@ export default function StudioRoute() {
   const [draftRestored, setDraftRestored] = useState(false);
   const draftWins = useRef(false);
   const [pendingStart, setPendingStart] = useState<{ course: string; week: string } | null>(null);
+
+  // Restore a saved draft (this device's copy, or the server copy opened from
+  // Studio > Review). Same shape either way.
+  const applyDraftState = (d: Record<string, unknown>) => {
+    if (typeof d.course === 'string') setCourse(d.course);
+    if (typeof d.week === 'string') setWeek(d.week);
+    if (typeof d.title === 'string') setTitle(d.title);
+    if (typeof d.subtitle === 'string') setSubtitle(d.subtitle);
+    if (typeof d.tags === 'string') setTags(d.tags);
+    if (typeof d.raw === 'string') {
+      setRaw(d.raw.slice(0, 60000));
+      // Minimal flow pastes into one box: refill it from the old raw text.
+      setPasted(d.raw.slice(0, 300000));
+      if (!d.note && d.raw.trim()) setSub('paste');
+    }
+    if (typeof d.method === 'string' && (['ai', 'manual', 'external'] as string[]).includes(d.method)) {
+      setMethod(d.method as 'ai' | 'manual' | 'external');
+    }
+    if (Array.isArray(d.failedParts)) setFailedParts((d.failedParts as FailedPartState[]).filter((x) => x && typeof x.text === 'string' && Number.isInteger(x.index)));
+    if (d.keptChecks && typeof d.keptChecks === 'object') setKeptChecks(d.keptChecks as Record<string, boolean>);
+    if (Array.isArray(d.reviewedTopics)) setReviewedTopics((d.reviewedTopics as unknown[]).filter((n) => typeof n === 'number') as number[]);
+    if (d.step === 1 && d.note && typeof d.note === 'object') {
+      const rp = (d as Record<string, unknown>).reviewPage;
+      if (rp === 'overview' || rp === 'assessment' || (typeof rp === 'number' && Number.isInteger(rp) && rp >= 0)) {
+        setReview({ page: rp as 'overview' | number | 'assessment' });
+      } else {
+        // Drafts saved before the paged review (v2.53) have no page: open the overview.
+        setReview({ page: 'overview' });
+      }
+    }
+    if (d.note && typeof d.note === 'object') {
+      const synced = normalizeNote(d.note);
+      if (synced) {
+        setNote(synced);
+        if (d.meta && typeof d.meta === 'object') {
+          const m = d.meta as Record<string, unknown>;
+          setMeta({
+            course: typeof m.course === 'string' ? m.course : synced.course,
+            week: typeof m.week === 'number' ? m.week : synced.week,
+            title: typeof m.title === 'string' ? m.title : synced.title,
+            subtitle: typeof m.subtitle === 'string' ? m.subtitle : synced.subtitle,
+          });
+        } else {
+          // Server-written drafts (a finished build) carry the note but no meta:
+          // without it the found / diagrams / review screens have nothing to show.
+          const c = typeof d.course === 'string' && d.course.trim() ? d.course.trim().toUpperCase() : synced.course;
+          const w = Number(d.week) || synced.week;
+          setMeta({ course: c, week: w, title: synced.title, subtitle: synced.subtitle });
+        }
+        if (d.step === 1 || d.step === 2) setStep(d.step);
+        else setSub(d.method === 'manual' ? 'manual' : 'found');
+      }
+    }
+  };
 
   useEffect(() => {
     if (searchParams.get('edit')) return;
@@ -182,49 +271,7 @@ export default function StudioRoute() {
         draftWins.current = true;
         setPendingStart({ course: qc, week: /^\d{1,2}$/.test(qw) ? qw : '1' });
       }
-      if (typeof d.course === 'string') setCourse(d.course);
-      if (typeof d.week === 'string') setWeek(d.week);
-      if (typeof d.title === 'string') setTitle(d.title);
-      if (typeof d.subtitle === 'string') setSubtitle(d.subtitle);
-      if (typeof d.tags === 'string') setTags(d.tags);
-      if (typeof d.raw === 'string') {
-        setRaw(d.raw.slice(0, 60000));
-        // Minimal flow pastes into one box: refill it from the old raw text.
-        setPasted(d.raw.slice(0, 300000));
-        if (!d.note && d.raw.trim()) setSub('paste');
-      }
-      if (typeof d.method === 'string' && (['ai', 'manual', 'external'] as string[]).includes(d.method)) {
-        setMethod(d.method as 'ai' | 'manual' | 'external');
-      }
-      if (Array.isArray(d.failedParts)) setFailedParts((d.failedParts as FailedPartState[]).filter((x) => x && typeof x.text === 'string' && Number.isInteger(x.index)));
-      if (d.keptChecks && typeof d.keptChecks === 'object') setKeptChecks(d.keptChecks as Record<string, boolean>);
-      if (Array.isArray(d.reviewedTopics)) setReviewedTopics((d.reviewedTopics as unknown[]).filter((n) => typeof n === 'number') as number[]);
-      if (d.step === 1 && d.note && typeof d.note === 'object') {
-        const rp = (d as Record<string, unknown>).reviewPage;
-        if (rp === 'overview' || rp === 'assessment' || (typeof rp === 'number' && Number.isInteger(rp) && rp >= 0)) {
-          setReview({ page: rp as 'overview' | number | 'assessment' });
-        } else {
-          // Drafts saved before the paged review (v2.53) have no page: open the overview.
-          setReview({ page: 'overview' });
-        }
-      }
-      if (d.note && typeof d.note === 'object') {
-        const synced = normalizeNote(d.note);
-        if (synced) {
-          setNote(synced);
-          if (d.meta && typeof d.meta === 'object') {
-            const m = d.meta as Record<string, unknown>;
-            setMeta({
-              course: typeof m.course === 'string' ? m.course : synced.course,
-              week: typeof m.week === 'number' ? m.week : synced.week,
-              title: typeof m.title === 'string' ? m.title : synced.title,
-              subtitle: typeof m.subtitle === 'string' ? m.subtitle : synced.subtitle,
-            });
-          }
-          if (d.step === 1 || d.step === 2) setStep(d.step);
-          else setSub(d.method === 'manual' ? 'manual' : 'found');
-        }
-      }
+      applyDraftState(d);
       setDraftRestored(true);
     } catch {
       // corrupt draft: start clean
@@ -249,6 +296,44 @@ export default function StudioRoute() {
     }, 1000);
     return () => window.clearTimeout(t);
   }, [course, week, title, subtitle, tags, raw, method, note, meta, step, keptChecks, reviewedTopics, review, failedParts]);
+
+  // Server draft (handoff S-R): the same draft, saved for Studio > Review on
+  // any device. Only a built week (or one building) goes up; pasted text
+  // alone stays on this device until it is built.
+  const draftStatus = (): StudioDraftStatus | null => {
+    if (sub === 'building' && working) return 'building';
+    if (!note) return null;
+    const figs = deriveDiagrams(note);
+    if (figs.some((f) => !f.hasFigure)) return 'needs_diagrams';
+    const secs = deriveReviewSections(note);
+    const allReady = secs.length > 0 && secs.every((x) => isSectionReady(x, keptChecks, reviewedTopics)) && isAssessmentReady(note, keptChecks);
+    return allReady ? 'ready' : 'reviewing';
+  };
+  useEffect(() => {
+    const code = course.trim().toUpperCase();
+    const w = Number(week);
+    const status = draftStatus();
+    if (!code || !Number.isInteger(w) || w < 1 || !status || step === 2) return;
+    const figs = note ? deriveDiagrams(note) : [];
+    const body = {
+      title: (meta?.title || note?.title || title || '').slice(0, 300),
+      status,
+      editOfLive,
+      sections: note?.topics.length || 0,
+      diagramsTotal: figs.length,
+      diagramsMissing: figs.filter((f) => !f.hasFigure).length,
+      state: { course: code, week: String(w), title, subtitle, tags, raw: raw.slice(0, 60000), method, note, meta, step, keptChecks, reviewedTopics, reviewPage: review ? review.page : null, failedParts, editOfLive },
+    };
+    const key = JSON.stringify(body);
+    if (key === serverSaveAt.current) return;
+    const t = window.setTimeout(() => {
+      api.studioDraftSave(code, w, status === 'building' ? { status, title: body.title } : { ...body, clearBuild: true })
+        .then(() => { serverSaveAt.current = key; })
+        .catch(() => { /* this device keeps its copy; the next change tries again */ });
+    }, 3000);
+    return () => window.clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [course, week, title, subtitle, tags, raw, method, note, meta, step, keptChecks, reviewedTopics, review, failedParts, editOfLive, sub, working]);
 
   const discardDraft = () => {
     try {
@@ -285,7 +370,9 @@ export default function StudioRoute() {
         const scoped = isContrib
           ? list.filter((c) => assigned.has((c.code || '').toUpperCase().trim()))
           : list;
-        setCatalog(scoped.map((c) => ({ code: c.code, title: c.title, staff: c.staff || [] })));
+        setCatalog(scoped.map((c) => ({ code: c.code, title: c.title, staff: c.staff || [], weeks: c.weeks || 12 })));
+        // Design 2: the first course is picked when nothing else is.
+        if (scoped.length) setCourse((prev) => prev || scoped[0].code);
       } catch {
         // offline: manual input fallback below stays
       }
@@ -330,6 +417,8 @@ export default function StudioRoute() {
         setMethod('manual');
         setValidation(null);
         setEditing(false);
+        setEditOfLive(true);
+        setReview({ page: 'overview' });
         setStep(1);
       } catch (err) {
         if (!cancelled) setError(describeError(err, 'load week'));
@@ -441,13 +530,14 @@ export default function StudioRoute() {
 
   // Minimal build: pasted AI JSON imports instantly; anything else converts
   // as raw notes through the same job pipeline, then lands on Found.
-  const buildFromPaste = async () => {
+  const buildFromPaste = async (fromText?: string) => {
     setError('');
     setConvertHint('');
     setCanRetryConvert(false);
     setWarnings([]);
     setFailedParts([]);
-    const text = pasted.trim();
+    setProblem(null);
+    const text = (fromText ?? pasted).trim();
     if (!text) {
       setError('Paste what your AI gave you first.');
       return;
@@ -504,6 +594,9 @@ export default function StudioRoute() {
         tags: tags.split(',').map((t) => t.trim()).filter(Boolean),
         segmentationMode: mode,
         rawNotesText: text,
+        // The server keeps the build with the draft, so leaving the page (or
+        // the phone dying) never loses it: Studio > Review picks it up.
+        saveToDraft: true,
       });
       const total = Math.max(1, started.parts || 1);
       const res = await pollConvertJob(started.jobId, total);
@@ -528,9 +621,215 @@ export default function StudioRoute() {
       // Retryable by design: rate limits, overloads, model failures.
       // Auth/key and oversize errors need a fix first, not a retry.
       setCanRetryConvert(!ecode || !['BAD_KEY', 'INPUT_TOO_LARGE'].includes(ecode));
-      setSub('paste');
+      const st = (err as { status?: number })?.status;
+      if (!navigator.onLine || (!st && err instanceof TypeError)) {
+        // ER3: no internet. The draft is on this phone; resume when back online.
+        setProblem({ kind: 'offline' });
+        setSub('problem');
+      } else if ((st && (st === 429 || st >= 500)) || ecode === 'AI_BUSY' || ecode === 'RATE_LIMIT') {
+        // ER2: the AI is busy or down. Retry by itself in 2 minutes.
+        setProblem({ kind: 'busy', retryAt: Date.now() + 120000 });
+        setSub('problem');
+      } else {
+        setSub('paste');
+      }
     } finally {
       setWorking(false);
+    }
+  };
+
+  // ---- Handoff 3b: read each page on its own (2 at a time) -------------
+  const readQueue = useRef(0);
+  const readPage = async (pg: PhotoPage) => {
+    try {
+      const img = await pageToJpeg(pg.file);
+      const res = await api.transcribePhotos([img]);
+      const ok = res.readable !== false && !!res.text?.trim();
+      setPages((list) => list.map((p) => (p.id === pg.id ? { ...p, status: ok ? 'read' : 'blurry', text: ok ? res.text : '', reason: ok ? '' : res.reason || 'The page could not be read.' } : p)));
+    } catch (e) {
+      const st = (e as { status?: number })?.status;
+      setPages((list) => list.map((p) => (p.id === pg.id ? { ...p, status: 'blurry', text: '', reason: st && st >= 500 ? 'Reading failed this time. Replace the photo or try again.' : describeError(e) } : p)));
+    }
+  };
+  const pumpPages = () => {
+    const waiting = pagesRef.current.filter((p) => p.status === 'reading' && !readStarted.current.has(p.id));
+    for (const pg of waiting) {
+      if (readQueue.current >= 2) break;
+      readStarted.current.add(pg.id);
+      readQueue.current++;
+      void readPage(pg).finally(() => {
+        readQueue.current--;
+        window.setTimeout(pumpPages, 0);
+      });
+    }
+  };
+  const readStarted = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    if (pages.some((p) => p.status === 'reading' && !readStarted.current.has(p.id))) pumpPages();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pages]);
+  useEffect(() => () => { pagesRef.current.forEach((p) => URL.revokeObjectURL(p.url)); }, []);
+  const newPage = (file: File): PhotoPage => ({ id: `${Date.now()}-${Math.random().toString(36).slice(2)}`, file, url: URL.createObjectURL(file), status: 'reading', text: '', reason: '' });
+  const addPages = (files: File[]) => {
+    setError('');
+    setPages((list) => {
+      const room = Math.max(0, MAX_PAGES - list.length);
+      if (files.length > room) setError(`Up to ${MAX_PAGES} pages a week. ${files.length - room} photo${files.length - room === 1 ? ' was' : 's were'} left out.`);
+      return [...list, ...files.slice(0, room).map(newPage)];
+    });
+  };
+  const replacePage = (id: string, file: File) => {
+    setPages((list) => list.map((p) => {
+      if (p.id !== id) return p;
+      URL.revokeObjectURL(p.url);
+      return { ...newPage(file), id: `${id}-r${Date.now()}` };
+    }));
+  };
+  const removePage = (id: string) => {
+    setPages((list) => {
+      const gone = list.find((p) => p.id === id);
+      if (gone) URL.revokeObjectURL(gone.url);
+      return list.filter((p) => p.id !== id);
+    });
+  };
+  const movePage = (from: number, to: number) => {
+    setPages((list) => {
+      if (from < 0 || to < 0 || from >= list.length || to >= list.length) return list;
+      const next = [...list];
+      const [m] = next.splice(from, 1);
+      next.splice(to, 0, m);
+      return next;
+    });
+  };
+  const pagesText = (list: PhotoPage[]) => list.filter((p) => p.status === 'read').map((p) => p.text.trim()).filter(Boolean).join('\n\n');
+  const readMyPages = (skipBad = false) => {
+    const list = pagesRef.current;
+    if (!list.length) return;
+    if (list.some((p) => p.status === 'reading')) return;
+    if (!skipBad && list.some((p) => p.status === 'blurry')) {
+      setProblem({ kind: 'page' });
+      setSub('problem');
+      return;
+    }
+    const text = pagesText(list);
+    if (!text) {
+      setError('No page could be read. Replace the photos with clearer ones.');
+      setProblem(null);
+      setSub('photos');
+      return;
+    }
+    setFromPhotos(true);
+    setPasted(text.slice(0, 300000));
+    void buildFromPaste(text);
+  };
+
+  // ER2: try again by itself after 2 minutes. ER3: start again when back online.
+  useEffect(() => {
+    if (!problem || problem.kind !== 'busy') return;
+    const tick = window.setInterval(() => setProblemTick((n) => n + 1), 1000);
+    const wait = Math.max(0, problem.retryAt - Date.now());
+    const t = window.setTimeout(() => { void buildFromPaste(); }, wait);
+    return () => { window.clearInterval(tick); window.clearTimeout(t); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [problem]);
+  useEffect(() => {
+    if (!problem || problem.kind !== 'offline') return;
+    const back = () => { void buildFromPaste(); };
+    window.addEventListener('online', back);
+    return () => window.removeEventListener('online', back);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [problem]);
+
+  // ---- Studio > Review: open a saved draft ---------------------------
+  const finishBuilt = (built: unknown, code: string, weekNum: number, extra?: { warnings?: string[]; failedParts?: FailedPartState[] }) => {
+    const n = normalizeNote(built);
+    if (!n) return false;
+    const { note: placed } = placeMarkers({ ...n, course: code, week: weekNum });
+    setNote(placed);
+    setMeta({ course: code, week: weekNum, title: placed.title, subtitle: placed.subtitle });
+    setWarnings(extra?.warnings || []);
+    setFailedParts(extra?.failedParts || []);
+    return true;
+  };
+  const openDraft = async (d: StudioDraft, act: DraftAction) => {
+    setError('');
+    try {
+      const got = await api.studioDraft(d.course, d.week);
+      const full = got.draft;
+      if (!full) throw new Error('That draft is gone. It may have been published or deleted.');
+      const state = (full.state && typeof full.state === 'object' ? full.state : {}) as Record<string, unknown>;
+      reset();
+      setPendingStart(null);
+      applyDraftState({ ...state, course: d.course, week: String(d.week) });
+      setCourse(d.course);
+      setWeek(String(d.week));
+      weekTouched.current = true;
+      setEditOfLive(!!full.edit_of_live);
+      setTab('compose');
+      const b = full.build;
+      // A note saved in the draft is newer than the build that made it.
+      if (b && b.status === 'done' && b.result && !(state.note && typeof state.note === 'object')) {
+        const r = b.result;
+        if (finishBuilt(r.note, d.course, d.week, { warnings: r.warnings, failedParts: r.failedParts as FailedPartState[] | undefined })) {
+          // The build is now in the draft itself; drop the copy.
+          api.studioDraftSave(d.course, d.week, { clearBuild: true }).catch(() => { /* harmless */ });
+        }
+      } else if (b && b.status === 'error') {
+        setError(b.error?.message || 'The build stopped. Build it again.');
+        if (b.error?.hint) setConvertHint(b.error.hint);
+        setSub('paste');
+        return;
+      } else if (full.status === 'building' && full.job_id) {
+        setSub('building');
+        setWorking(true);
+        setWorkStart(Date.now());
+        try {
+          const res = await pollConvertJob(full.job_id, 1);
+          finishBuilt(res.note, d.course, d.week, { warnings: res.warnings, failedParts: res.failedParts });
+          setValidation(res.validation);
+          setSub('found');
+        } catch (e) {
+          setError(describeError(e, 'conversion that'));
+          setSub('paste');
+        } finally {
+          setWorking(false);
+        }
+        return;
+      }
+      if (act === 'rebuild') { setSub('paste'); return; }
+      if (act === 'diagrams') { setStep(0); setSub('diagrams'); return; }
+      if (act === 'progress') { setSub(full.status === 'building' ? 'building' : 'found'); return; }
+      // review / publish: open the section-by-section review (decision 3).
+      setStep(1);
+      setReview({ page: 'overview' });
+      if (act === 'publish') setGate(true);
+    } catch (e) {
+      setError(describeError(e, 'open that draft'));
+      setTab('compose');
+    }
+  };
+
+  // ---- Studio > Live > Edit this week: a copy; live stays until republish
+  const editLiveWeek = async (code: string, w: number) => {
+    if (!code) return;
+    setError('');
+    try {
+      const data = await api.week(code, w);
+      const loaded = normalizeNote(data.note_json);
+      if (!loaded) throw new Error('Week has no readable content yet.');
+      reset();
+      setNote(loaded);
+      setMeta({ course: data.course, week: data.week, title: data.title || loaded.title, subtitle: data.subtitle || '' });
+      setCourse(data.course);
+      setWeek(String(data.week));
+      weekTouched.current = true;
+      setMethod('manual');
+      setEditOfLive(true);
+      setStep(1);
+      setReview({ page: 'overview' });
+      setTab('compose');
+    } catch (e) {
+      toastError(describeError(e, 'open that week'));
     }
   };
 
@@ -679,6 +978,47 @@ export default function StudioRoute() {
     }
   };
 
+  // Tap a block on a review page (handoff 5.1): the sheet for its kind; the
+  // full editor for worked examples, tables and the rest.
+  const openBlock = (ti: number, si: number, bi: number) => {
+    if (!note) return;
+    const b = getBlock(note, ti, si, bi);
+    if (!b) return;
+    if (b.type === 'paragraph' || b.type === 'bullets') setSheet({ kind: 'text', ti, si, bi });
+    else if (b.type === 'formula') setSheet({ kind: 'formula', ti, si, bi });
+    else if (b.type === 'diagram') setSheet({ kind: 'diagram', ti, si, bi });
+    else if (b.type === 'insight' || b.type === 'analogy') setSheet({ kind: 'callout', ti, si, bi });
+    else {
+      setSheet(null);
+      reviewReturn.current = review;
+      setEditFocus((f) => ({ view: 'topics', ti, sec: 'details', n: (f?.n || 0) + 1 }));
+      setReview(null);
+      setEditing(true);
+    }
+  };
+
+  // Rewrite one check question with the AI (Regenerate / Easier / Harder /
+  // Different angle). si = -1 is the Section check; the context is the whole
+  // section there, or the part for a Pulse check.
+  const regenCheck = (ti: number, si: number, qi: number, direction: 'again' | 'easier' | 'harder' | 'angle' = 'again', after?: (q: MiniCheckQuestion) => void) => {
+    if (!note || !meta || regenKey) return;
+    const t = note.topics[ti];
+    const q = getCheckQuestion(note, ti, si, qi);
+    if (!t || !q) return;
+    const context = si < 0
+      ? JSON.stringify({ topic: t.title, sections: t.subtopics.map((ss) => ({ title: ss.title, content: ss.content })) })
+      : JSON.stringify({ topic: t.title, section: t.subtopics[si]?.title, content: t.subtopics[si]?.content });
+    setRegenKey(`c:${ti}:${si}:${qi}`);
+    api.regenerateQuestion({ course: meta.course, week: Number(meta.week) || 1, topic: t.title, context: context.slice(0, 8000), question: q, direction })
+      .then(({ question }) => {
+        setNote((n) => n && setCheckQuestion(n, ti, si, qi, question));
+        setValidation(null);
+        after?.(question);
+      })
+      .catch((e) => toastError(describeError(e)))
+      .finally(() => setRegenKey(null));
+  };
+
   // Minimal flow continues into the existing review below.
   const goReview = async () => {
     if (!note) return;
@@ -706,33 +1046,12 @@ export default function StudioRoute() {
       setKeptChecks({});
       setReviewedTopics([]);
     }
-    // The 2.50 review (whole week on one page) is the default again: it never
-    // locks Publish. The section-by-section pages stay one tap away.
+    // Handoff 24 Dec (owner decision 3): the section-by-section review is the
+    // flow. Publish unlocks when every section and the assessment are Ready.
     reviewReturn.current = null;
-    setReview(null);
+    setReview({ page: 'overview' });
     setStudentView(false);
     setStep(1);
-  };
-
-  const copyFormat = async () => {
-    setError('');
-    try {
-      let pack = formatPack;
-      if (!pack) {
-        setFormatLoading(true);
-        const res = await api.formatPack();
-        pack = res.prompt;
-        setFormatPack(pack);
-      }
-      if (!navigator.clipboard?.writeText) throw new Error('clipboard unavailable');
-      await navigator.clipboard.writeText(pack);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2500);
-    } catch {
-      setError('Copy failed — open "View format text" below and copy manually.');
-    } finally {
-      setFormatLoading(false);
-    }
   };
 
   const publish = async (mode?: 'add' | 'replace') => {
@@ -934,32 +1253,33 @@ export default function StudioRoute() {
 
   return (
     <div style={{ maxWidth: 'var(--shell, 480px)', margin: '0 auto', padding: '20px 16px 100px' }}>
-      <BackButton to="/home" />
-      <div className="eyebrow" style={{ marginTop: 4 }}>{localGreeting().text}</div>
-      <h1 className="display" style={{ fontSize: 30, lineHeight: 1.05, margin: '4px 0 0' }}>WRITE A WEEK.</h1>
-      <p style={{ margin: '6px 0 0', fontSize: 13, color: 'var(--text2)' }}>Pick the course and week, add your notes, check what we found, review, publish.</p>
-      <div role="tablist" aria-label="Steps" style={{ display: 'flex', gap: 4, padding: 4, borderRadius: 9999, background: 'var(--surface2)', border: '1px solid var(--border)', margin: '14px 0 20px' }}>
-        {['Compose', 'Review', 'Live'].map((label, i) => {
-          // The fill-everything-in gate is for notes written by hand. A generated or
-          // imported note already passed review once, so going back never locks it out.
-          const canGo = i === 0 ? step === 1 : i === 1 ? step === 0 && !!note && !!meta : false;
-          return (
-            <button
-              key={label}
-              role="tab"
-              aria-selected={i === step}
-              disabled={i !== step && !canGo}
-              onClick={() => { if (canGo) { if (i === 0) setTicks([false, false, false, false]); setStep(i as 0 | 1); } }}
-              style={{ flex: 1, minHeight: 40, borderRadius: 9999, border: 'none', fontWeight: 800, fontSize: 13, background: i === step ? 'var(--text)' : 'transparent', color: i === step ? 'var(--bg)' : 'var(--text2)', opacity: i !== step && !canGo ? 0.55 : 1 }}
-            >
-              {label}
-            </button>
-          );
-        })}
-      </div>
+      {(tab !== 'compose' || (step === 0 && sub === 'select')) && (
+        <div className="sh" style={{ marginBottom: 16 }}>
+          <StudioTop tab={tab} onTab={(t) => { setError(''); setTab(t); }} />
+          <CoursePicker
+            courses={catalog.map((c) => ({ code: c.code, live: (courseInfo[c.code]?.liveWeeks ?? []).length, total: c.weeks || 12 }))}
+            value={course}
+            onPick={(code) => { setCourse(code); weekTouched.current = false; setError(''); }}
+          />
+          {catalog.length === 0 && (
+            <label className="stmin-label">Course
+              <input className="stmin-input" value={course} onChange={(e) => setCourse(e.target.value)} placeholder="Course code" />
+            </label>
+          )}
+          {tab === 'review' && <ReviewTab course={course} onOpen={(d, act) => void openDraft(d, act)} />}
+          {tab === 'live' && (
+            <LiveTab
+              course={course}
+              totalWeeks={catalog.find((c) => c.code.toUpperCase() === course.trim().toUpperCase())?.weeks || 12}
+              onEditLive={(w) => editLiveWeek(course.trim().toUpperCase(), w)}
+              onChanged={() => setCourseInfo((prev) => { const n = { ...prev }; delete n[course.trim().toUpperCase()]; return n; })}
+            />
+          )}
+        </div>
+      )}
 
       {success && <Flash tone="success" message={success} onDismiss={() => setSuccess('')} />}
-      {draftRestored && (
+      {tab === 'compose' && draftRestored && (
         <div style={{ padding: 12, background: 'var(--u-good-tint)', border: '1px solid var(--u-good)', borderRadius: 12, fontSize: 13, color: 'var(--u-good)', display: 'flex', gap: 8, alignItems: 'center' }}>
           <span style={{ flex: 1 }}>Draft restored — right where you left it.</span>
           <button onClick={() => { discardDraft(); reset(); }} style={{ padding: '6px 14px', borderRadius: 9999, background: 'var(--surface)', border: '1px solid var(--border)', fontWeight: 700, fontSize: 12, color: 'var(--text2)' }}>
@@ -967,7 +1287,7 @@ export default function StudioRoute() {
           </button>
         </div>
       )}
-      {pendingStart && (
+      {tab === 'compose' && pendingStart && (
         <div style={{ padding: 12, background: 'var(--u-warn-tint)', border: '1px solid #fde68a', borderRadius: 12, fontSize: 13, color: 'var(--u-warn-ink)', display: 'flex', flexDirection: 'column', gap: 8, marginTop: 8 }}>
           <span>You have an unfinished draft{course ? ` for ${course} Week ${week}` : ''}. It's below, untouched.</span>
           <span style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -980,19 +1300,19 @@ export default function StudioRoute() {
           </span>
         </div>
       )}
-      {convertHint && (
+      {tab === 'compose' && convertHint && sub !== 'building' && (
         <div style={{ padding: 12, background: 'var(--u-warn-tint)', border: '1px solid #fde68a', borderRadius: 12, fontSize: 13, color: 'var(--u-warn-ink)' }}>
           {convertHint}
           {canRetryConvert && !working && (
             <div style={{ marginTop: 8 }}>
-              <button onClick={buildFromPaste} style={{ padding: '8px 18px', borderRadius: 9999, background: 'var(--u-amber)', color: 'var(--u-black)', border: 'none', borderBottom: '3px solid #c69a1a', fontWeight: 800, fontSize: 13 }}>
+              <button onClick={() => void buildFromPaste()} style={{ padding: '8px 18px', borderRadius: 9999, background: 'var(--u-amber)', color: 'var(--u-black)', border: 'none', borderBottom: '3px solid #c69a1a', fontWeight: 800, fontSize: 13 }}>
                 Retry conversion
               </button>
             </div>
           )}
         </div>
       )}
-      {warnings.length > 0 && (
+      {tab === 'compose' && warnings.length > 0 && (
         <div style={{ padding: 12, background: 'var(--u-warn-tint)', border: '1px solid #fde68a', borderRadius: 12, fontSize: 13, color: 'var(--u-warn-ink)' }}>
           <div style={{ fontWeight: 800, marginBottom: 4 }}>Review before publishing:</div>
           <ul style={{ paddingLeft: 18, margin: 0 }}>
@@ -1003,243 +1323,183 @@ export default function StudioRoute() {
         </div>
       )}
 
-      {step === 0 && (
+      {tab === 'compose' && step === 0 && (
         <div className="stmin-wrap">
           {error && <div className="stmin-err" role="alert">{error}</div>}
           {sub === 'select' && (
-            <>
-              {catalog.length > 0 ? (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                  {catalog.map((c) => {
-                    const info = courseInfo[c.code];
-                    const live = info?.liveWeeks ?? [];
-                    const pending = (info?.matWeeks ?? []).filter((w) => !live.includes(w));
-                    const total = Math.max(1, live.length + pending.length);
-                    const next = Math.max(0, ...live, ...pending) + 1;
-                    const staff = c.staff?.[0];
-                    return (
-                      <MinCourseCard
-                        key={c.code}
-                        code={c.code}
-                        title={c.title}
-                        live={live.length}
-                        total={total}
-                        lecturer={staff?.name || ''}
-                        avatar={staff?.avatar || ''}
-                        selected={course.trim().toUpperCase() === c.code.toUpperCase()}
-                        onPick={() => { setCourse(c.code); weekTouched.current = false; setError(''); }}
-                      />
-                    );
-                  })}
-                </div>
-              ) : (
-                <label className="stmin-label">Course
-                  <input className="stmin-input" value={course} onChange={(e) => setCourse(e.target.value)} placeholder="Course code" />
-                </label>
-              )}
-              <div>
-                <div className="stmin-rowtitle" style={{ marginBottom: 8 }}>Week</div>
-                <MinWeekGrid
-                  live={new Set(courseInfo[course.trim().toUpperCase()]?.liveWeeks ?? weeks.map((w) => w.week))}
-                  value={week}
-                  onChange={(w) => { weekTouched.current = true; setWeek(w); }}
-                />
-                <div className="stmin-muted" style={{ marginTop: 8 }}>
-                  {(courseInfo[course.trim().toUpperCase()]?.liveWeeks ?? weeks.map((w) => w.week)).includes(Number(week))
-                    ? `Week ${week} is live — publishing adds a new version.`
-                    : `Week ${week} is ready to write`}
-                </div>
-              </div>
-            </>
-          )}
-          {sub === 'select' && (
-            <>
-              <MinSteps
-                onCopy={() => void copyFormat()}
-                copied={copied}
-                copyBusy={formatLoading}
-                onNext={() => { if (!course.trim()) { setError('Pick a course first.'); return; } setError(''); setSub('paste'); }}
+            <div className="sh">
+              <WeekPicker
+                total={catalog.find((c) => c.code.toUpperCase() === course.trim().toUpperCase())?.weeks || 12}
+                live={new Set(courseInfo[course.trim().toUpperCase()]?.liveWeeks ?? weeks.map((w) => w.week))}
+                value={week}
+                onChange={(w) => { weekTouched.current = true; setWeek(w); }}
               />
-              <button type="button" className="stmin-ghost" style={{ justifyContent: 'center' }} onClick={() => { if (!course.trim()) { setError('Pick a course first.'); return; } setError(''); setSub('photos'); }}>
-                Or upload photos of the notes
-              </button>
-              <button type="button" className="stmin-ghost" style={{ justifyContent: 'center' }} onClick={() => { if (!course.trim()) { setError('Pick a course first.'); return; } startManual(); }}>
-                Or write it yourself, no AI
-              </button>
-              <div className="stmin-muted" style={{ textAlign: 'center' }}>2 courses per contributor. Drafts save automatically.</div>
-            </>
+              <AddNotesOptions
+                onCopy={() => { if (!course.trim()) { setError('Pick a course first.'); return; } setError(''); setSub('prompt'); }}
+                onPaste={() => { if (!course.trim()) { setError('Pick a course first.'); return; } setError(''); setSub('paste'); }}
+                onPhotos={() => { if (!course.trim()) { setError('Pick a course first.'); return; } setError(''); setSub('photos'); }}
+              />
+            </div>
+          )}
+
+          {sub === 'prompt' && (
+            <PromptScreen
+              copied={copied}
+              onCopy={async () => {
+                const text = contributorPrompt({ code: course.trim().toUpperCase(), title: catalog.find((c) => c.code.toUpperCase() === course.trim().toUpperCase())?.title }, week);
+                try {
+                  if (!navigator.clipboard?.writeText) throw new Error('clipboard unavailable');
+                  await navigator.clipboard.writeText(text);
+                  setCopied(true);
+                  window.setTimeout(() => setCopied(false), 2500);
+                } catch {
+                  setError('Copy failed. Long-press the prompt to copy it yourself.');
+                }
+              }}
+              onPaste={() => { setError(''); setSub('paste'); }}
+              onPhotos={() => { setError(''); setSub('photos'); }}
+              onBack={() => setSub('select')}
+            />
           )}
 
           {sub === 'paste' && (
-            <>
-              <MinBack onClick={() => setSub('select')} />
-              <div>
-                <div className="stmin-eyebrow">{course.trim().toUpperCase() || 'COURSE'} · WEEK {week || '–'}</div>
-                <h2 className="stmin-h1">Paste your notes.</h2>
-                <p className="stmin-sub">Paste the notes your AI gave you. Unify Learn finds the headings, lists, diagrams, equations and checks.</p>
-              </div>
-              {fromPhotos && (
-                <div className="stmin-ok">Read from your photos. Check the text against the pages, fix any [unclear] words, then build.</div>
-              )}
-              <label className="stmin-label">Your AI notes
-                <textarea
-                  className="stmin-area"
-                  rows={10}
-                  value={pasted}
-                  onChange={(e) => setPasted(e.target.value.slice(0, 300000))}
-                  placeholder="Paste messy lecture notes here…"
-                />
-                <span className="stmin-muted" style={{ display: 'block', marginTop: 4 }}>
-                  {pasted.length.toLocaleString()} / 60,000 chars{pasted.length >= 60000 ? ' — over the raw-notes limit: only AI JSON this long can be imported' : ''}
-                </span>
-              </label>
-              <button type="button" className="stmin-cta" onClick={() => void buildFromPaste()}>
-                Build my note <ArrowRight size={18} aria-hidden="true" />
-              </button>
-              <div className="stmin-muted">You&apos;ve read and understood these notes. You confirm that before publishing.</div>
-            </>
+            <PasteScreen
+              eyebrow={`${course.trim().toUpperCase() || 'COURSE'} · WEEK ${week || '–'}`}
+              value={pasted}
+              onChange={setPasted}
+              onBuild={() => void buildFromPaste()}
+              onBack={() => setSub('select')}
+              fromPhotos={fromPhotos}
+              busy={working}
+            />
           )}
 
           {sub === 'photos' && (
-            <>
-              <MinBack onClick={() => setSub('select')} />
-              <div>
-                <div className="stmin-eyebrow">{course.trim().toUpperCase() || 'COURSE'} · WEEK {week || '–'}</div>
-                <h2 className="stmin-h1">Upload photos.</h2>
-                <p className="stmin-sub">Add the pages of the lecturer&apos;s notes in order, up to 8. Unify Learn types them out, you check the text, then it builds the week.</p>
-              </div>
-              <label className="stmin-addbtn" style={{ cursor: 'pointer' }}>
-                Add pages from your gallery
-                <input
-                  type="file"
-                  accept="image/jpeg,image/png,image/webp"
-                  multiple
-                  hidden
-                  onChange={(e) => {
-                    const picked = Array.from(e.target.files || []);
-                    e.target.value = '';
-                    setPhotos((p) => [...p, ...picked].slice(0, 8));
-                  }}
-                />
-              </label>
-              {photos.length > 0 && (
-                <div className="stmin-card" style={{ padding: 8 }}>
-                  {photos.map((f, i) => (
-                    <div key={`${f.name}-${i}`} className="stmin-li" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                      <span className="stmin-countpill">Page {i + 1}</span>
-                      <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{f.name}</span>
-                      <button type="button" className="stmin-back" aria-label={`Remove page ${i + 1}`} onClick={() => setPhotos((p) => p.filter((_, j) => j !== i))}>
-                        <X size={16} aria-hidden="true" />
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              )}
-              <div className="stmin-muted">{photos.length} of 8 pages{photos.length >= 8 ? ' · that is the most for one go' : ''}</div>
-              <button
-                type="button"
-                className="stmin-cta"
-                disabled={!photos.length || readingPhotos}
-                onClick={async () => {
-                  setError('');
-                  setReadingPhotos(true);
-                  try {
-                    const images = [];
-                    for (const f of photos) images.push(await pageToJpeg(f));
-                    const { text } = await api.transcribePhotos(images);
-                    setPasted(text);
-                    setFromPhotos(true);
-                    setPhotos([]);
-                    setSub('paste');
-                  } catch (e) {
-                    // A 5xx here is the reader failing on the pages, not a sleeping
-                    // server (it already retried once), so say what actually happened.
-                    const st = (e as { status?: number })?.status;
-                    setError(st && st >= 500
-                      ? "We couldn't read the pages this time. Press Read the pages again; if it keeps failing, try fewer pages at once."
-                      : describeError(e));
-                  } finally {
-                    setReadingPhotos(false);
-                  }
+            <PhotosScreen
+              eyebrow={`${course.trim().toUpperCase() || 'COURSE'} · WEEK ${week || '–'}`}
+              pages={pages}
+              onAdd={addPages}
+              onReplace={replacePage}
+              onRemove={removePage}
+              onMove={movePage}
+              onRead={() => readMyPages()}
+              onBack={() => setSub('select')}
+            />
+          )}
+
+          {sub === 'problem' && problem?.kind === 'page' && (() => {
+            const bad = pages.map((p, i) => ({ p, n: i + 1 })).filter((x) => x.p.status === 'blurry');
+            const good = pages.map((p, i) => ({ p, n: i + 1 })).filter((x) => x.p.status === 'read');
+            const first = bad[0];
+            if (!first) return null;
+            return (
+              <ProblemScreen
+                art="peeking"
+                title={bad.length === 1 ? '1 page needs a new photo.' : `${bad.length} pages need a new photo.`}
+                body={`Unify Learn read ${good.length} of ${pages.length} pages. Replace the page${bad.length === 1 ? '' : 's'} below and we’ll carry on from there.`}
+                rows={[
+                  ...bad.map((x) => ({ label: `Page ${x.n}`, tag: 'Blurry · replace', tone: 'bad' as const })),
+                  ...(good.length ? [{ label: pageList(good.map((x) => x.n)), tag: 'Read', tone: 'good' as const }] : []),
+                ]}
+                primary={{ label: `Replace page ${first.n}`, onClick: () => { setProblem(null); setSub('photos'); } }}
+                secondary={{
+                  label: 'Skip it and continue',
+                  onClick: () => {
+                    // Skip the unreadable pages: build from the ones that were read.
+                    setPages((list) => list.filter((p) => p.status !== 'blurry'));
+                    pagesRef.current = pagesRef.current.filter((p) => p.status !== 'blurry');
+                    readMyPages(true);
+                  },
                 }}
-              >
-                {readingPhotos ? 'Reading your pages…' : 'Read the pages'} {!readingPhotos && <ArrowRight size={18} aria-hidden="true" />}
-              </button>
-              <div className="stmin-muted">Clear, flat photos in good light read best. Nothing is published until you check it.</div>
-            </>
+              />
+            );
+          })()}
+
+          {sub === 'problem' && problem?.kind === 'busy' && (
+            <ProblemScreen
+              art="resting"
+              title="Unify Learn can’t build notes right now."
+              body="Our AI is busy or down. Your notes are saved, so nothing is lost."
+              rows={[
+                { label: 'Your draft', tag: 'Saved', tone: 'good' },
+                {
+                  label: 'We’ll retry',
+                  tag: (() => {
+                    const left = Math.max(0, Math.ceil((problem.retryAt - Date.now()) / 1000));
+                    return left > 60 ? `Automatically in ${Math.ceil(left / 60)} min` : left > 0 ? `Automatically in ${left} s` : 'Trying now…';
+                  })(),
+                  tone: 'quiet',
+                },
+              ]}
+              primary={{ label: 'Try again now', onClick: () => void buildFromPaste() }}
+              secondary={{
+                label: 'Leave and come back',
+                onClick: () => {
+                  // Park the pasted notes as a stopped draft so Studio > Review
+                  // shows it (Build again picks up from here, on any device).
+                  const code = course.trim().toUpperCase();
+                  const w = Number(week);
+                  setProblem(null);
+                  setSub('paste');
+                  if (code && Number.isInteger(w) && w >= 1 && pasted.trim()) {
+                    api.studioDraftSave(code, w, { status: 'failed', title: title.trim() || `Week ${w}`, state: { course: code, week: String(w), title, subtitle, tags, raw: pasted.slice(0, 60000), method: 'external', step: 0 } })
+                      .catch(() => { /* this phone still has it */ })
+                      .finally(() => setTab('review'));
+                  } else setTab('review');
+                },
+              }}
+              link={{ label: 'Write it by hand while you wait', onClick: () => { setProblem(null); startManual(); } }}
+            />
+          )}
+
+          {sub === 'problem' && problem?.kind === 'offline' && (
+            <ProblemScreen
+              art="peeking"
+              title="You’re offline."
+              body="Your draft is saved on this phone. Building needs the internet, so it will start again when you’re back online."
+              rows={[
+                { label: 'Draft', tag: 'Saved on this phone', tone: 'good' },
+                { label: 'Building', tag: 'Waiting for connection', tone: 'warn' },
+              ]}
+              primary={{ label: 'Try again', onClick: () => { if (navigator.onLine) void buildFromPaste(); else toastError('Still offline. It will start by itself when you’re back online.'); } }}
+              secondary={{ label: 'Back to Studio', onClick: () => { setProblem(null); setSub('select'); } }}
+            />
           )}
 
           {sub === 'building' && (
-            <>
-              <div>
-                <div className="stmin-eyebrow">{course.trim().toUpperCase()} · WEEK {week}</div>
-                <h2 className="stmin-h1">Building week {week}.</h2>
-                <p className="stmin-sub">About a minute. Your draft is saved, so you can leave and come back.</p>
-              </div>
-              <MinBuilding done={convertProg?.done ?? 0} total={convertProg?.total ?? 1} model={convertProg?.model ?? ''} />
-              <button type="button" className="stmin-ghost" style={{ justifyContent: 'center' }} onClick={leaveWithDraft}>Save draft and leave</button>
-            </>
+            <BuildingScreen
+              week={week}
+              chars={(raw || pasted).length}
+              done={convertProg?.done ?? 0}
+              total={convertProg?.total ?? 1}
+              onLeave={leaveWithDraft}
+            />
           )}
 
           {sub === 'found' && note && meta && (
-            <>
-              <div>
-                <div className="stmin-eyebrow">{meta.course} · WEEK {meta.week}</div>
-                <h2 className="stmin-h1">Check what we found.</h2>
-                <p className="stmin-sub">Confirm each one before you move on. Fix anything that looks off.</p>
-              </div>
-              {failedParts.some((f) => f.added === undefined) && (
-                <div className="stmin-card" role="alert" style={{ borderColor: 'var(--u-warn-ink, #b45309)' }}>
-                  <div className="stmin-rowtitle">Part of the week is missing</div>
-                  <div className="stmin-muted" style={{ marginTop: 4 }}>
-                    {failedParts.filter((f) => f.added === undefined).length === 1 ? 'One part' : 'Some parts'} of your notes didn't convert, even after a second try. The rest is here. Retry just the missing part and its topics go back in place.
-                  </div>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 8 }}>
-                    {failedParts.filter((f) => f.added === undefined).map((f) => (
-                      <button key={f.index} type="button" className="stmin-ghost" style={{ justifyContent: 'space-between' }} disabled={retryingPart !== null} onClick={() => void retryPart(f)}>
-                        <span>Part {f.index} of {f.total}{f.reason ? ` · ${f.reason}` : ''}</span>
-                        <span>{retryingPart === f.index ? 'Converting…' : `Retry part ${f.index}`}</span>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-              <MinFound
-                note={note}
-                onLooksRight={() => setSub('diagrams')}
-                onFixOne={() => setFixing(true)}
-                fixing={fixing}
-                onDoneFix={() => { setFixing(false); void revalidate(); }}
-                editor={fixing ? <NoteBuilder note={note} onChange={(n) => { setNote(n); setValidation(null); }} /> : null}
-              />
-              {!fixing && (
-                <button type="button" className="stmin-cta" onClick={() => setSub('diagrams')}>Continue to diagrams</button>
-              )}
-            </>
+            <FoundScreen
+              course={meta.course}
+              week={meta.week}
+              note={note}
+              fixing={fixing}
+              editor={fixing ? <NoteBuilder note={note} onChange={(n) => { setNote(n); setValidation(null); }} /> : null}
+              onFixOne={() => setFixing(true)}
+              onDoneFix={() => { setFixing(false); void revalidate(); }}
+              onContinue={() => { if (deriveDiagrams(note).length) setSub('diagrams'); else void goReview(); }}
+            />
           )}
 
           {sub === 'diagrams' && note && meta && (
-            <>
-              <div>
-                <div className="stmin-eyebrow">{meta.course} · WEEK {meta.week}</div>
-                <h2 className="stmin-h1">
-                  {(() => { const n = deriveDiagrams(note).filter((f) => !f.hasFigure).length; return `${n} diagram${n === 1 ? '' : 's'} needed.`; })()}
-                </h2>
-                <p className="stmin-sub">
-                  {deriveDiagrams(note).length
-                    ? 'Copy this prompt, give it to your AI app, and save each drawing it makes. Then add them back.'
-                    : 'This week has no figures to draw.'}
-                </p>
-              </div>
-              <MinDiagrams
-                figs={deriveDiagrams(note)}
-                onCopyPrompt={() => void copyDiagramPrompt()}
-                copiedPrompt={copiedPrompt}
-                onAddImage={(key, file) => void addDiagramImage(key, file)}
-                busyKey={figBusy}
-                onContinue={() => void goReview()}
-              />
-            </>
+            <DiagramsScreen
+              course={meta.course}
+              week={meta.week}
+              figs={deriveDiagrams(note)}
+              copied={copiedPrompt}
+              onCopy={() => void copyDiagramPrompt()}
+              onAddImage={(key, file) => void addDiagramImage(key, file)}
+              busyKey={figBusy}
+              onContinue={() => void goReview()}
+            />
           )}
 
           {sub === 'manual' && note && (
@@ -1274,49 +1534,20 @@ export default function StudioRoute() {
         </div>
       )}
 
-      {step === 1 && note && meta && review && !gate && (
+      {tab === 'compose' && step === 1 && note && meta && review && !gate && (
         <div>
           <PagedReview
             note={{ ...note, course: note.course || meta.course, week: note.week || meta.week }}
             page={review.page}
             onPage={(p: ReviewPage) => setReview({ page: p })}
+            onTimer={(m) => setNote((n) => n && { ...n, eoq: { ...n.eoq, timerMinutes: m } })}
             onClassic={() => { reviewReturn.current = review; setEditing(false); setReview(null); }}
             regenKey={regenKey}
-            onRegenCheck={(ti, si, qi) => {
-              const t = note.topics[ti];
-              const s = t?.subtopics[si];
-              const q = s?.miniCheck?.questions?.[qi];
-              if (!t || !s || !q || regenKey) return;
-              const key = `c:${ti}:${si}:${qi}`;
-              setRegenKey(key);
-              api.regenerateQuestion({
-                course: meta.course, week: Number(meta.week) || 1, topic: t.title,
-                context: JSON.stringify({ topic: t.title, section: s.title, content: s.content }).slice(0, 8000),
-                question: q,
-              })
-                .then(({ question }) => {
-                  setNote((n) => {
-                    if (!n) return n;
-                    const topics = n.topics.map((tt, i) => i !== ti ? tt : {
-                      ...tt,
-                      subtopics: tt.subtopics.map((ss, j) => j !== si ? ss : {
-                        ...ss,
-                        miniCheck: { ...ss.miniCheck, questions: ss.miniCheck.questions.map((qq, k) => (k === qi ? question : qq)) },
-                      }),
-                    });
-                    return { ...n, topics };
-                  });
-                  setValidation(null);
-                })
-                .catch((e) => toastError(describeError(e)))
-                .finally(() => setRegenKey(null));
-            }}
+            onRegenCheck={(ti, si, qi) => regenCheck(ti, si, qi)}
             onRegenEoq={(qi) => {
               const q = note.eoq.questions[qi];
-              if (!q || regenKey || (q.type !== 'mcq' && q.type !== 'fitb')) return;
-              const asCheck = q.type === 'mcq'
-                ? { type: 'mcq' as const, question: q.question, options: q.options || [], correctIndex: Math.max(0, (q.options || []).indexOf(q.correct || '')) }
-                : { type: 'fitb' as const, question: q.question, acceptedAnswers: q.acceptedAnswers || (q.correct ? [q.correct] : []) };
+              const asCheck = q && eoqAsCheck(q);
+              if (!q || !asCheck || regenKey) return;
               const ref = String(q.topicRef || '').split('.')[0];
               const topics = note.topics.filter((t) => !ref || String(t.number) === ref);
               setRegenKey(`e:${qi}`);
@@ -1326,16 +1557,7 @@ export default function StudioRoute() {
                 question: asCheck,
               })
                 .then(({ question }) => {
-                  setNote((n) => {
-                    if (!n) return n;
-                    const questions = n.eoq.questions.map((qq, k) => {
-                      if (k !== qi) return qq;
-                      if (question.type === 'mcq') return { ...qq, type: 'mcq' as const, question: question.question, options: question.options, correct: question.options[question.correctIndex], acceptedAnswers: undefined };
-                      if (question.type === 'fitb') return { ...qq, type: 'fitb' as const, question: question.question, acceptedAnswers: question.acceptedAnswers, correct: question.acceptedAnswers[0], options: undefined };
-                      return qq;
-                    });
-                    return { ...n, eoq: { ...n.eoq, questions } };
-                  });
+                  setNote((n) => n && { ...n, eoq: { ...n.eoq, questions: n.eoq.questions.map((qq, k) => (k === qi ? checkIntoEoq(qq, question) : qq)) } });
                   setValidation(null);
                 })
                 .catch((e) => toastError(describeError(e)))
@@ -1354,48 +1576,24 @@ export default function StudioRoute() {
               setEditing(true);
             }}
             onOpenCheck={(ti, si, qi) => setSheet({ kind: 'question', ti, si, qi })}
-            onTapBlock={(ti, si, bi) => {
-              if (!note) return;
-              const b = getBlock(note, ti, si, bi);
-              if (!b) return;
-              if (b.type === 'paragraph' || b.type === 'bullets') setSheet({ kind: 'text', ti, si, bi });
-              else if (b.type === 'formula') setSheet({ kind: 'formula', ti, si, bi });
-              else if (b.type === 'diagram') setSheet({ kind: 'diagram', ti, si, bi });
-              else {
-                reviewReturn.current = review;
-                setEditFocus((f) => ({ view: 'topics', ti, sec: 'details', n: (f?.n || 0) + 1 }));
-                setReview(null);
-                setEditing(true);
-              }
-            }}
+            onTapBlock={openBlock}
+            onHoldBlock={(ti, si, bi) => setSheet({ kind: 'options', ti, si, bi })}
+            onOpenSections={() => setSheet({ kind: 'sections' })}
             onAddBlock={(ti, si, index) => setSheet({ kind: 'add', ti, si, index })}
-            onEditEoq={() => {
-              reviewReturn.current = review;
-              setEditFocus((f) => ({ view: 'quiz', n: (f?.n || 0) + 1 }));
-              setReview(null);
-              setEditing(true);
-            }}
+            onEditEoq={(qi) => setSheet({ kind: 'eoq', qi })}
             onPublish={() => setGate(true)}
             publishing={publishing}
             addingKey={addingKey}
             onKeepMany={(keys) => setKeptChecks((k) => ({ ...k, ...Object.fromEntries(keys.map((key) => [key, true])) }))}
             onAddCheck={(ti, ai) => {
               const t = note.topics[ti];
-              if (!t || !t.subtopics.length || addingKey) return;
-              const si = t.subtopics.length - 1;
-              const s = t.subtopics[si];
-              const qi = s.miniCheck?.questions?.length || 0;
-              const put = (q: MiniCheckQuestion) =>
-                setNote((n) => {
-                  if (!n) return n;
-                  const topics = n.topics.map((tt, i) => i !== ti ? tt : {
-                    ...tt,
-                    subtopics: tt.subtopics.map((ss, j) => j !== si ? ss : { ...ss, miniCheck: { ...ss.miniCheck, questions: [...(ss.miniCheck?.questions || []), q] } }),
-                  });
-                  return { ...n, topics };
-                });
+              if (!t || addingKey) return;
+              // New questions go into the Section check (handoff: 5 per section).
+              const si = SECTION_CHECK;
+              const qi = t.pulseCheck?.questions.length || 0;
+              const blank: MiniCheckQuestion = { type: 'mcq', question: '', options: ['', '', '', ''], correctIndex: 0 };
               if (!ai) {
-                put({ type: 'reveal', question: '', answer: '' });
+                setNote((n) => n && addCheckQuestion(n, ti, si, blank));
                 setValidation(null);
                 setSheet({ kind: 'question', ti, si, qi });
                 return;
@@ -1404,9 +1602,9 @@ export default function StudioRoute() {
               api.regenerateQuestion({
                 course: meta.course, week: Number(meta.week) || 1, topic: t.title,
                 context: JSON.stringify({ topic: t.title, sections: t.subtopics.map((ss) => ({ title: ss.title, content: ss.content })) }).slice(0, 8000),
-                question: { type: 'reveal', question: '', answer: '' },
+                question: blank,
               })
-                .then(({ question }) => { put(question); setValidation(null); })
+                .then(({ question }) => { setNote((n) => n && addCheckQuestion(n, ti, si, question)); setValidation(null); })
                 .catch((e) => toastError(describeError(e)))
                 .finally(() => setAddingKey(null));
             }}
@@ -1414,12 +1612,10 @@ export default function StudioRoute() {
               if (addingKey) return;
               const nextNo = (note.eoq.questions.reduce((m, q) => Math.max(m, q.number || 0), 0) || 0) + 1;
               if (!ai) {
-                setNote((n) => n && { ...n, eoq: { ...n.eoq, questions: [...n.eoq.questions, { number: nextNo, type: 'mcq', question: '', options: ['', '', '', ''], correct: '' }] } });
+                const qi = note.eoq.questions.length;
+                setNote((n) => n && { ...n, eoq: { ...n.eoq, questions: [...n.eoq.questions, { number: nextNo, type: 'mcq', question: '', options: ['', '', '', ''], correct: 'A', feedback: { correct: '', wrong: '' } }] } });
                 setValidation(null);
-                reviewReturn.current = review;
-                setEditFocus((f) => ({ view: 'quiz', n: (f?.n || 0) + 1 }));
-                setReview(null);
-                setEditing(true);
+                setSheet({ kind: 'eoq', qi });
                 return;
               }
               setAddingKey('e');
@@ -1429,11 +1625,10 @@ export default function StudioRoute() {
                 question: { type: 'mcq', question: '', options: ['', '', '', ''], correctIndex: 0 },
               })
                 .then(({ question }) => {
-                  const add = question.type === 'mcq'
-                    ? { number: nextNo, type: 'mcq' as const, question: question.question, options: question.options, correct: question.options[question.correctIndex] }
-                    : question.type === 'fitb'
-                      ? { number: nextNo, type: 'fitb' as const, question: question.question, acceptedAnswers: question.acceptedAnswers, correct: question.acceptedAnswers[0] }
-                      : null;
+                  // EOQ multiple choice stores the right answer as a letter (the quiz grades by it).
+                  const add = question.type === 'mcq' || question.type === 'fitb'
+                    ? checkIntoEoq({ number: nextNo, type: 'mcq', question: '', feedback: { correct: '', wrong: '' } }, question)
+                    : null;
                   if (!add) { toastError("The AI didn't write a quiz-style question. Try again, or add one yourself."); return; }
                   setNote((n) => n && { ...n, eoq: { ...n.eoq, questions: [...n.eoq.questions, add] } });
                   setValidation(null);
@@ -1445,7 +1640,7 @@ export default function StudioRoute() {
         </div>
       )}
 
-      {step === 1 && note && meta && gate && (
+      {tab === 'compose' && step === 1 && note && meta && gate && (
         <PublishGate
           note={note}
           course={meta.course}
@@ -1460,31 +1655,66 @@ export default function StudioRoute() {
         />
       )}
 
-      {step === 1 && note && meta && review && sheet && (() => {
+      {tab === 'compose' && step === 1 && note && meta && review && sheet && (() => {
         const close = () => setSheet(null);
+        const source: SourceDoc | null = (raw || pasted || pages.length)
+          ? { pasted: raw || pasted, pages: pages.filter((p) => p.status === 'read').map((p, i, a) => ({ n: i + 1, of: a.length, text: p.text, url: p.url })) }
+          : null;
+        const secOf = (ti: number) => `Section ${ti + 1}`;
+        const partOf = (ti: number, si: number) => note.topics[ti]?.subtopics[si]?.number || '';
         if (sheet.kind === 'sections') {
           return (
-            <SectionsSheet
+            <SectionsPage
               note={note}
-              onRenameTopic={(ti, title) => setNote(renameTopic(note, ti, title))}
-              onMoveSubtopic={(fromTi, si, toTi) => setNote(moveSubtopic(note, fromTi, si, toTi))}
-              onAddTopic={() => setNote(addSectionTopic(note, `Section ${note.topics.length + 1}`))}
+              onSave={(n) => { setNote(n); setValidation(null); close(); setReview({ page: 'overview' }); }}
               onCancel={close}
             />
           );
         }
         if (sheet.kind === 'add') {
           const { ti, si, index } = sheet;
+          const content = note.topics[ti]?.subtopics[si]?.content || [];
+          const nameOf = (b?: ContentBlockT) => (b ? blockName(b) : '');
+          const before = nameOf(content[index - 1]);
+          const after = nameOf(content[index]);
+          const between = before && after ? `between ${before} and ${after}` : before ? `after ${before}` : after ? `before ${after}` : 'in an empty part';
+          const t = note.topics[ti];
           return (
             <AddBlockSheet
-              onPick={(t) => {
-                const b = blankBlock(t === 'insight' ? 'insight' : t === 'bullets' ? 'bullets' : t === 'formula' ? 'formula' : t === 'diagram' ? 'diagram' : t === 'workedExample' ? 'workedExample' : 'paragraph');
-                setNote(insertBlock(note, ti, si, index, b));
-                const nb = getBlock(insertBlock(note, ti, si, index, b), ti, si, index);
-                if (!nb) { close(); return; }
-                if (nb.type === 'diagram') setSheet({ kind: 'diagram', ti, si, bi: index });
-                else if (nb.type === 'formula') setSheet({ kind: 'formula', ti, si, bi: index });
-                else setSheet({ kind: 'text', ti, si, bi: index });
+              where={`${secOf(ti)} · ${partOf(ti, si)} · ${between}`}
+              example={`Add a worked example for ${partOf(ti, si)} from the lecturer’s note`}
+              asking={askingAi}
+              onPick={(k: AddKind) => {
+                const b = blankBlock(k);
+                const next = insertBlock(note, ti, si, index, b);
+                setNote(next);
+                setValidation(null);
+                if (k === 'diagram') setSheet({ kind: 'diagram', ti, si, bi: index });
+                else if (k === 'formula') setSheet({ kind: 'formula', ti, si, bi: index });
+                else if (k === 'definition' || k === 'note') setSheet({ kind: 'callout', ti, si, bi: index });
+                else if (k === 'paragraph' || k === 'bullets') setSheet({ kind: 'text', ti, si, bi: index });
+                else {
+                  // Worked example and table: dropped in empty, filled in the full editor.
+                  close();
+                  reviewReturn.current = review;
+                  setEditFocus((f) => ({ view: 'topics', ti, sec: 'details', n: (f?.n || 0) + 1 }));
+                  setReview(null);
+                  setEditing(true);
+                }
+              }}
+              onAsk={(instruction) => {
+                if (!t || askingAi) return;
+                setAskingAi(true);
+                const ctx = JSON.stringify({ section: t.title, parts: t.subtopics.map((x) => ({ number: x.number, title: x.title, content: x.content })) });
+                api.askAiBlock({ course: meta.course, week: Number(meta.week) || 1, topic: t.title, context: `${ctx}\n\nLECTURER NOTES:\n${(raw || pasted).slice(0, 6000)}`.slice(0, 12000), instruction })
+                  .then(({ block }) => {
+                    const prev = note;
+                    const next = insertBlock(prev, ti, si, index, block);
+                    close();
+                    withUndo('AI block added — check it', prev, next);
+                  })
+                  .catch((e) => toastError(describeError(e)))
+                  .finally(() => setAskingAi(false));
               }}
               onCancel={close}
             />
@@ -1492,56 +1722,174 @@ export default function StudioRoute() {
         }
         if (sheet.kind === 'question') {
           const { ti, si, qi } = sheet;
-          const q = note.topics[ti]?.subtopics[si]?.miniCheck.questions[qi];
+          const q = getCheckQuestion(note, ti, si, qi);
           if (!q) return null;
-          const sub = note.topics[ti]?.subtopics[si];
+          const isSection = si < 0;
           return (
             <QuestionSheet
-              question={q}
-              banner={`Section check · ${sub?.number || ''} · Q${qi + 1}`}
-              onSave={(nq) => setNote(setCheckQuestion(note, ti, si, qi, nq))}
-              onDelete={() => { setNote(deleteCheckQuestion(note, ti, si, qi)); close(); }}
+              initial={draftFromCheck(q)}
+              kinds={isSection ? ['mcq', 'fitb'] : ['mcq', 'fitb', 'reveal']}
+              where={isSection ? `${secOf(ti)} check · question ${qi + 1}` : `${partOf(ti, si)} pulse check · question ${qi + 1}`}
+              writtenByAi
+              onSave={(d) => { setNote(setCheckQuestion(note, ti, si, qi, checkFromDraft(d))); setValidation(null); }}
+              onDelete={() => { const prev = note; close(); withUndo('Question deleted', prev, deleteCheckQuestion(prev, ti, si, qi)); }}
+              onRegenerate={(dir: RegenDirection, d) => new Promise((resolve) => {
+                const t = note.topics[ti];
+                if (!t) return resolve(null);
+                const context = isSection
+                  ? JSON.stringify({ topic: t.title, sections: t.subtopics.map((x) => ({ title: x.title, content: x.content })) })
+                  : JSON.stringify({ topic: t.title, section: t.subtopics[si]?.title, content: t.subtopics[si]?.content });
+                api.regenerateQuestion({ course: meta.course, week: Number(meta.week) || 1, topic: t.title, context: context.slice(0, 8000), question: checkFromDraft(d), direction: dir })
+                  .then(({ question }) => resolve(draftFromCheck(question)))
+                  .catch((e) => { toastError(describeError(e)); resolve(null); });
+              })}
+              onCancel={close}
+            />
+          );
+        }
+        if (sheet.kind === 'eoq') {
+          const { qi } = sheet;
+          const q = note.eoq.questions[qi];
+          if (!q) return null;
+          const ref = String(q.topicRef || '').split('.')[0];
+          const topics = note.topics.filter((t) => !ref || String(t.number) === ref);
+          return (
+            <QuestionSheet
+              initial={draftFromEoq(q)}
+              kinds={['mcq', 'fitb', 'number', 'maths', 'reveal']}
+              where={`Week assessment · question ${qi + 1}${ref ? ` · Section ${ref}` : ''}`}
+              writtenByAi
+              onSave={(d) => { setNote((n) => n && { ...n, eoq: { ...n.eoq, questions: n.eoq.questions.map((x, k) => (k === qi ? eoqFromDraft(d, x) : x)) } }); setValidation(null); }}
+              onDelete={() => {
+                const prev = note;
+                close();
+                withUndo('Question deleted', prev, { ...prev, eoq: { ...prev.eoq, questions: prev.eoq.questions.filter((_, k) => k !== qi).map((x, i) => ({ ...x, number: i + 1 })) } });
+              }}
+              onRegenerate={(dir: RegenDirection, d) => new Promise((resolve) => {
+                const asCheck = eoqAsCheck(eoqFromDraft(d, q));
+                if (!asCheck) return resolve(null);
+                api.regenerateQuestion({
+                  course: meta.course, week: Number(meta.week) || 1, topic: topics.length === 1 ? topics[0].title : undefined,
+                  context: JSON.stringify(topics.map((t) => ({ topic: t.title, sections: t.subtopics.map((x) => ({ title: x.title, content: x.content })) }))).slice(0, 8000),
+                  question: asCheck, direction: dir,
+                })
+                  .then(({ question }) => resolve(draftFromEoq(checkIntoEoq(eoqFromDraft(d, q), question))))
+                  .catch((e) => { toastError(describeError(e)); resolve(null); });
+              })}
               onCancel={close}
             />
           );
         }
         const { ti, si, bi } = sheet;
-        const pos = blockPosition(note, ti, si, bi);
-        if (sheet.kind === 'diagram') {
-          const fig = deriveDiagrams(note).find((f) => f.key === `${ti}:${si}:${bi}`);
-          if (!fig) return null;
+        const b = getBlock(note, ti, si, bi);
+        if (!b) return null;
+        const where = `${secOf(ti)} · ${partOf(ti, si)}`;
+        if (sheet.kind === 'options') {
+          const content = note.topics[ti]?.subtopics[si]?.content || [];
+          const callout = b.type === 'insight' || b.type === 'analogy';
+          const textish = b.type === 'paragraph' || b.type === 'bullets';
+          const types = callout
+            ? [{ id: 'definition', label: 'Definition' }, { id: 'note', label: 'Take note' }, { id: 'analogy', label: 'Analogy' }, { id: 'paragraph', label: 'Paragraph' }]
+            : textish
+              ? [{ id: 'paragraph', label: 'Paragraph' }, { id: 'bullets', label: 'List' }, { id: 'definition', label: 'Definition' }, { id: 'note', label: 'Take note' }]
+              : [];
+          const label = b.type === 'insight'
+            ? (b.kind === 'definition' ? 'definition box' : `“${b.label?.trim() || (b.kind === 'note' ? 'Take note' : 'Key insight')}” box`)
+            : BLOCK_LABEL[b.type].toLowerCase();
+          const textOf = (x: ContentBlockT): string =>
+            x.type === 'bullets' ? x.items.join('\n') : 'text' in x && typeof x.text === 'string' ? x.text : '';
           return (
-            <FigureSheet
-              fig={fig}
-              course={meta.course}
-              week={meta.week}
-              onUse={(url) => { const b = getBlock(note, ti, si, bi); if (b && b.type === 'diagram') setNote(setBlock(note, ti, si, bi, { ...b, imageRef: url })); close(); }}
+            <BlockOptionsSheet
+              where={`${where} · ${label}`}
+              canUp={bi > 0}
+              canDown={bi < content.length - 1}
+              types={types.filter((t) => !(t.id === b.type || (b.type === 'insight' && t.id === (b.kind || 'note'))))}
+              sections={note.topics.map((t, x) => ({ ti: x, label: secOf(x) })).filter((x) => x.ti !== ti && (note.topics[x.ti]?.subtopics.length || 0) > 0)}
+              onAction={(a: BlockAction) => {
+                if (a === 'edit') { openBlock(ti, si, bi); return; }
+                if (a === 'add') { setSheet({ kind: 'add', ti, si, index: bi + 1 }); return; }
+                if (a === 'delete') { const prev = note; close(); withUndo('Block deleted', prev, removeBlock(prev, ti, si, bi)); return; }
+                if (a === 'duplicate') { setNote(duplicateBlock(note, ti, si, bi)); setValidation(null); close(); return; }
+                setNote(moveBlock(note, ti, si, bi, a === 'up' ? -1 : 1));
+                setValidation(null);
+                close();
+              }}
+              onChangeType={(id) => {
+                const text = textOf(b).trim();
+                const html = text.split('\n').filter(Boolean);
+                const nb: ContentBlockT =
+                  id === 'paragraph' ? { type: 'paragraph', text: html.join('<br>') }
+                    : id === 'bullets' ? { type: 'bullets', items: html.length ? html : [''] }
+                      : id === 'analogy' ? { type: 'analogy', text }
+                        : id === 'definition' ? { type: 'insight', kind: 'definition', text, ...(b.type === 'insight' && b.label ? { label: b.label } : {}) }
+                          : { type: 'insight', kind: 'note', label: b.type === 'insight' && b.kind === 'note' && b.label ? b.label : 'Take note', text };
+                setNote(setBlock(note, ti, si, bi, nb));
+                setValidation(null);
+                close();
+              }}
+              onUndo={pageUndo.saved ? () => { pageUndo.undo(); close(); } : null}
+              onMoveTo={(toTi) => {
+                const prev = note;
+                close();
+                withUndo(`Moved to ${secOf(toTi)}`, prev, moveBlockToSection(prev, ti, si, bi, toTi));
+              }}
               onCancel={close}
             />
           );
         }
-        const b = getBlock(note, ti, si, bi);
-        if (!b) return null;
+        if (sheet.kind === 'diagram' && b.type === 'diagram') {
+          const t = note.topics[ti];
+          let n = 0;
+          t?.subtopics.forEach((x, y) => x.content.forEach((c, z) => { if (c.type === 'diagram' && (y < si || (y === si && z <= bi))) n += 1; }));
+          const fig = deriveDiagrams(note).find((f) => f.key === `${ti}:${si}:${bi}`);
+          return (
+            <FigurePage
+              figLabel={`Fig ${t?.number ?? ti + 1}.${n}`}
+              where={where}
+              caption={b.caption}
+              description={b.description}
+              imageUrl={fig?.imageUrl ?? b.imageRef}
+              course={meta.course}
+              week={meta.week}
+              onSave={({ caption, description, imageUrl }) => {
+                setNote(setBlock(note, ti, si, bi, { ...b, caption, description, imageRef: imageUrl, mode: 'image' }));
+                setValidation(null);
+                close();
+              }}
+              onCancel={close}
+            />
+          );
+        }
         if (sheet.kind === 'formula' && b.type === 'formula') {
           return (
             <FormulaSheet
               block={b}
               symbols={symbolsAfter(note, ti, si, bi)}
-              banner={pos.banner}
-              preview={pos.preview}
-              onSave={(nb, symbols) => setNote(setFormulaWithSymbols(note, ti, si, bi, nb, symbols))}
-              onConfirm={close}
+              where={where}
+              source={source}
+              onSave={(nb, symbols) => { setNote(setFormulaWithSymbols(note, ti, si, bi, nb, symbols)); setValidation(null); }}
               onCancel={close}
             />
           );
         }
-        if ((b.type === 'paragraph' || b.type === 'bullets')) {
+        if (sheet.kind === 'callout' && (b.type === 'insight' || b.type === 'analogy')) {
+          return (
+            <CalloutSheet
+              block={b}
+              where={where}
+              source={source}
+              onSave={(nb) => { setNote(setBlock(note, ti, si, bi, nb)); setValidation(null); }}
+              onCancel={close}
+            />
+          );
+        }
+        if (sheet.kind === 'text' && (b.type === 'paragraph' || b.type === 'bullets')) {
           return (
             <TextSheet
               block={b}
-              banner={pos.banner}
-              preview={pos.preview}
-              onSave={(nb) => setNote(setBlock(note, ti, si, bi, nb))}
+              where={where}
+              source={source}
+              onSave={(nb) => { setNote(setBlock(note, ti, si, bi, nb)); setValidation(null); }}
               onInsertFormula={() => { setNote(insertBlock(note, ti, si, bi + 1, blankBlock('formula'))); setSheet({ kind: 'formula', ti, si, bi: bi + 1 }); }}
               onCancel={close}
             />
@@ -1550,7 +1898,11 @@ export default function StudioRoute() {
         return null;
       })()}
 
-      {step === 1 && note && meta && !review && (
+      {tab === 'compose' && step === 1 && note && review && pageUndo.saved && (
+        <div className="ed-undo-float"><UndoBar label={undoLabel} left={pageUndo.saved.left} onUndo={pageUndo.undo} /></div>
+      )}
+
+      {tab === 'compose' && step === 1 && note && meta && !review && (
         <div>
           <div style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 12, padding: 16, marginBottom: 16 }}>
             <div style={{ fontSize: 10, letterSpacing: 2, color: 'var(--u-good)', fontWeight: 700, textTransform: 'uppercase' }}>
@@ -1810,37 +2162,34 @@ export default function StudioRoute() {
         </div>
       )}
 
-      {step === 2 && (
-        <div style={{ textAlign: 'center', padding: '24px 0' }}>
-          <BoxBoy pose="cheer" width={170} />
-          <h2 className="display" style={{ fontSize: 40, lineHeight: 1, marginTop: 12 }}>{`WEEK ${meta?.week ?? week ?? ''}`}<br />IS LIVE.</h2>
-          <p style={{ fontSize: 13, color: 'var(--text2)', margin: '8px 0 20px' }}>{liveAudience ? `${liveAudience} can read ${meta?.course || course}, Week ${meta?.week ?? week} now.` : `Students taking ${meta?.course || course} can read it now.`}</p>
+      {tab === 'compose' && step === 2 && (
+        <div className="sh" style={{ textAlign: 'center', paddingTop: 8 }}>
+          <img src="/boxboy/handoff-thumbs-up.webp" alt="" width={137} height={170} style={{ alignSelf: 'center', objectFit: 'contain' }} />
+          <h1 className="sh-h1">Week {meta?.week ?? week} is live.</h1>
+          <p className="sh-lead" style={{ fontWeight: 500 }}>{liveAudience ? `${liveAudience} can read ${meta?.course || course}, Week ${meta?.week ?? week} now.` : `Students taking ${meta?.course || course} can read it now.`}</p>
           {liveCheck && !liveCheck.checked && (
-            <div style={{ display: 'flex', gap: 8, alignItems: 'flex-start', textAlign: 'left', padding: 12, borderRadius: 12, background: 'var(--u-warn-tint)', color: 'var(--u-warn-ink)', fontSize: 13, marginBottom: 12 }}>
-              <span aria-hidden="true" style={{ flexShrink: 0 }}>🕒</span>
+            <div className="sh-clock">
+              <Clock size={24} aria-hidden="true" />
               <span>A yellow clock stays on the note until the lecturer checks it. Students can already read it.</span>
             </div>
           )}
-          {(() => {
-            // C06 "Next up": the next week of this course nobody has published yet.
-            const done = new Set([...weeks.map((w) => w.week), Number(meta?.week ?? week)]);
-            const next = Array.from({ length: 15 }, (_, i) => i + 1).find((n) => !done.has(n));
-            const c = meta?.course || course;
-            if (!next || !c) return null;
-            return (
-              <button onClick={() => { reset(); setCourse(c); setWeek(String(next)); }} className="btn btn--amber btn--block">
-                Write Week {next} →
-              </button>
-            );
-          })()}
-          <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
-            <button
-              onClick={() => { if (meta?.course && meta?.week) navigate(ROUTES.week(meta.course, meta.week)); }}
-              style={{ flex: 1, padding: 14, background: 'var(--surface)', color: 'var(--text)', border: '1px solid var(--border)', borderBottom: '4px solid var(--border)', borderRadius: 16, fontWeight: 800 }}
-            >
-              👁 See it as a student
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 16, marginTop: 24 }}>
+            {(() => {
+              // C06 "Next up": the next week of this course nobody has published yet.
+              const done = new Set([...weeks.map((w) => w.week), Number(meta?.week ?? week)]);
+              const next = Array.from({ length: 15 }, (_, i) => i + 1).find((n) => !done.has(n));
+              const c = meta?.course || course;
+              if (!next || !c) return null;
+              return (
+                <button type="button" className="sh-btn sh-btn--yellow" style={{ minHeight: 56, borderRadius: 20 }} onClick={() => { reset(); setCourse(c); setWeek(String(next)); }}>
+                  Write Week {next} <ArrowRight size={18} aria-hidden="true" />
+                </button>
+              );
+            })()}
+            <button type="button" className="sh-btn sh-btn--white sh-btn--shadow" onClick={() => { if (meta?.course && meta?.week) navigate(ROUTES.week(meta.course, meta.week)); }}>
+              <Eye size={18} aria-hidden="true" /> See it as a student
             </button>
-            <button onClick={() => { reset(); }} style={{ flex: 1, padding: 14, background: 'var(--surface)', color: 'var(--text)', border: '1px solid var(--border)', borderBottom: '4px solid var(--border)', borderRadius: 16, fontWeight: 800 }}>
+            <button type="button" className="sh-btn sh-btn--white sh-btn--shadow" onClick={() => { reset(); setTab('live'); }}>
               Back to Studio
             </button>
           </div>

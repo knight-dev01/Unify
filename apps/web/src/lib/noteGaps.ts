@@ -24,6 +24,8 @@ function blockHasContent(b: ContentBlock): boolean {
       return filled(b.title) && b.steps.length > 0 && filled(b.result);
     case 'diagram':
       return filled(b.caption) || filled(b.description) || hasFigure(b);
+    case 'table':
+      return b.rows.some((r) => r.some(filled));
   }
 }
 
@@ -68,22 +70,23 @@ export function noteChecklist(note: UnifyNote | null | undefined, course: string
       if (!filled(s.title)) gaps.push(`${P}: the title`);
       if (!s.content.some(blockHasContent)) gaps.push(`${P}: some content`);
       else if (s.content.some((b) => !blockHasContent(b))) gaps.push(`${P}: an empty block (fill it or delete it)`);
-      if (!s.miniCheck.questions.length) gaps.push(`${P}: a quick check`);
+      if (!s.miniCheck.questions.length) gaps.push(`${P}: a pulse check`);
       s.miniCheck.questions.forEach((q, qi) => {
         const g = questionGap(q);
         if (g) gaps.push(`${P} · check ${qi + 1}: ${g}`);
       });
     });
+    // Studio handoff (24 Dec 2026): recall cards are optional; a card that
+    // exists still needs both sides. The section ends with a 5-question check.
     const cards = t.activeRecall || [];
-    if (!cards.length) gaps.push(`${T}: a recall card`);
     cards.forEach((c, ci) => {
       if (!filled(c.question) || !filled(c.answer)) gaps.push(`${T} · recall ${ci + 1}: question and answer`);
     });
     const pq = t.pulseCheck?.questions || [];
-    if (pq.length < 3) gaps.push(`${T}: the pulse check (3 questions)`);
+    if (pq.length < 5) gaps.push(`${T}: the section check (5 questions, now ${pq.length})`);
     pq.forEach((q, qi) => {
       const g = questionGap(q);
-      if (g) gaps.push(`${T} · pulse ${qi + 1}: ${g}`);
+      if (g) gaps.push(`${T} · section check ${qi + 1}: ${g}`);
     });
   });
 
@@ -102,6 +105,8 @@ export function noteChecklist(note: UnifyNote | null | undefined, course: string
       else if (!q.correct || q.correct.charCodeAt(0) - 65 >= opts.length) gaps.push(`${Q}: the right answer`);
     } else if (q.type === 'number') {
       if (!(typeof q.answer === 'number' && Number.isFinite(q.answer))) gaps.push(`${Q}: the number answer`);
+    } else if (q.type === 'short') {
+      if (!filled(q.modelAnswer)) gaps.push(`${Q}: the model answer`);
     } else if (!(q.acceptedAnswers || []).some(filled)) gaps.push(`${Q}: ${q.type === 'maths' ? 'an accepted expression' : 'an accepted answer'}`);
     // Maths answers must parse, or no student could ever match them.
     if (q.type === 'maths') {

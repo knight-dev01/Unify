@@ -87,3 +87,13 @@
 }
 [data-theme="dark"] .note-page .hero-subtitle,
 [data-theme="dark"] .note-page .segbar.segbar--sections button:not(.current):not(.done){color:var(--text2)}
+/* Handoff 6.2: Take note callout (white card, black label) and tables */
+.note-page .topic-standalone .insight-box.note-box{background:var(--surface);border:1px solid var(--border);border-left:1px solid var(--border)}
+.note-page .topic-standalone .insight-box.note-box .i-label{color:var(--text);text-transform:uppercase}
+.note-page .topic-standalone .insight-box.note-box p{color:var(--text)}
+.note-page .topic-standalone .insight-box.def-box .i-label{text-transform:uppercase}
+.note-table{width:100%;border-collapse:collapse;font-size:14px;line-height:1.5}
+.note-table th,.note-table td{padding:8px 12px;text-align:left;border-bottom:1px solid var(--border);vertical-align:top}
+.note-table th{font-weight:700;background:var(--u-card-2)}
+.note-table tr:last-child td{border-bottom:none}
+.note-page .topic-standalone .insight-box.def-box .def-term{font-family:var(--fd);font-weight:800;font-size:18px;line-height:24px;margin:4px 0 2px;color:inherit}

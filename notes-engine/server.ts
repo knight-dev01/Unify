@@ -132,17 +132,18 @@ const SCHEMA_SPEC = `
           "title": "string",
           "content": [
             { "type": "paragraph", "text": "string" },
-            { "type": "bullets", "items": ["string", "..."] },
+            { "type": "bullets", "items": ["string", "..."], "ordered": false },
             { "type": "formula", "label": "string", "equation": "\\[ LaTeX \\]", "note": "string" },
             { "type": "symbol", "symbol": "string", "name": "string", "desc": "string" },
-            { "type": "insight", "text": "string" },
+            { "type": "insight", "text": "string", "kind": "definition | note (optional)", "label": "short uppercase label for a note box (optional)" },
+            { "type": "table", "caption": "string", "headers": ["string"], "rows": [["string"]] },
             { "type": "analogy", "text": "string" },
             { "type": "workedExample", "eyebrow": "string", "title": "string", "given": ["string"], "steps": [{ "label": "Step 1", "title": "string", "body": "string", "math": "\\[ LaTeX \\]" }], "result": "string" },
             { "type": "diagram", "caption": "string", "description": "string", "imageRef": "string | null" }
           ],
           "miniCheck": {
             "questions": [
-              { "type": "mcq", "question": "string", "options": ["A", "B", "C", "D"], "correctIndex": 0 },
+              { "type": "mcq", "question": "string", "options": ["A", "B", "C", "D"], "correctIndex": 0, "mistakes": ["mistake option A tests", "", "...", "..."], "why": "why the right answer is right" },
               { "type": "fitb", "question": "string with ________ blank", "acceptedAnswers": ["string", "..."] },
               { "type": "reveal", "question": "string", "answer": "string with <strong>key terms</strong>" }
             ]
@@ -203,6 +204,29 @@ Where the raw notes contain a figure/diagram reference, and the admin has NOT ta
 
 LECTURE SPLITTING (BUG-009 — a week is Lecture 1/2/3, never one long topic list):
 Every topic carries "lecture" (1, 2 or 3). When the raw notes clearly contain separate taught sessions (headings like Lecture 1 / Lecture 2, Part A/B, Day 1/2, or distinct class dates), group the topics under the matching lecture and number topics from 1 within EACH lecture. When the input is a single session with no such split, put every topic in lecture 1. The week EOQ stays one bank for the whole week (it is shown after the final lecture).
+
+---
+
+NOTE STRUCTURE (Studio handoff, 24 Dec 2026). Where anything above disagrees, THIS wins.
+Sections: each "topic" in the JSON is one SECTION of the week.
+- Target per section: 600-900 words (about 4-6 phone screens). Never shorter than ~400 words: merge it into the section before it. Never longer than ~1,000 words: split it at the nearest subtopic heading.
+- How many sections a week gets is decided by length: under 900 words -> 1; 900-1,800 -> 2; 1,800-2,700 -> 3; more than 2,700 -> 4 (maximum).
+- Split only at a subtopic heading. Never split a worked example, a derivation or a diagram from its explanation.
+Subtopics: headings 1.1, 1.2, ... with content cards (paragraph/bullets, definition-style insight, diagram, callout, formula, worked example). No "Why it matters" blocks.
+Pulse check (one per subtopic, stored as that subtopic's "miniCheck"): EXACTLY 2 questions, in this order:
+  1. an "mcq" with 4 options (A-D) testing only what the subtopic has said so far;
+  2. a "reveal" recall question ("THINK IT THROUGH": a define-it or explain-it question) with its full "answer".
+  It is shown in the middle of the subtopic, so it must only test the first cards of that subtopic.
+Section check (stored as the topic's "pulseCheck"): EXACTLY 5 questions covering the whole section, at least 3 "mcq" and the rest "fitb". Each has feedback.
+Recall cards ("activeRecall"): not used. Output an empty array.
+Week assessment ("eoq"): EXACTLY 10 questions over the whole week. Mix the types: at least 6 "mcq"; the rest "fitb" (short answer), "number" (numeric "answer", "tolerance" and "unit" where the question has a unit) or "maths" (algebraic answer in "acceptedAnswers", written in plain maths such as "R1*R2/(R1+R2)"), or at most 2 "short" (explain-it question answered in a few sentences, with a full "modelAnswer" the student marks themselves against). Every question has "topicRef" and feedback.
+Markers in the notes tell you exactly where things go:
+- Short marks on their own line: [DIAGRAM: ...] or [DIAGRAM 1: ...], [EQUATION: ...], [QUESTION: ...]. Keep each one, unchanged, as its own paragraph at the same place.
+- Long blocks: [DIAGRAM] ... [/DIAGRAM] with id, title, description, labels. Turn each into a "diagram" content block at that exact place: caption = its title, description = its description followed by "Labels: " and its labels, imageRef = null. Never move diagrams to the end and never drop one.
+- LaTeX: keep every formula; standalone $$...$$ equations become "formula" blocks.
+- "# Diagram Index" and "# Extraction Notes" sections are notes for the contributor, not content: leave them out of the note.
+- "# Questions from Material": use them for the Section checks and the Week assessment where they fit.
+- Markdown tables become "table" blocks. Key definitions become an "insight" block with "kind": "definition". Short warnings, shortcuts or "where X ends" boxes become an "insight" with "kind": "note" and a short "label". Numbered steps become "bullets" with "ordered": true.
 `;
 
 // Health check (Render healthCheckPath + client warmup ping)
@@ -259,6 +283,9 @@ app.use("/v1", classRep.default || classRep);
 // Course kit (outline, past papers, practice packs) and step practice levels.
 const coursekit = require("./src/routes/coursekit");
 app.use("/v1", coursekit.default || coursekit);
+// Studio tabs: server drafts (Review), live weeks, unpublish (handoff S-R/S-L).
+const studioTabs = require("./src/routes/studio");
+app.use("/v1", studioTabs.default || studioTabs);
 
 // Authoring guard: lecturers/contributors only (students get 403).
 // convert costs Claude money; save/upload cost disk. validate/render/sample
@@ -275,7 +302,11 @@ app.use("/api/notes", requireAuth, requireAuthor);
 // Studio helpers (v2.55): rewrite one question, and read page photos into text.
 // Author-only, on the same hourly AI budget as /api/convert. Both return plain
 // data for the contributor to check; nothing is saved or published here.
-app.use("/api/studio/ai", requireAuth, requireAuthor, convertLimit);
+// Studio helpers have their own hourly budgets (handoff 3b reads one photo per
+// call, up to 20 pages a week), separate from full-week builds.
+const studioAiLimit = require("express-rate-limit")({ windowMs: 60 * 60 * 1000, max: 120, standardHeaders: true, legacyHeaders: false });
+const pageReadLimit = require("express-rate-limit")({ windowMs: 60 * 60 * 1000, max: 160, standardHeaders: true, legacyHeaders: false });
+app.use("/api/studio/ai", requireAuth, requireAuthor, (req, res, next) => (req.path === "/transcribe" ? pageReadLimit : studioAiLimit)(req, res, next));
 
 function parseAiJson(text) {
   const t = String(text || "").replace(/^\s*```(?:json)?\s*/i, "").replace(/```\s*$/, "");
@@ -286,7 +317,7 @@ function parseAiJson(text) {
 }
 
 const REGEN_SHAPES = {
-  mcq: '{"type":"mcq","question":"...","options":["...","...","...","..."],"correctIndex":0}',
+  mcq: '{"type":"mcq","question":"...","options":["...","...","...","..."],"correctIndex":0,"mistakes":["the mistake option A tests","","...","..."],"why":"why the right answer is right"}',
   fitb: '{"type":"fitb","question":"... ____ ...","acceptedAnswers":["...","..."]}',
   reveal: '{"type":"reveal","question":"...","answer":"..."}',
 };
@@ -299,7 +330,10 @@ function cleanRegen(kind, q) {
     const options = Array.isArray(q.options) ? q.options.map((o) => str(o, 300)).filter(Boolean).slice(0, 4) : [];
     const ci = Number(q.correctIndex);
     if (options.length !== 4 || !Number.isInteger(ci) || ci < 0 || ci > 3) return null;
-    return { type: "mcq", question, options, correctIndex: ci };
+    // Handoff 6.4: each wrong option says which mistake it tests.
+    const mistakes = Array.isArray(q.mistakes) ? options.map((_, i) => (i === ci ? "" : str(q.mistakes[i], 200))) : [];
+    const why = str(q.why, 600);
+    return { type: "mcq", question, options, correctIndex: ci, ...(mistakes.some(Boolean) ? { mistakes } : {}), ...(why ? { why } : {}) };
   }
   if (kind === "fitb") {
     const acceptedAnswers = Array.isArray(q.acceptedAnswers) ? q.acceptedAnswers.map((o) => str(o, 120)).filter(Boolean).slice(0, 6) : [];
@@ -312,13 +346,21 @@ function cleanRegen(kind, q) {
 }
 
 app.post("/api/studio/ai/question", async (req, res) => {
-  const { course, week, topic, context, question } = req.body || {};
+  const { course, week, topic, context, question, direction } = req.body || {};
+  const DIRECTIONS = {
+    again: "Write a NEW question of the same type and difficulty.",
+    easier: "Write a NEW, EASIER question of the same type: one step, the most basic idea in the text, plain wording.",
+    harder: "Write a NEW, HARDER question of the same type: it should need two steps of reasoning or apply the idea to a new case.",
+    angle: "Write a NEW question of the same type that tests the same idea from a DIFFERENT ANGLE (e.g. reverse the question, use a real Nigerian engineering example, or ask why instead of what).",
+  };
+  const dir = DIRECTIONS[direction] ? direction : "again";
   const kind = question && ["mcq", "fitb", "reveal"].includes(question.type) ? question.type : null;
   if (!kind || typeof question.question !== "string") return res.status(400).json({ error: "Send the question to replace (mcq, fitb or reveal)." });
   const ctx = typeof context === "string" ? context.slice(0, 8000) : "";
   if (!ctx.trim()) return res.status(400).json({ error: "Send the section text the question is about." });
   const system = `You write one study question for Nigerian university engineering students, in Nigerian English (never Pidgin).
-Write a NEW question of the same type that tests the section text below. Do not repeat the old question. Use only facts in the text.
+${DIRECTIONS[dir]} It must test the section text below. Do not repeat the old question. Use only facts in the text.
+For multiple choice, every wrong option must be a believable mistake, and "mistakes" says which mistake each wrong option tests (empty string for the right one).
 Maths goes in LaTeX between \\( and \\). Reply with JSON only, exactly this shape:
 ${REGEN_SHAPES[kind]}`;
   const user = `Course: ${String(course || "").slice(0, 20)} · Week ${Number(week) || 1}${topic ? ` · Topic: ${String(topic).slice(0, 200)}` : ""}
@@ -338,6 +380,74 @@ ${ctx}`;
   }
 });
 
+// Handoff Add sheet: "Or ask AI" writes ONE block from the contributor's
+// instruction and the section text. It returns data only; the contributor
+// checks it in the note before anything is saved.
+function cleanAiBlock(b) {
+  const str = (v, max) => (typeof v === "string" ? v.trim().slice(0, max) : "");
+  const list = (v, max, n) => (Array.isArray(v) ? v.map((x) => str(x, max)).filter(Boolean).slice(0, n) : []);
+  if (!b || typeof b !== "object") return null;
+  switch (b.type) {
+    case "paragraph": { const text = str(b.text, 3000); return text ? { type: "paragraph", text } : null; }
+    case "bullets": { const items = list(b.items, 600, 20); return items.length ? { type: "bullets", items, ...(b.ordered ? { ordered: true } : {}) } : null; }
+    case "insight": {
+      const text = str(b.text, 1500);
+      if (!text) return null;
+      const kind = b.kind === "definition" || b.kind === "note" ? b.kind : undefined;
+      return { type: "insight", text, ...(kind ? { kind } : {}), ...(kind === "note" && str(b.label, 60) ? { label: str(b.label, 60) } : {}) };
+    }
+    case "formula": { const equation = str(b.equation, 2000); return equation ? { type: "formula", label: str(b.label, 200), equation, note: str(b.note, 1500) } : null; }
+    case "table": {
+      const headers = list(b.headers, 120, 6);
+      const rows = Array.isArray(b.rows) ? b.rows.slice(0, 30).map((r) => (Array.isArray(r) ? r.slice(0, 6).map((c) => str(c, 300)) : [])).filter((r) => r.some(Boolean)) : [];
+      if (!rows.length) return null;
+      const cols = Math.max(headers.length, ...rows.map((r) => r.length));
+      const pad = (r) => [...r, ...Array(Math.max(0, cols - r.length)).fill("")];
+      return { type: "table", caption: str(b.caption, 200), headers: pad(headers), rows: rows.map(pad) };
+    }
+    case "workedExample": {
+      const steps = Array.isArray(b.steps) ? b.steps.slice(0, 12).map((st, i) => ({ label: str(st && st.label, 40) || `Step ${i + 1}`, title: str(st && st.title, 300), body: str(st && st.body, 1500), math: str(st && st.math, 1500) })).filter((st) => st.title || st.body || st.math) : [];
+      const title = str(b.title, 300);
+      if (!title || !steps.length) return null;
+      return { type: "workedExample", eyebrow: str(b.eyebrow, 60) || "Worked example", title, given: list(b.given, 300, 12), steps, result: str(b.result, 1500) };
+    }
+    default: return null;
+  }
+}
+
+app.post("/api/studio/ai/block", async (req, res) => {
+  const { course, week, topic, context, instruction } = req.body || {};
+  const ask = typeof instruction === "string" ? instruction.trim().slice(0, 600) : "";
+  const ctx = typeof context === "string" ? context.slice(0, 12000) : "";
+  if (!ask) return res.status(400).json({ error: "Say what to add, e.g. “Add a worked example for 1.1”." });
+  if (!ctx.trim()) return res.status(400).json({ error: "Send the section text the block is about." });
+  const system = `You add ONE block to a university engineering study note for Nigerian students, in Nigerian English (never Pidgin).
+Use only facts in the section text and the lecturer's notes given. Do not invent values the notes do not support; if a worked example needs numbers, take them from the notes.
+Maths goes in LaTeX between \\( and \\) (or \\[ \\] for display). Reply with JSON only: ONE object, one of these shapes:
+{"type":"paragraph","text":"... <strong>key term</strong> ..."}
+{"type":"bullets","items":["..."],"ordered":false}
+{"type":"insight","kind":"definition","text":"..."}
+{"type":"insight","kind":"note","label":"SHORT LABEL","text":"..."}
+{"type":"formula","label":"...","equation":"\\[ ... \\]","note":"what each symbol means"}
+{"type":"table","caption":"...","headers":["..."],"rows":[["..."]]}
+{"type":"workedExample","eyebrow":"Worked example","title":"...","given":["..."],"steps":[{"label":"Step 1","title":"...","body":"...","math":"\\[ ... \\]"}],"result":"..."}`;
+  const user = `Course: ${String(course || "").slice(0, 20)} · Week ${Number(week) || 1}${topic ? ` · Section: ${String(topic).slice(0, 200)}` : ""}
+WHAT TO ADD: ${ask}
+
+SECTION TEXT AND NOTES:
+${ctx}`;
+  try {
+    const { generateStructuredNote } = require("./src/lib/ai");
+    const out = await generateStructuredNote({ system, user });
+    const block = cleanAiBlock(parseAiJson(out.text));
+    if (!block) return res.status(502).json({ error: "The AI's block was incomplete. Try again, or say it another way." });
+    res.json({ block });
+  } catch (err) {
+    logger.error("studio ask-ai block failed", { message: err && err.message });
+    res.status(502).json({ error: "Could not write that block right now. Try again in a minute." });
+  }
+});
+
 app.post("/api/studio/ai/transcribe", async (req, res) => {
   const images = Array.isArray(req.body && req.body.images) ? req.body.images : [];
   const ok = images.filter(
@@ -350,13 +460,17 @@ app.post("/api/studio/ai/transcribe", async (req, res) => {
 Type out everything on the pages as plain text: keep headings, numbered and bulleted lists, definitions and worked examples in order.
 Write equations in LaTeX between \\( and \\). Where a page has a diagram, write [DIAGRAM: what it shows] in its place.
 If a word cannot be read, write [unclear]. Do not add, explain or summarise anything.
-Reply with JSON only: {"text":"..."}`;
+If a page is too blurry, dark or cut off to read most of it, set "readable" to false and say why in "reason" (one short sentence a contributor can act on, e.g. "The page is blurry; take the photo again in good light.").
+Reply with JSON only: {"text":"...","readable":true,"reason":""}`;
   try {
     const { generateStructuredNote } = require("./src/lib/ai");
     const out = await generateStructuredNote({ system, user: `${ok.length} page photo(s), in order.`, images: ok.map((im) => ({ mime: im.mime, data: im.data })) });
-    const text = String(parseAiJson(out.text).text || "").trim();
-    if (!text) return res.status(502).json({ error: "No text could be read from these photos." });
-    res.json({ text: text.slice(0, 60000) });
+    const parsed = parseAiJson(out.text) || {};
+    const text = String(parsed.text || "").trim();
+    // Handoff 3b / ER1: a page that can't be read comes back as "blurry" with
+    // a reason, so the Studio can ask for that one page again.
+    const readable = parsed.readable !== false && text.length > 0;
+    res.json({ text: text.slice(0, 60000), readable, reason: readable ? "" : String(parsed.reason || "The page could not be read.").slice(0, 200) });
   } catch (err) {
     logger.error("studio transcribe failed", { message: err && err.message });
     res.status(502).json({ error: "Could not read the photos right now. Try again, or paste the text instead." });
@@ -560,7 +674,7 @@ app.get("/api/notes", (req, res) => {
 app.post("/api/convert", async (req, res) => {
   const headerKey = req.headers["x-api-key"];
 
-  const { course, week, segmentationMode, rawNotesText, title, subtitle, learningOutcome, tags } = req.body;
+  const { course, week, segmentationMode, rawNotesText, title, subtitle, learningOutcome, tags, saveToDraft } = req.body;
 
   if (!rawNotesText || !rawNotesText.trim()) {
     return res.status(400).json({ error: "Raw notes text cannot be empty." });
@@ -602,6 +716,12 @@ ${chunkText}
       });
     }
     const job = createConvertJob(parts.length);
+    // Studio S-R: the contributor may leave while it builds ("Save draft and
+    // leave"). The finished build is then written into their server draft.
+    const draftLink = saveToDraft === true && course && Number(week) >= 1
+      ? { userId: (req as unknown as { userId?: string }).userId || "", course: String(course), week: Number(week) }
+      : null;
+    const linked = draftLink?.userId ? linkDraftToJob(draftLink, job.id) : Promise.resolve();
     // Kick off without awaiting: the client polls GET /api/convert/:jobId.
     // The request returns in ms no matter how many parts follow.
     void runConvertJob(job, {
@@ -617,12 +737,15 @@ ${chunkText}
         learningOutcome: learningOutcome || "",
         tags: Array.isArray(tags) ? tags : [],
       },
+    }).then(() => {
+      if (draftLink?.userId) void linked.then(() => finishDraftBuild(draftLink, job));
     }).catch((err) => {
       console.error("Conversion job failed:", job.id, err);
       job.status = "error";
       const mapped = decodeJobError(err);
       job.error = { message: mapped.message, hint: mapped.hint, code: mapped.code };
       job.updatedAt = Date.now();
+      if (draftLink?.userId) void linked.then(() => finishDraftBuild(draftLink, job));
     });
     res.status(202).json({ jobId: job.id, parts: parts.length, split: parts.length > 1 });
   } catch (err) {
@@ -720,7 +843,7 @@ async function runConvertJob(
     const offset = merged.topics.length;
     const partSuffix = multi
       ? isLast
-        ? `PART ${pi + 1} OF ${ctx.parts.length} (FINAL). Earlier parts covered: ${outlines.join(" | ") || "nothing yet"}. Output topics for THIS part only, continuing numbering after topic ${offset}. Then output the full end-of-week quiz: EXACTLY 10 questions (8 mcq + 2 fitb) covering the WHOLE week, with topicRef pointing at the final merged numbering (1..${offset}+yours).`
+        ? `PART ${pi + 1} OF ${ctx.parts.length} (FINAL). Earlier parts covered: ${outlines.join(" | ") || "nothing yet"}. Output topics for THIS part only, continuing numbering after topic ${offset}. Then output the full Week assessment: EXACTLY 10 questions (at least 6 mcq, the rest fitb, number or maths) covering the WHOLE week, with topicRef pointing at the final merged numbering (1..${offset}+yours).`
         : `PART ${pi + 1} OF ${ctx.parts.length}. Output topics for THIS part only, numbered from 1. Set eoq.questions to an EMPTY array (the final part writes the one week quiz).`
       : "";
     let model = "";
@@ -804,8 +927,11 @@ async function runConvertJob(
       // a fresh full bank instead of shipping a short quiz to review.
       const bank = merged.eoq.questions as { type?: unknown }[];
       const mcq = bank.filter((q) => q.type === "mcq").length;
-      const fitb = bank.filter((q) => q.type === "fitb").length;
-      if (bank.length !== 10 || mcq !== 8 || fitb !== 2) {
+      const fitb = bank.filter((q) => q.type !== "mcq").length;
+      const kindsOk = bank.every((q) => ["mcq", "fitb", "number", "maths", "short"].includes(String(q.type)));
+      // Handoff: 10 questions, at least 6 multiple choice, the rest short
+      // answer, number or maths. Only a bank outside that gets repaired.
+      if (bank.length !== 10 || mcq < 6 || !kindsOk) {
         warnings.push(`Quiz came back with ${bank.length} questions (${mcq} MCQ + ${fitb} FITB) — requesting a full 10-question bank automatically.`);
         try {
           const repair = await convertPart({
@@ -871,6 +997,67 @@ async function runConvertJob(
   };
   job.status = "done";
   job.updatedAt = Date.now();
+}
+
+// Studio drafts (migration 0068) for builds that outlive the page.
+type DraftLink = { userId: string; course: string; week: number };
+const draftCourse = (c: string) => c.trim().toUpperCase().replace(/\s+/g, " ");
+const draftVariants = (c: string) => [...new Set([draftCourse(c), draftCourse(c).replace(/\s/g, "")])];
+async function linkDraftToJob(link: DraftLink, jobId: string): Promise<void> {
+  try {
+    const { supabaseAdmin } = require("./src/lib/supabase");
+    const sb = supabaseAdmin();
+    const now = new Date().toISOString();
+    const { data } = await sb.from("studio_drafts").select("id").eq("author_id", link.userId).in("course", draftVariants(link.course)).eq("week", link.week).limit(1);
+    const hit = (data ?? [])[0];
+    if (hit) await sb.from("studio_drafts").update({ status: "building", job_id: jobId, build: null, updated_at: now }).eq("id", hit.id);
+    else await sb.from("studio_drafts").insert({ author_id: link.userId, course: draftCourse(link.course), week: link.week, status: "building", job_id: jobId, updated_at: now });
+  } catch (e) {
+    console.warn("Draft link failed (build continues):", e instanceof Error ? e.message : e);
+  }
+}
+// Count diagrams that still need a picture (same rule as the Studio's hasFigure).
+function missingDiagrams(note: unknown): { total: number; missing: number; sections: number } {
+  const topics = ((note as { topics?: unknown[] } | null)?.topics ?? []) as { subtopics?: { content?: Record<string, unknown>[] }[] }[];
+  let total = 0;
+  let missing = 0;
+  for (const t of topics) for (const s of t.subtopics ?? []) for (const b of s.content ?? []) {
+    if (b.type !== "diagram") continue;
+    total++;
+    const has = b.mode === "shapes"
+      ? (((b.sketch as { shapes?: unknown[] } | undefined)?.shapes?.length) || 0) > 0
+      : b.mode === "code" ? !!String(b.mermaid || "").trim() : !!b.imageRef;
+    if (!has) missing++;
+  }
+  return { total, missing, sections: topics.length };
+}
+async function finishDraftBuild(link: DraftLink, job: ConvertJob): Promise<void> {
+  try {
+    const { supabaseAdmin } = require("./src/lib/supabase");
+    const sb = supabaseAdmin();
+    const { data } = await sb.from("studio_drafts").select("id,job_id").eq("author_id", link.userId).in("course", draftVariants(link.course)).eq("week", link.week).limit(1);
+    const hit = (data ?? [])[0] as { id: string; job_id: string | null } | undefined;
+    // A newer build replaced this one: leave the draft to it.
+    if (!hit || hit.job_id !== job.id) return;
+    const now = new Date().toISOString();
+    if (job.status === "done" && job.result) {
+      const d = missingDiagrams(job.result.note);
+      const title = String((job.result.note as { title?: unknown }).title || "");
+      await sb.from("studio_drafts").update({
+        status: d.missing > 0 ? "needs_diagrams" : "reviewing",
+        build: { status: "done", result: job.result },
+        title,
+        sections: d.sections,
+        diagrams_total: d.total,
+        diagrams_missing: d.missing,
+        updated_at: now,
+      }).eq("id", hit.id);
+    } else {
+      await sb.from("studio_drafts").update({ status: "failed", build: { status: "error", error: job.error || null }, updated_at: now }).eq("id", hit.id);
+    }
+  } catch (e) {
+    console.warn("Draft save after build failed:", e instanceof Error ? e.message : e);
+  }
 }
 
 // Job errors thrown above encode mapped fields after a "|" separator.

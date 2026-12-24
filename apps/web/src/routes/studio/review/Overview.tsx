@@ -28,6 +28,7 @@ export function ReviewOverview({
   onOpenSection,
   onOpenAssessment,
   onClassic,
+  onOpenSections,
 }: {
   note: UnifyNote;
   sections: SectionInfo[];
@@ -36,6 +37,7 @@ export function ReviewOverview({
   onOpenSection: (i: number) => void;
   onOpenAssessment: () => void;
   onClassic?: () => void;
+  onOpenSections?: () => void;
 }) {
   const n = sections.length;
   const qs = note.eoq.questions.length;
@@ -54,6 +56,7 @@ export function ReviewOverview({
                 <span className="rv-row-title"><MathPlain text={s.title} inline /></span>
                 <span className="rv-row-sub">
                   {range ? `${range} · ` : ''}{s.checks.length} question{s.checks.length === 1 ? '' : 's'}
+                  {s.missingDiagrams ? ` · ${s.missingDiagrams} diagram${s.missingDiagrams === 1 ? '' : 's'} needed` : ''}
                 </span>
               </span>
               <Status ok={ready[i]} />
@@ -74,11 +77,14 @@ export function ReviewOverview({
       <p className="rv-hint">
         Each section is one scrolling page that ends with its own section check. Students move to the next section when they finish it.
       </p>
-      {onClassic && (
-        <button type="button" className="rv-classic" onClick={onClassic}>
-          Open the classic review (whole week on one page)
-        </button>
-      )}
+      <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap' }}>
+        {onOpenSections && (
+          <button type="button" className="rv-classic" onClick={onOpenSections}>Arrange sections</button>
+        )}
+        {onClassic && (
+          <button type="button" className="rv-classic" onClick={onClassic}>Open the full editor</button>
+        )}
+      </div>
     </div>
   );
 }

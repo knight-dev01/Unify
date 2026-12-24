@@ -8,7 +8,7 @@ import rateLimit from "express-rate-limit";
 import { z } from "zod";
 import { courseLock, semesterEnded } from "../lib/courseLock";
 import { cachedWeek } from "../lib/weekCache";
-import { syncClassCourses } from "../lib/classCourses";
+import { courseKinds, syncClassCourses } from "../lib/classCourses";
 import { calcStreak, longestRun, streakDetail } from "../lib/streak";
 import { sendWelcomeEmail } from "../lib/welcomeEmail";
 import { supabaseAdmin } from "../lib/supabase";
@@ -21,7 +21,8 @@ const sendPushToUsersSafe = (ids: string[], p: { title: string; body: string; ur
 import { requireAuth, type AuthedRequest } from "../middleware/requireAuth";
 import { requireAuthor } from "../middleware/requireAuthor";
 import { fetchRemoteImage, ImageFetchError } from "../lib/remoteImage";
-import { requireCourseAccess } from "../middleware/requireCourseAccess";
+import { requireCourseAccess, isCourseStaff } from "../middleware/requireCourseAccess";
+import { hiddenSet, isWeekHidden, showWeek, weekKey } from "../lib/hiddenWeeks";
 import { lecturerCancelTooLate } from "./classRep";
 
 const router = Router();
@@ -425,6 +426,8 @@ router.get("/me", requireAuth, async (req: Request, res: Response) => {
       const row = ((last ?? []) as { course: string; week: number; topic: number; lecture_no?: number }[])[0];
       if (row && row.course) resume = { course: row.course, week: row.week, topic: row.topic, lecture: row.lecture_no || 1 };
     }
+    // An unpublished week (Studio S-L2) can't be resumed until it's back.
+    if (resume && (await isWeekHidden(resume.course, resume.week))) resume = null;
     const pendingRole = (pendingRq as { role?: string } | null)?.role || null;
     res.json({ onboarded, profile: data, isAdmin, courses, resume, pendingRole, avatar: await avatarFor(data as { avatar_url?: string; email?: string } | null) });
   } catch (e) {
@@ -1251,12 +1254,18 @@ router.get("/courses/:code/weeks/:week", requireAuth, requireCourseAccess, async
     return;
   }
   try {
+    // Unpublished (Studio S-L2): hidden from students, still open to staff.
+    const hidden = await isWeekHidden(code, week);
+    if (hidden && !(await isCourseStaff((req as AuthedRequest).userId))) {
+      res.status(404).json({ error: "Week not found", code: "UNPUBLISHED" });
+      return;
+    }
     const assembled = await assembleWeek(code, week);
     if (!assembled) {
       res.status(404).json({ error: "Week not found" });
       return;
     }
-    res.json(assembled);
+    res.json(hidden ? { ...assembled, unpublished: true } : assembled);
   } catch (e) {
     res.status(500).json(dbError(e));
   }
@@ -1340,7 +1349,9 @@ async function weekCheckCounts(code: string): Promise<{ weeksLive: number; weeks
       sb.from("week_reviews").select("week,updated_at").in("course", courseVariants(code)).eq("status", "reviewed").limit(2000),
     ]);
     const newest = new Map<number, number>();
+    const hidden = await hiddenSet();
     for (const n of ((notes.data ?? []) as { week: number; created_at: string }[])) {
+      if (hidden.has(weekKey(code, n.week))) continue; // unpublished: not live
       newest.set(n.week, Math.max(newest.get(n.week) || 0, Date.parse(n.created_at) || 0));
     }
     const checked = new Set<number>();
@@ -1469,6 +1480,10 @@ router.get("/share/:token", async (req: Request, res: Response) => {
     const row = data as { course: string; week: number; expires_at: string; views: number };
     if (new Date(row.expires_at).getTime() <= Date.now()) {
       res.status(410).json({ error: "This link expired" });
+      return;
+    }
+    if (await isWeekHidden(row.course, row.week)) {
+      res.status(404).json({ error: "Week not found", code: "UNPUBLISHED" });
       return;
     }
     const assembled = await assembleWeek(row.course, row.week);
@@ -2225,6 +2240,18 @@ async function nextTopicVersion(course: string, week: number, topic: number, lec
   return (rows[0]?.version || 0) + 1;
 }
 
+// After a publish: an unpublished week is live again (Studio S-L2), and the
+// author's server draft for that week is done with (Studio S-R). Neither may
+// fail the publish itself.
+async function afterPublish(userId: string, code: string, week: number): Promise<void> {
+  await showWeek(code, week).catch(() => {});
+  try {
+    await supabaseAdmin().from("studio_drafts").delete().eq("author_id", userId).in("course", courseVariants(code)).eq("week", week);
+  } catch {
+    // the draft stays; the contributor can discard it from Review
+  }
+}
+
 router.post("/publish", requireAuth, requireAuthor, requireCourseAccess, async (req: Request, res: Response) => {
   const parsed = publishSchema.safeParse(req.body);
   if (!parsed.success) {
@@ -2307,6 +2334,7 @@ router.post("/publish", requireAuth, requireAuthor, requireCourseAccess, async (
       for (const v of ((rpcData ?? []) as { topic: number; lecture: number; version: number; id: string }[])) {
         versions.push(v);
       }
+      await afterPublish(userId, code, week);
       res.json({ ok: true, course: code, week, versions });
       if (versions.length) {
         void notifyCoursePublished(code, week, versions).catch(() => {});
@@ -2334,6 +2362,7 @@ router.post("/publish", requireAuth, requireAuthor, requireCourseAccess, async (
       if (insErr) throw insErr;
       versions.push({ topic: t.num, lecture: t.cls, version, id: (ins as { id: string }).id });
     }
+    await afterPublish(userId, code, week);
     res.json({ ok: true, course: code, week, versions });
     // Notify enrolled students (fire-and-forget; never blocks publish).
     if (versions.length) {
@@ -2443,6 +2472,7 @@ router.post("/topics/publish", requireAuth, requireAuthor, requireCourseAccess, 
       .select("id")
       .single();
     if (insErr) throw insErr;
+    await afterPublish(userId, code, week);
     res.json({ ok: true, id: (ins as { id: string }).id, version });
     // Notify enrolled students (fire-and-forget; never blocks publish).
     void notifyCoursePublished(code, week, [{ topic, version }]).catch(() => {});
@@ -2540,7 +2570,10 @@ router.get("/courses/:code/my-progress", requireAuth, requireCourseAccess, async
     const sb = supabaseAdmin();
     const variants = courseVariants(code);
     const { data: weekRows } = await sb.from("weeks").select("week").in("course", variants).order("week");
-    const weeks = [...new Set(((weekRows ?? []) as { week: number }[]).map((w) => w.week))].sort((a, b) => a - b);
+    const hiddenW = await hiddenSet();
+    const weeks = [...new Set(((weekRows ?? []) as { week: number }[]).map((w) => w.week))]
+      .filter((w) => !hiddenW.has(weekKey(code, w))) // unpublished weeks are not live
+      .sort((a, b) => a - b);
     const [assembled, { data: prog }, { data: quiz }, { data: teach }] = await Promise.all([
       Promise.all(weeks.map((w) => assembleWeek(code, w).catch(() => null))),
       sb.from("topic_progress").select("week,topic,lecture_no").eq("user_id", userId).in("course", variants),
@@ -2596,6 +2629,18 @@ router.get("/courses/:code/my-progress", requireAuth, requireCourseAccess, async
   }
 });
 
+// Home's course groups (Figma S14): compulsory, electives and how many
+// electives the student's class can pick from. Anything else they take
+// (carryovers, other levels) is in neither list.
+router.get("/my-courses/kinds", requireAuth, async (req: Request, res: Response) => {
+  const userId = (req as AuthedRequest).userId as string;
+  try {
+    res.json(await courseKinds(userId));
+  } catch (e) {
+    res.status(500).json(dbError(e));
+  }
+});
+
 // Home's course cards: topics done out of topics published, for several
 // courses in one request (was one my-progress request per card). Uses the
 // cached week list and cached weeks, plus one progress read for all courses.
@@ -2610,11 +2655,25 @@ router.get("/my-progress/summary", requireAuth, async (req: Request, res: Respon
     const sb = supabaseAdmin();
     const variantsOf = new Map(codes.map((c) => [c, courseVariants(c)]));
     const allVariants = [...new Set([...variantsOf.values()].flat())];
-    const [{ data: weekRows }, { data: prog }] = await Promise.all([
+    // Figma S14 card extras: notes published this past week ("New notes") and
+    // a class on today's timetable ("Class today", unless cancelled for today).
+    const lagos = new Date(new Date().toLocaleString("en-US", { timeZone: "Africa/Lagos" }));
+    const todayDow = lagos.getDay();
+    const todayDate = `${lagos.getFullYear()}-${String(lagos.getMonth() + 1).padStart(2, "0")}-${String(lagos.getDate()).padStart(2, "0")}`;
+    const since = new Date(Date.now() - 7 * 86400000).toISOString();
+    const [{ data: weekRows }, { data: prog }, { data: fresh }, { data: slots }] = await Promise.all([
       catalogWeeks(),
       sb.from("topic_progress").select("course,week,topic,lecture_no").eq("user_id", userId).in("course", allVariants).limit(5000),
+      sb.from("topic_notes").select("course,week,created_at").in("course", allVariants).gt("created_at", since).order("created_at", { ascending: false }).limit(1000),
+      sb.from("class_slots").select("id,course").in("course", allVariants).eq("day", todayDow).limit(1000),
     ]);
-    const out: Record<string, { done: number; topics: number }> = {};
+    const todaySlots = (slots ?? []) as { id: string; course: string }[];
+    const cancelled = new Set<string>();
+    if (todaySlots.length) {
+      const { data: ch } = await sb.from("slot_changes").select("slot_id,status").in("slot_id", todaySlots.map((t) => t.id)).eq("class_date", todayDate);
+      for (const c of (ch ?? []) as { slot_id: string; status: string }[]) if (c.status === "cancelled") cancelled.add(c.slot_id);
+    }
+    const out: Record<string, { done: number; topics: number; readTo: number; newAt: string | null; classToday: boolean }> = {};
     await Promise.all(codes.map(async (code) => {
       const vs = new Set(variantsOf.get(code));
       const weeks = [...new Set((weekRows ?? []).filter((w) => vs.has(w.course)).map((w) => w.week))];
@@ -2628,12 +2687,19 @@ router.get("/my-progress/summary", requireAuth, async (req: Request, res: Respon
       }
       let done = 0;
       let topics = 0;
+      // readTo: the furthest week the student has finished a topic in.
+      let readTo = 0;
       weeks.forEach((w, i) => {
         const n = assembled[i] ? topicsOf(assembled[i]!.note_json).length : 0;
         topics += n;
-        done += Math.min(doneBy.get(w)?.size || 0, n || Infinity);
+        const d = Math.min(doneBy.get(w)?.size || 0, n || Infinity);
+        done += d;
+        if (d > 0 && w > readTo) readTo = w;
       });
-      out[code] = { done, topics };
+      const live = new Set(weeks);
+      const newest = ((fresh ?? []) as { course: string; week: number; created_at: string }[]).find((f) => vs.has(f.course) && live.has(f.week));
+      const classToday = todaySlots.some((t) => vs.has(t.course) && !cancelled.has(t.id));
+      out[code] = { done, topics, readTo, newAt: newest ? newest.created_at : null, classToday };
     }));
     res.json({ courses: out });
   } catch (e) {
@@ -2673,7 +2739,8 @@ router.get("/learn/revision", requireAuth, async (req: Request, res: Response) =
     if (onlyCourse) q = q.in("course", courseVariants(onlyCourse));
     const { data } = await q;
     const done = (data ?? []) as { course: string; week: number; topic: number; lecture_no: number | null }[];
-    const weeks = [...new Set(done.map((d) => `${d.course}\u0000${d.week}`))].slice(0, 20);
+    const hiddenR = await hiddenSet();
+    const weeks = [...new Set(done.filter((d) => !hiddenR.has(weekKey(d.course, d.week))).map((d) => `${d.course}\u0000${d.week}`))].slice(0, 20);
     const cards: { course: string; week: number; topic: string; question: string; answer: string; badge: string }[] = [];
     const assembled = await Promise.all(weeks.map((k) => { const [c, w] = k.split("\u0000"); return assembleWeek(c, Number(w)).catch(() => null); }));
     weeks.forEach((k, i) => {
@@ -3278,6 +3345,9 @@ router.get("/courses/:code/weeks", requireAuth, requireCourseAccess, async (req:
         if (!seen.has(r.week)) seen.set(r.week, r);
       }
     }
+    // Unpublished weeks (Studio S-L2) are not live: left out of the list.
+    const hidden = await hiddenSet();
+    for (const w of [...seen.keys()]) if (hidden.has(weekKey(code, w))) seen.delete(w);
     // Contributor badges per week (actual note authors, any role, with pictures).
     const weekNums = [...seen.keys()];
     const authorsByWeek: Record<number, { name: string; avatar: string }[]> = {};

@@ -289,14 +289,17 @@ export type KitWeek = { week: number; title: string; summary: string; comingSoon
 export type KitOutline = { id: string; course: string; status: 'draft' | 'live'; weeks: KitWeek[] } | null;
 export type KitPaperSummary = { id: string; course: string; session: string; kind: string; instructions: string; status: string; questionCount: number };
 export type KitState = { outline: KitOutline; papers: KitPaperSummary[] };
-export type KitPackStep = { id: string; position: number; text: string; checked: boolean; kind?: string };
-export type KitPackQuestion = { questionId: string; position: number; text: string; marks: number; state: 'checked' | 'to_check' | 'not_started'; steps?: KitPackStep[] };
+/** A wrong choice students see next to a step's right answer, and the mistake it tests. */
+export type KitChoice = { text: string; mistake: string };
+export type KitPackStep = { id: string; position: number; text: string; checked: boolean; kind?: string; title?: string; choices?: KitChoice[] };
+export type KitPackQuestion = { questionId: string; position: number; text: string; packText?: string; marks: number; week?: number | null; diagramNeeded?: boolean; diagramUrl?: string; state: 'checked' | 'to_check' | 'not_started'; steps?: KitPackStep[] };
 export type KitPack = { id: string; paperId: string; session: string; kind: string; title: string; status: string; questions: KitPackQuestion[] };
-export type KitLiveStep = { id: string; position: number; text: string };
+export type KitLiveStep = { id: string; position: number; text: string; title?: string; choices?: KitChoice[] };
 export type KitLivePackQuestion = { questionId: string; position: number; text: string; marks: number; steps: KitLiveStep[] };
 export type KitLivePack = { id: string; paperId: string; session: string; kind: string; title: string; questions: KitLivePackQuestion[] };
-export type KitLivePaperQuestion = { id: string; position: number; text: string; marks: number; week: number | null; diagramNeeded: boolean };
+export type KitLivePaperQuestion = { id: string; position: number; text: string; marks: number; week: number | null; diagramNeeded: boolean; diagramUrl?: string };
 export type KitLivePaper = { id: string; session: string; kind: string; instructions: string; questions: KitLivePaperQuestion[] };
+export type KitPaperQuestionIn = { text: string; marks: number; week?: number | null; diagramNeeded?: boolean; diagramUrl?: string };
 export type KitLive = { outline: { weeks: KitWeek[] } | null; papers: KitLivePaper[]; packs: KitLivePack[] };
 
 export type MeResponse = { onboarded: boolean; profile: Profile | null; isAdmin: boolean; courses: string[]; avatar: string; pendingRole?: 'lecturer' | 'contributor' | null; resume: { course: string; week: number; topic: number; lecture: number } | null };
@@ -563,6 +566,8 @@ export const api = {
     tags?: string[];
     segmentationMode?: string;
     rawNotesText: string;
+    /** Studio S-R: the server writes the finished build into my draft for this week. */
+    saveToDraft?: boolean;
   }) =>
     // Async jobs: the POST only plans the split and returns instantly;
     // poll convertStatus for part progress. Generous timeout for safety.
@@ -582,6 +587,8 @@ export const api = {
     topic?: string;
     context: string;
     question: import('../types/note').MiniCheckQuestion;
+    /** Handoff 6.4: again (default), easier, harder or a different angle. */
+    direction?: 'again' | 'easier' | 'harder' | 'angle';
   }) =>
     apiFetch<{ question: import('../types/note').MiniCheckQuestion }>(
       '/api/studio/ai/question',
@@ -589,9 +596,17 @@ export const api = {
       1,
       60000
     ),
+  /** Handoff Add sheet "Or ask AI": one block written from an instruction, for the contributor to check. */
+  askAiBlock: (payload: { course: string; week: number; topic?: string; context: string; instruction: string }) =>
+    apiFetch<{ block: import('../types/note').ContentBlock }>(
+      '/api/studio/ai/block',
+      { method: 'POST', body: JSON.stringify(payload) },
+      1,
+      60000
+    ),
   /** Studio "Upload photos": page photos (base64, in order) read into plain text. */
   transcribePhotos: (images: { mime: string; data: string }[]) =>
-    apiFetch<{ text: string }>(
+    apiFetch<{ text: string; readable?: boolean; reason?: string }>(
       '/api/studio/ai/transcribe',
       { method: 'POST', body: JSON.stringify({ images }) },
       1,
@@ -966,8 +981,11 @@ export const api = {
     apiDownload(`/v1/attendance/sessions/${sessionId}/register.csv`, `${course.replace(/\s+/g, '')}-register.csv`),
   // Learning (S23–S36)
   // Topics done / published for several courses in one request (Home's cards).
+  // readTo / newAt / classToday arrive from API 2.56.0 on (Home's S14 cards).
   progressSummary: (courses: string[]) =>
-    apiFetch<{ courses: Record<string, { done: number; topics: number }> }>(`/v1/my-progress/summary?courses=${encodeURIComponent(courses.join(','))}`),
+    apiFetch<{ courses: Record<string, { done: number; topics: number; readTo?: number; newAt?: string | null; classToday?: boolean }> }>(`/v1/my-progress/summary?courses=${encodeURIComponent(courses.join(','))}`),
+  // Home's course groups: compulsory, electives, and how many electives the class offers.
+  courseKinds: () => apiFetch<{ compulsory: string[]; electives: string[]; offered: number }>('/v1/my-courses/kinds'),
   myCourseProgress: (course: string) =>
     apiFetch<{ course: string; lecturers?: { id: string; name: string }[]; namedLecturers?: string[]; weeks: { week: number; title: string; topics: number; topicTitles: string[]; done: number; quiz: { best: number; total: number; attempts: number } | null; hasQuiz: boolean }[] }>(`/v1/courses/${encodeURIComponent(course)}/my-progress`),
   learnActivity: (days = 35) => apiFetch<{ days: { date: string; xp: number }[]; active?: string[]; frozen?: string[]; streak: number; longest: number }>(`/v1/learn/activity?days=${days}`),
@@ -1022,25 +1040,73 @@ export const api = {
   classListAnswer: (id: string, action: 'approve' | 'reject', note?: string) =>
     apiFetch<{ ok: boolean }>(`/v1/class-list/claims/${id}`, { method: 'POST', body: JSON.stringify({ action, note }) }),
   // Course kit (contributor outlines + past papers, G1–G8)
+  // ---- Studio tabs (handoff S-R / S-L / S-L2, migration 0068) ----
+  studioDrafts: () => apiFetch<{ drafts: StudioDraft[] }>('/v1/studio/drafts', {}, 1, 20000),
+  studioDraft: (course: string, week: number) =>
+    apiFetch<{ draft: (StudioDraft & { state: unknown; build: StudioBuild | null }) | null }>(`/v1/studio/drafts/${encodeURIComponent(course)}/${week}`, {}, 1, 30000),
+  studioDraftSave: (course: string, week: number, body: StudioDraftSave) =>
+    apiFetch<{ ok: boolean; draft: StudioDraft }>(`/v1/studio/drafts/${encodeURIComponent(course)}/${week}`, { method: 'PUT', body: JSON.stringify(body) }, 0, 30000),
+  studioDraftDelete: (course: string, week: number) =>
+    apiFetch<{ ok: boolean }>(`/v1/studio/drafts/${encodeURIComponent(course)}/${week}`, { method: 'DELETE' }, 0),
+  studioLive: (course: string) =>
+    apiFetch<{ course: string; live: StudioLiveWeek[]; unpublished: (StudioLiveWeek & { unpublishedAt: string | null })[] }>(`/v1/studio/live/${encodeURIComponent(course)}`),
+  studioUnpublish: (course: string, week: number) =>
+    apiFetch<{ ok: boolean }>('/v1/studio/unpublish', { method: 'POST', body: JSON.stringify({ course, week }) }, 0),
+  studioRepublish: (course: string, week: number) =>
+    apiFetch<{ ok: boolean }>('/v1/studio/republish', { method: 'POST', body: JSON.stringify({ course, week }) }, 0),
   kitGet: (course: string) =>
     apiFetch<KitState>(`/v1/course-kit?course=${encodeURIComponent(course)}`),
   kitSaveOutline: (course: string, weeks: { week: number; title: string; summary: string }[], comingSoonWeeks?: number[]) =>
     apiFetch<{ ok: boolean; outlineId: string }>('/v1/course-kit/outline', { method: 'POST', body: JSON.stringify({ course, weeks, comingSoonWeeks }) }),
   kitPublishOutline: (course: string) =>
     apiFetch<{ ok: boolean }>('/v1/course-kit/outline/publish', { method: 'POST', body: JSON.stringify({ course }) }),
-  kitSavePaper: (payload: { course: string; session: string; kind: 'exam' | 'mid-semester' | 'quiz'; instructions?: string; questions: { text: string; marks: number; week?: number | null; diagramNeeded?: boolean }[]; makePracticePack?: boolean }) =>
+  kitSavePaper: (payload: { course: string; session: string; kind: 'exam' | 'mid-semester' | 'quiz'; instructions?: string; questions: KitPaperQuestionIn[]; makePracticePack?: boolean }) =>
     apiFetch<{ ok: boolean; paperId: string; packId: string | null }>('/v1/course-kit/papers', { method: 'POST', body: JSON.stringify(payload) }, 0),
-  kitPatchPaper: (id: string, payload: { session?: string; kind?: 'exam' | 'mid-semester' | 'quiz'; instructions?: string; questions?: { text: string; marks: number; week?: number | null; diagramNeeded?: boolean }[] }) =>
+  kitPatchPaper: (id: string, payload: { session?: string; kind?: 'exam' | 'mid-semester' | 'quiz'; instructions?: string; questions?: KitPaperQuestionIn[] }) =>
     apiFetch<{ ok: boolean }>(`/v1/course-kit/papers/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(payload) }, 0),
   kitPublishPaper: (id: string) =>
     apiFetch<{ ok: boolean }>(`/v1/course-kit/papers/${encodeURIComponent(id)}/publish`, { method: 'POST', body: '{}' }, 0),
   kitPacks: (course: string) =>
     apiFetch<{ packs: KitPack[] }>(`/v1/course-kit/packs?course=${encodeURIComponent(course)}`),
-  kitSavePackSteps: (packId: string, questionId: string, steps: { text: string; checked: boolean }[]) =>
-    apiFetch<{ ok: boolean }>(`/v1/course-kit/packs/${encodeURIComponent(packId)}/steps`, { method: 'PATCH', body: JSON.stringify({ questionId, steps }) }, 0),
+  kitSavePackSteps: (packId: string, questionId: string, steps: { text: string; checked: boolean; title?: string; choices?: KitChoice[] }[], packText?: string) =>
+    apiFetch<{ ok: boolean }>(`/v1/course-kit/packs/${encodeURIComponent(packId)}/steps`, { method: 'PATCH', body: JSON.stringify({ questionId, steps, packText }) }, 0),
+  /** G8b: the AI writes this question's pack version (figures changed) and its steps, all unchecked. */
+  kitGeneratePackSteps: (packId: string, questionId: string) =>
+    apiFetch<{ ok: boolean; packText: string; steps: number }>(`/v1/course-kit/packs/${encodeURIComponent(packId)}/generate`, { method: 'POST', body: JSON.stringify({ questionId }) }, 0, 120000),
   kitPublishPack: (packId: string) =>
     apiFetch<{ ok: boolean }>(`/v1/course-kit/packs/${encodeURIComponent(packId)}/publish`, { method: 'POST', body: '{}' }, 0),
   kitLive: (course: string) =>
     apiFetch<KitLive>(`/v1/course-kit/live?course=${encodeURIComponent(course)}`),
 };
 
+
+export type StudioDraftStatus = 'building' | 'needs_diagrams' | 'reviewing' | 'ready' | 'failed';
+export type StudioDraft = {
+  id: string;
+  course: string;
+  week: number;
+  title: string;
+  status: StudioDraftStatus;
+  edit_of_live: boolean;
+  sections: number;
+  diagrams_total: number;
+  diagrams_missing: number;
+  job_id: string | null;
+  created_at: string;
+  updated_at: string;
+};
+export type StudioBuild =
+  | { status: 'done'; result: { note: unknown; warnings?: string[]; failedParts?: { index: number; total: number; at: number; quiz: boolean; reason: string; text: string }[]; model?: string } }
+  | { status: 'error'; error: { message: string; hint: string; code: string } | null };
+export type StudioDraftSave = {
+  title?: string;
+  status?: StudioDraftStatus;
+  editOfLive?: boolean;
+  sections?: number;
+  diagramsTotal?: number;
+  diagramsMissing?: number;
+  jobId?: string | null;
+  state?: unknown;
+  clearBuild?: boolean;
+};
+export type StudioLiveWeek = { week: number; title: string; sections: number; liveSince: string | null; readers: number };

@@ -10,7 +10,7 @@ import type { AuthedRequest } from "./requireAuth";
 // Role + admin flag per user, remembered 30 s: every week/note read passes
 // through here, and roles only change by admin action.
 const roleCache = new Map<string, { p: { role?: string; is_admin?: boolean } | null; until: number }>();
-async function roleOf(userId: string): Promise<{ role?: string; is_admin?: boolean } | null> {
+export async function roleOf(userId: string): Promise<{ role?: string; is_admin?: boolean } | null> {
   const now = Date.now();
   const hit = roleCache.get(userId);
   if (hit && hit.until > now) return hit.p;
@@ -72,4 +72,13 @@ export async function requireCourseAccess(req: Request, res: Response, next: Nex
   } catch {
     res.status(403).json({ error: "This course is not assigned to you" });
   }
+}
+
+/** Course staff (contributor, lecturer, admin): they still see unpublished
+ *  weeks, so they can preview, edit and publish them again. Contributors are
+ *  already limited to their assigned courses by requireCourseAccess. */
+export async function isCourseStaff(userId: string | undefined): Promise<boolean> {
+  if (!userId) return false;
+  const p = await roleOf(userId);
+  return !!p && (!!p.is_admin || p.role === "contributor" || p.role === "lecturer" || p.role === "admin");
 }

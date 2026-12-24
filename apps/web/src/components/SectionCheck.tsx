@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import { Check, X } from 'lucide-react';
 import type { MiniCheckQuestion } from '../types/note';
 import { MathText, MathPlain } from './MathText';
 
@@ -24,21 +23,31 @@ export function SectionCheck({ questions, idBase }: { questions: MiniCheckQuesti
   const right = scored.filter(({ q, i }) => isRight(q, i)).length;
   const answered = scored.filter(({ q, i }) => (q.type === 'mcq' ? picks[i] !== undefined : (typed[i] || '').trim().length > 0)).length;
 
-  const reset = () => {
-    setPicks({});
-    setTyped({});
+  const missed = checked ? scored.filter(({ q, i }) => !isRight(q, i)).map(({ i }) => i) : [];
+  // S26a: "Try question 3 again" clears only the missed answers; the right
+  // ones stay picked and are marked again on the next check.
+  const retry = () => {
+    setPicks((p) => { const n = { ...p }; missed.forEach((i) => delete n[i]); return n; });
+    setTyped((t) => { const n = { ...t }; missed.forEach((i) => delete n[i]); return n; });
     setChecked(false);
   };
+  const retryLabel = missed.length === 1 ? `Try question ${missed[0] + 1} again` : `Try the ${missed.length} you missed again`;
 
   return (
     <section className="section-check" aria-label="Section check">
       <div className="section-check-head">
         <span className="section-check-title">Section check</span>
-        <span className="section-check-count">
-          {questions.length} question{questions.length === 1 ? '' : 's'}
+        <span className="section-check-count" role={checked ? 'status' : undefined}>
+          {checked ? `${right} / ${scored.length}` : `${questions.length} question${questions.length === 1 ? '' : 's'}`}
         </span>
       </div>
-      <p className="section-check-intro">Answer these before you move on. They cover everything in this section.</p>
+      <p className="section-check-intro">
+        {!checked
+          ? 'Answer these before you move on. They cover everything in this section.'
+          : missed.length === 0
+            ? 'All right. Carry on to the next part of the week.'
+            : `Look over the ${missed.length === 1 ? 'one' : `${missed.length}`} you missed, then carry on.`}
+      </p>
       {questions.map((q, i) => {
         const id = `${idBase}-${i}`;
         const ok = checked && q.type !== 'reveal' ? isRight(q, i) : null;
@@ -51,6 +60,7 @@ export function SectionCheck({ questions, idBase }: { questions: MiniCheckQuesti
               <div className="sc-opts" role="radiogroup" aria-label={`Question ${i + 1}`}>
                 {q.options.map((opt, oi) => {
                   const picked = picks[i] === oi;
+                  // Marked: the right option green; a wrong pick yellow (S26a).
                   const cls = checked ? (oi === q.correctIndex ? 'sc-correct' : picked ? 'sc-wrong' : '') : picked ? 'sc-picked' : '';
                   return (
                     <button
@@ -72,7 +82,7 @@ export function SectionCheck({ questions, idBase }: { questions: MiniCheckQuesti
             {q.type === 'fitb' && (
               <>
                 <input
-                  className="mc-fitb-input sc-input"
+                  className={`mc-fitb-input sc-input${checked ? (ok ? ' sc-input--ok' : ' sc-input--bad') : ''}`}
                   aria-label={`Answer to question ${i + 1}`}
                   placeholder="Your answer"
                   value={typed[i] || ''}
@@ -94,23 +104,32 @@ export function SectionCheck({ questions, idBase }: { questions: MiniCheckQuesti
                 {revealed[i] && <MathText html={q.answer} className="mc-answer show" />}
               </>
             )}
-            {ok !== null && (
-              <div className={`sc-fb ${ok ? 'sc-fb--ok' : 'sc-fb--bad'}`}>
-                {ok ? <Check size={13} /> : <X size={13} />} {ok ? 'Correct' : q.type === 'mcq' ? 'Not quite, the right answer is marked' : 'Not quite'}
-              </div>
-            )}
+            {ok !== null && (() => {
+              // "Right." / "Not quite." then why: the mistake the wrong pick
+              // tests, or the author's explanation.
+              const why = q.type === 'mcq' ? (!ok && picks[i] !== undefined ? q.mistakes?.[picks[i]] : '') || q.why || '' : '';
+              const answered = q.type === 'mcq' ? picks[i] !== undefined : (typed[i] || '').trim().length > 0;
+              return (
+                <div className={`sc-fb ${ok ? 'sc-fb--ok' : 'sc-fb--bad'}`}>
+                  <b>{ok ? 'Right.' : answered ? 'Not quite.' : 'Not answered.'}</b>{' '}
+                  {why ? <MathPlain text={why} inline /> : !ok && q.type === 'mcq' ? 'The right answer is marked.' : null}
+                </div>
+              );
+            })()}
           </div>
         );
       })}
       {scored.length > 0 &&
         (checked ? (
-          <div className="sc-result" role="status">
+          <div className="sc-result">
             <b>
               {right} of {scored.length} right
             </b>
-            <button type="button" className="sc-again" onClick={reset}>
-              Try again
-            </button>
+            {missed.length > 0 && (
+              <button type="button" className="sc-again" onClick={retry}>
+                {retryLabel}
+              </button>
+            )}
           </div>
         ) : (
           <button type="button" className="sc-submit" disabled={answered === 0} onClick={() => setChecked(true)}>

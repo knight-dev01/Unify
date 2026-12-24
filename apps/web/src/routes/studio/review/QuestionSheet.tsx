@@ -1,116 +1,280 @@
 import { useState } from 'react';
 import { MathText, MathPlain } from '../../../components/MathText';
-import type { MiniCheckQuestion } from '../../../types/note';
-import { Sheet, UndoBar, useUndo } from './Sheet';
+import type { EOQ, MiniCheckQuestion } from '../../../types/note';
+import { Sheet, UndoLink } from './Sheet';
 
-const TYPES: { id: MiniCheckQuestion['type']; label: string }[] = [
-  { id: 'mcq', label: 'Multiple choice' },
-  { id: 'fitb', label: 'Fill in' },
-  { id: 'reveal', label: 'Reveal' },
-];
+export type EoqQuestion = EOQ['questions'][number];
+export type QKind = 'mcq' | 'fitb' | 'number' | 'reveal' | 'maths';
+export type RegenDirection = 'again' | 'easier' | 'harder' | 'angle';
 
-function blankOf(type: MiniCheckQuestion['type']): MiniCheckQuestion {
-  switch (type) {
-    case 'mcq':
-      return { type: 'mcq', question: '', options: ['', ''], correctIndex: 0 };
-    case 'fitb':
-      return { type: 'fitb', question: '', acceptedAnswers: [''] };
-    case 'reveal':
-      return { type: 'reveal', question: '', answer: '' };
-  }
+const LABEL: Record<QKind, string> = {
+  mcq: 'Multiple choice',
+  fitb: 'Fill in',
+  number: 'Number',
+  reveal: 'Short answer',
+  maths: 'Maths',
+};
+
+/** One editable shape for every question the review shows. */
+export type Draft = {
+  kind: QKind;
+  question: string;
+  options: string[];
+  correct: number;
+  mistakes: string[];
+  why: string;
+  wrong: string;
+  accepted: string;
+  answer: string;
+  num: string;
+  tol: string;
+  unit: string;
+};
+
+const EMPTY: Draft = { kind: 'mcq', question: '', options: ['', '', '', ''], correct: 0, mistakes: ['', '', '', ''], why: '', wrong: '', accepted: '', answer: '', num: '', tol: '', unit: '' };
+
+export function draftFromCheck(q: MiniCheckQuestion): Draft {
+  if (q.type === 'mcq') return { ...EMPTY, kind: 'mcq', question: q.question, options: [...q.options], correct: q.correctIndex, mistakes: q.options.map((_, i) => q.mistakes?.[i] || ''), why: q.why || '' };
+  if (q.type === 'fitb') return { ...EMPTY, kind: 'fitb', question: q.question, accepted: (q.acceptedAnswers || []).join('\n') };
+  return { ...EMPTY, kind: 'reveal', question: q.question, answer: q.answer };
 }
 
-// 6.3 edit question: type chips, tap-the-circle options, why-it-is-right,
-// delete. Regenerate arrives with the model track.
+export function draftFromEoq(q: EoqQuestion): Draft {
+  const base = { ...EMPTY, question: q.question, why: q.feedback?.correct || '', wrong: q.feedback?.wrong || '' };
+  if (q.type === 'mcq') {
+    const opts = q.options?.length ? [...q.options] : ['', '', '', ''];
+    const i = 'ABCDEF'.indexOf((q.correct || 'A').trim().toUpperCase().charAt(0));
+    return { ...base, kind: 'mcq', options: opts, correct: i >= 0 ? i : 0, mistakes: opts.map(() => '') };
+  }
+  if (q.type === 'number') return { ...base, kind: 'number', num: typeof q.answer === 'number' ? String(q.answer) : '', tol: q.tolerance != null ? String(q.tolerance) : '', unit: q.unit || '' };
+  if (q.type === 'short') return { ...base, kind: 'reveal', answer: q.modelAnswer || '' };
+  return { ...base, kind: q.type, accepted: (q.acceptedAnswers || []).join('\n') };
+}
+
+const lines = (s: string) => s.split('\n').map((x) => x.trim()).filter(Boolean);
+
+export function checkFromDraft(d: Draft): MiniCheckQuestion {
+  const question = d.question.trim();
+  if (d.kind === 'mcq') {
+    const mistakes = d.options.map((_, i) => (i === d.correct ? '' : (d.mistakes[i] || '').trim()));
+    return { type: 'mcq', question, options: d.options.map((o) => o.trim()), correctIndex: d.correct, ...(mistakes.some(Boolean) ? { mistakes } : {}), ...(d.why.trim() ? { why: d.why.trim() } : {}) };
+  }
+  if (d.kind === 'fitb') return { type: 'fitb', question, acceptedAnswers: lines(d.accepted) };
+  return { type: 'reveal', question, answer: d.answer.trim() };
+}
+
+export function eoqFromDraft(d: Draft, prev: EoqQuestion): EoqQuestion {
+  const base: EoqQuestion = {
+    number: prev.number,
+    type: 'mcq',
+    question: d.question.trim(),
+    feedback: { correct: d.why.trim(), wrong: d.wrong.trim() || prev.feedback?.wrong || '' },
+    ...(prev.topicRef ? { topicRef: prev.topicRef } : {}),
+  };
+  if (d.kind === 'mcq') return { ...base, type: 'mcq', options: d.options.map((o) => o.trim()), correct: String.fromCharCode(65 + d.correct) };
+  if (d.kind === 'number') {
+    const n = Number(d.num);
+    const t = d.tol.trim() === '' ? undefined : Math.max(0, Number(d.tol));
+    return { ...base, type: 'number', answer: Number.isFinite(n) ? n : 0, ...(t != null && Number.isFinite(t) ? { tolerance: t } : {}), ...(d.unit.trim() ? { unit: d.unit.trim() } : {}) };
+  }
+  if (d.kind === 'reveal') return { ...base, type: 'short', modelAnswer: d.answer.trim() };
+  return { ...base, type: d.kind === 'maths' ? 'maths' : 'fitb', acceptedAnswers: lines(d.accepted) };
+}
+
+/** EOQ question → the AI's check shape (number/maths can't be rewritten). */
+export function eoqAsCheck(q: EoqQuestion): MiniCheckQuestion | null {
+  if (q.type === 'mcq') {
+    const i = 'ABCDEF'.indexOf((q.correct || 'A').trim().toUpperCase().charAt(0));
+    return { type: 'mcq', question: q.question, options: q.options || [], correctIndex: i >= 0 ? i : 0 };
+  }
+  if (q.type === 'fitb') return { type: 'fitb', question: q.question, acceptedAnswers: q.acceptedAnswers || (q.correct ? [q.correct] : []) };
+  if (q.type === 'short') return { type: 'reveal', question: q.question, answer: q.modelAnswer || '' };
+  return null;
+}
+
+/** The AI's check-shaped rewrite → an EOQ question (keeps number, section and feedback). */
+export function checkIntoEoq(prev: EoqQuestion, q: MiniCheckQuestion): EoqQuestion {
+  const feedback = { correct: (q.type === 'mcq' && q.why) || prev.feedback?.correct || '', wrong: prev.feedback?.wrong || '' };
+  if (q.type === 'mcq') return { ...prev, type: 'mcq', question: q.question, options: q.options, correct: String.fromCharCode(65 + q.correctIndex), acceptedAnswers: undefined, answer: undefined, tolerance: undefined, unit: undefined, feedback };
+  if (q.type === 'fitb') return { ...prev, type: 'fitb', question: q.question, acceptedAnswers: q.acceptedAnswers, correct: undefined, options: undefined, answer: undefined, tolerance: undefined, unit: undefined, modelAnswer: undefined, feedback };
+  if (q.type === 'reveal') return { ...prev, type: 'short', question: q.question, modelAnswer: q.answer, acceptedAnswers: undefined, correct: undefined, options: undefined, answer: undefined, tolerance: undefined, unit: undefined, feedback };
+  return prev;
+}
+
+function convert(d: Draft, kind: QKind): Draft {
+  if (d.kind === kind) return d;
+  const next: Draft = { ...d, kind };
+  if (kind === 'mcq' && d.options.every((o) => !o.trim())) next.options = ['', '', '', ''];
+  if (kind === 'mcq') next.mistakes = next.options.map((_, i) => d.mistakes[i] || '');
+  return next;
+}
+
+// 6.4 edit question: type chips, tap-the-circle options with the mistake each
+// wrong option tests, why the answer is right, the AI rewrites (Regenerate,
+// Easier, Harder, Different angle), Delete (with Undo) and Save question.
 export function QuestionSheet({
-  question,
-  banner,
-  preview,
+  initial,
+  kinds,
+  where,
+  writtenByAi,
   onSave,
   onDelete,
+  onRegenerate,
   onCancel,
 }: {
-  question: MiniCheckQuestion;
-  banner: string;
-  preview?: string;
-  onSave: (q: MiniCheckQuestion) => void;
+  initial: Draft;
+  kinds: QKind[];
+  where: string;
+  writtenByAi?: boolean;
+  onSave: (d: Draft) => void;
   onDelete: () => void;
+  /** Returns the AI's rewrite as a draft (not saved until Save question), or null on failure. */
+  onRegenerate?: (dir: RegenDirection, current: Draft) => Promise<Draft | null>;
   onCancel: () => void;
 }) {
-  const [q, setQ] = useState<MiniCheckQuestion>(question);
-  const { saved, markSaved, undo } = useUndo<MiniCheckQuestion>(onSave);
-
-  const save = (next: MiniCheckQuestion) => {
-    onSave(next);
-    markSaved(question);
+  const [d, setD] = useState<Draft>(initial);
+  const [history, setHistory] = useState<Draft[]>([]);
+  const [busy, setBusy] = useState<RegenDirection | null>(null);
+  const set = (next: Draft) => {
+    setHistory((h) => [...h.slice(-40), d]);
+    setD(next);
   };
+  const undo = () => {
+    const prev = history[history.length - 1];
+    if (!prev) return;
+    setHistory(history.slice(0, -1));
+    setD(prev);
+  };
+  const regen = async (dir: RegenDirection) => {
+    if (!onRegenerate || busy) return;
+    setBusy(dir);
+    try {
+      const r = await onRegenerate(dir, d);
+      if (r) set(r);
+    } finally {
+      setBusy(null);
+    }
+  };
+  const canRegen = !!onRegenerate && (d.kind === 'mcq' || d.kind === 'fitb' || d.kind === 'reveal');
+  const filled =
+    !!d.question.trim() &&
+    (d.kind === 'mcq'
+      ? d.options.filter((o) => o.trim()).length >= 2 && !!d.options[d.correct]?.trim()
+      : d.kind === 'number'
+        ? d.num.trim() !== '' && Number.isFinite(Number(d.num))
+        : d.kind === 'reveal'
+          ? !!d.answer.trim()
+          : lines(d.accepted).length > 0);
+  const showWhy = d.kind === 'mcq' || kinds.includes('number');
 
   return (
-    <Sheet eyebrow={banner} title="Edit question" preview={preview} onClose={onCancel}>
-      <div style={{ fontSize: 11, fontWeight: 800, color: 'var(--u-good)' }}>WRITTEN BY AI · you can change anything</div>
-      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 8 }}>
-        {TYPES.map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            onClick={() => setQ(q.type === t.id ? q : { ...blankOf(t.id), question: q.question })}
-            style={{ padding: '8px 12px', borderRadius: 9999, border: 'none', background: q.type === t.id ? 'var(--u-amber)' : 'var(--surface2)', color: q.type === t.id ? 'var(--u-black)' : 'var(--text2)', fontWeight: 800, fontSize: 12 }}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
-      <label style={{ display: 'block', fontSize: 13, fontWeight: 700, marginTop: 12 }}>
-        Question
-        <textarea value={q.question} onChange={(e) => setQ({ ...q, question: e.target.value } as MiniCheckQuestion)} rows={2} style={{ width: '100%', marginTop: 6, padding: 10, border: '1px solid var(--border)', borderRadius: 10, fontSize: 14, display: 'block' }} />
-      </label>
-
-      {q.type === 'mcq' && (
-        <div style={{ marginTop: 10, display: 'flex', flexDirection: 'column', gap: 8 }}>
-          <div className="t-12 muted">Tap the circle to mark the right answer.</div>
-          {q.options.map((o, i) => (
-            <label key={i} style={{ display: 'flex', gap: 8, alignItems: 'center', padding: '8px 10px', borderRadius: 10, background: i === q.correctIndex ? 'var(--u-green-tint, #eef7ee)' : 'var(--surface2)', border: i === q.correctIndex ? '1px solid var(--u-good)' : '1px solid var(--border)' }}>
-              <input type="radio" name="correct" checked={i === q.correctIndex} onChange={() => setQ({ ...q, correctIndex: i })} style={{ width: 18, height: 18, accentColor: 'var(--u-good)' }} aria-label={`Mark option ${i + 1} correct`} />
-              <input value={o} onChange={(e) => setQ({ ...q, options: q.options.map((x, j) => (j === i ? e.target.value : x)) })} placeholder={`Option ${String.fromCharCode(65 + i)}`} style={{ flex: 1, padding: 8, border: '1px solid var(--border)', borderRadius: 8, fontSize: 13, background: 'var(--surface)' }} />
-              <button type="button" onClick={() => setQ({ ...q, options: q.options.filter((_, j) => j !== i), correctIndex: Math.min(q.correctIndex, q.options.length - 2) })} aria-label="Remove option" style={{ background: 'none', border: 'none', color: 'var(--text2)', fontSize: 16, padding: 4 }}>×</button>
-            </label>
+    <Sheet
+      title="Edit question"
+      sub={`${where}${writtenByAi ? ' · written by AI' : ''}`}
+      right={<UndoLink onClick={undo} disabled={!history.length} />}
+      onClose={onCancel}
+    >
+      <div className="ed-stack">
+        <div className="ed-chips" role="radiogroup" aria-label="Question type">
+          {kinds.map((k) => (
+            <button key={k} type="button" role="radio" aria-checked={d.kind === k} className={`ed-chip pill${d.kind === k ? ' dark' : ''}`} onClick={() => set(convert(d, k))}>
+              {LABEL[k]}
+            </button>
           ))}
-          <button type="button" onClick={() => setQ({ ...q, options: [...q.options, ''] })} style={{ background: 'none', border: 'none', color: 'var(--u-good)', fontWeight: 700, fontSize: 13, alignSelf: 'flex-start' }}>
-            + Add option
-          </button>
         </div>
-      )}
-
-      {(q.type === 'fitb') && (
-        <label style={{ display: 'block', fontSize: 13, fontWeight: 700, marginTop: 10 }}>
-          Accepted answers (one per line)
-          <textarea value={q.acceptedAnswers.join('\n')} onChange={(e) => setQ({ ...q, acceptedAnswers: e.target.value.split('\n') } as MiniCheckQuestion)} rows={2} style={{ width: '100%', marginTop: 6, padding: 10, border: '1px solid var(--border)', borderRadius: 10, fontSize: 14, display: 'block' }} />
+        <label>
+          <span className="ed-label">Question</span>
+          <textarea className="ed-area" style={{ minHeight: 72, fontWeight: 700 }} value={d.question} onChange={(e) => set({ ...d, question: e.target.value })} rows={2} placeholder={d.kind === 'fitb' ? 'Use ________ for the blank' : 'Type the question'} />
         </label>
-      )}
 
-      {q.type === 'reveal' && (
-        <label style={{ display: 'block', fontSize: 13, fontWeight: 700, marginTop: 10 }}>
-          Answer (revealed)
-          <textarea value={q.answer} onChange={(e) => setQ({ ...q, answer: e.target.value } as MiniCheckQuestion)} rows={2} style={{ width: '100%', marginTop: 6, padding: 10, border: '1px solid var(--border)', borderRadius: 10, fontSize: 14, display: 'block' }} />
-        </label>
-      )}
+        {d.kind === 'mcq' && (
+          <div className="ed-stack" style={{ gap: 12 }}>
+            <span className="ed-label" style={{ margin: 0 }}>Options · tap the circle to mark the right answer</span>
+            {d.options.map((o, i) => {
+              const right = i === d.correct;
+              const letter = String.fromCharCode(65 + i);
+              return (
+                <div key={i} className={`ed-opt${right ? ' right' : ''}`}>
+                  <button type="button" className={`ed-radio${right ? ' on' : ''}`} aria-label={`Mark ${letter} as the right answer`} aria-pressed={right} onClick={() => set({ ...d, correct: i })}>
+                    {right ? '✓' : ''}
+                  </button>
+                  <div className="ed-opt-body">
+                    <div className="ed-opt-line">
+                      <span>{letter}.</span>
+                      <input value={o} onChange={(e) => set({ ...d, options: d.options.map((x, j) => (j === i ? e.target.value : x)) })} placeholder={`Option ${letter}`} aria-label={`Option ${letter}`} />
+                      {d.options.length > 2 && (
+                        <button
+                          type="button"
+                          className="ed-rm"
+                          aria-label={`Remove option ${letter}`}
+                          onClick={() => set({ ...d, options: d.options.filter((_, j) => j !== i), mistakes: d.mistakes.filter((_, j) => j !== i), correct: d.correct === i ? 0 : d.correct > i ? d.correct - 1 : d.correct })}
+                        >×</button>
+                      )}
+                    </div>
+                    {!right && (
+                      <label className="ed-opt-mis">
+                        <span>Mistake it tests:</span>
+                        <input
+                          value={d.mistakes[i] || ''}
+                          onChange={(e) => set({ ...d, mistakes: d.options.map((_, j) => (j === i ? e.target.value : d.mistakes[j] || '')) })}
+                          placeholder="what a student who picks this got wrong"
+                          aria-label={`Mistake option ${letter} tests`}
+                        />
+                      </label>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+            {d.options.length < 6 && (
+              <button type="button" className="ed-addlink" style={{ alignSelf: 'flex-start' }} onClick={() => set({ ...d, options: [...d.options, ''], mistakes: [...d.mistakes, ''] })}>+ Add option</button>
+            )}
+          </div>
+        )}
 
-      <div style={{ marginTop: 12, background: 'var(--surface2)', borderRadius: 10, padding: '10px 12px' }}>
-        <div style={{ fontSize: 11, fontWeight: 800, color: 'var(--text2)', letterSpacing: 1 }}>WHY THE ANSWER IS RIGHT</div>
-        <div className="t-13" style={{ marginTop: 4, lineHeight: 1.5 }}>
-          <RightAnswer q={q} />
+        {(d.kind === 'fitb' || d.kind === 'maths') && (
+          <label>
+            <span className="ed-label">{d.kind === 'maths' ? 'Accepted expressions (one per line; any equal form counts)' : 'Accepted answers (one per line)'}</span>
+            <textarea className="ed-area" style={{ minHeight: 64 }} value={d.accepted} onChange={(e) => set({ ...d, accepted: e.target.value })} rows={2} />
+          </label>
+        )}
+
+        {d.kind === 'number' && (
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 8 }}>
+            <label><span className="ed-label">Answer</span><input className="ed-input" inputMode="decimal" value={d.num} onChange={(e) => set({ ...d, num: e.target.value })} /></label>
+            <label><span className="ed-label">Allow ±</span><input className="ed-input" inputMode="decimal" value={d.tol} onChange={(e) => set({ ...d, tol: e.target.value })} placeholder="1%" /></label>
+            <label><span className="ed-label">Unit</span><input className="ed-input" value={d.unit} onChange={(e) => set({ ...d, unit: e.target.value })} placeholder="kW" /></label>
+          </div>
+        )}
+
+        {d.kind === 'reveal' && (
+          <label>
+            <span className="ed-label">Model answer</span>
+            <textarea className="ed-area" style={{ minHeight: 64 }} value={d.answer} onChange={(e) => set({ ...d, answer: e.target.value })} rows={2} />
+          </label>
+        )}
+
+        {showWhy && (
+          <label>
+            <span className="ed-label">Why the answer is right</span>
+            <textarea className="ed-area" style={{ minHeight: 64, fontSize: 14, lineHeight: '20px' }} value={d.why} onChange={(e) => set({ ...d, why: e.target.value })} rows={2} />
+          </label>
+        )}
+
+        {canRegen && (
+          <div className="ed-chips">
+            <button type="button" className="ed-chip" style={{ borderRadius: 99 }} onClick={() => void regen('again')} disabled={!!busy}>↻ {busy === 'again' ? 'Writing…' : 'Regenerate'}</button>
+            <button type="button" className="ed-chip pill" onClick={() => void regen('easier')} disabled={!!busy}>{busy === 'easier' ? 'Writing…' : 'Easier'}</button>
+            <button type="button" className="ed-chip pill" onClick={() => void regen('harder')} disabled={!!busy}>{busy === 'harder' ? 'Writing…' : 'Harder'}</button>
+            <button type="button" className="ed-chip pill" onClick={() => void regen('angle')} disabled={!!busy}>{busy === 'angle' ? 'Writing…' : 'Different angle'}</button>
+          </div>
+        )}
+
+        <div className="ed-actions">
+          <button type="button" className="ed-btn ed-btn--white" onClick={onDelete}>Delete</button>
+          <button type="button" className="ed-btn ed-btn--amber" disabled={!filled || !!busy} onClick={() => { onSave(d); onCancel(); }}>Save question</button>
         </div>
       </div>
-
-      <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
-        <button type="button" onClick={onDelete} style={{ flex: 1, padding: 12, borderRadius: 12, border: '1px solid var(--border)', background: 'var(--surface)', color: 'var(--u-red)', fontWeight: 700, fontSize: 13 }}>
-          Delete
-        </button>
-        <button type="button" onClick={() => { save(q); onCancel(); }} className="btn btn--amber" style={{ flex: 2 }}>
-          Save question
-        </button>
-      </div>
-      {saved && <UndoBar left={saved.left} onUndo={undo} />}
     </Sheet>
   );
 }

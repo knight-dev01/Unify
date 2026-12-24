@@ -68,3 +68,33 @@ export async function syncClassCourses(userIds?: string[]): Promise<number> {
   if (!userIds && add.length) console.info(`[class-courses] ${semester}: added ${add.length} course(s) for ${students.length} student(s)`);
   return add.length;
 }
+
+// Home groups a student's courses the way the course sheet does (Figma S14):
+// compulsory (C/R for their class this semester, or added for them by the sync),
+// electives (E for their class) and anything else they added (carryovers and
+// other levels' courses). `offered`: how many electives their class may pick from.
+export async function courseKinds(userId: string): Promise<{ compulsory: string[]; electives: string[]; offered: number }> {
+  const sb = supabaseAdmin();
+  const [semester, { data: prof }, { data: deps }, { data: mine }] = await Promise.all([
+    currentSemester(),
+    sb.from("profiles").select("department,level").eq("id", userId).maybeSingle(),
+    sb.from("departments").select("name,code"),
+    sb.from("enrollments").select("course,auto").eq("user_id", userId).order("course").limit(1000),
+  ]);
+  const p = (prof ?? {}) as { department?: string | null; level?: string | null };
+  const dname = (p.department || "").trim().toLowerCase();
+  const dept = ((deps ?? []) as { name: string; code: string }[]).find((d) => d.name.trim().toLowerCase() === dname || (d.code || "").trim().toLowerCase() === dname)?.code?.toUpperCase() || "";
+  const rows = dept && p.level
+    ? await pageAll<{ course: string; status: string }>((from, to) =>
+        sb.from("course_departments").select("course,status").eq("semester", semester).eq("department", dept).eq("level", p.level as string).order("course").range(from, to))
+    : [];
+  const status = new Map(rows.map((r) => [r.course.toUpperCase(), r.status]));
+  const compulsory: string[] = [];
+  const electives: string[] = [];
+  for (const e of (mine ?? []) as { course: string; auto: boolean }[]) {
+    const s = status.get(e.course.toUpperCase());
+    if (s === "C" || s === "R" || e.auto) compulsory.push(e.course);
+    else if (s === "E") electives.push(e.course);
+  }
+  return { compulsory, electives, offered: rows.filter((r) => r.status === "E").length };
+}

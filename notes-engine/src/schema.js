@@ -19,7 +19,7 @@ const NOTE_SCHEMA = {
       minItems: 1,
       items: {
         type: "object",
-        required: ["number", "title", "abbr", "subtopics", "activeRecall", "pulseCheck"],
+        required: ["number", "title", "abbr", "subtopics", "pulseCheck"],
         properties: {
           number: { type: "integer" },
           title: { type: "string" },
@@ -45,13 +45,13 @@ const NOTE_SCHEMA = {
               }
             }
           },
-          activeRecall: { type: "array", minItems: 1 },
+          activeRecall: { type: "array" },
           pulseCheck: {
             type: "object",
             required: ["number", "questions"],
             properties: {
               number: { type: "integer" },
-              questions: { type: "array", minItems: 3, maxItems: 3 }
+              questions: { type: "array", minItems: 5, maxItems: 5 }
             }
           }
         }
@@ -169,20 +169,18 @@ function validateUnifyNote(data) {
         });
       }
 
-      // Validate Active Recall
-      if (!Array.isArray(topic.activeRecall) || topic.activeRecall.length < 1) {
-        errors.push(`Topic ${topicNum}: must contain at least 1 Active Recall card.`);
-      }
-
-      // Validate Pulse Check: exactly 3 questions in MCQ, MCQ, FITB order
+      // Studio handoff (24 Dec 2026): no Recall cards; each subtopic's Pulse
+      // check (miniCheck) sits mid-subtopic, and the section ends with a
+      // Section check of exactly 5 questions (stored as pulseCheck).
       if (!topic.pulseCheck || !Array.isArray(topic.pulseCheck.questions)) {
-        errors.push(`Topic ${topicNum}: missing Pulse Check.`);
-      } else if (topic.pulseCheck.questions.length !== 3) {
-        errors.push(`Topic ${topicNum}: Pulse Check must have exactly 3 questions (got ${topic.pulseCheck.questions.length}).`);
+        errors.push(`Section ${topicNum}: missing Section check.`);
+      } else if (topic.pulseCheck.questions.length !== 5) {
+        errors.push(`Section ${topicNum}: the Section check must have exactly 5 questions (got ${topic.pulseCheck.questions.length}).`);
       } else {
-        const qTypes = topic.pulseCheck.questions.map(q => q.type);
-        if (qTypes[0] !== "mcq" || qTypes[1] !== "mcq" || qTypes[2] !== "fitb") {
-          errors.push(`Topic ${topicNum}: Pulse Check questions must be ordered [MCQ, MCQ, FITB] (got [${qTypes.join(", ")}]).`);
+        const bad = topic.pulseCheck.questions.findIndex(q => q.type !== "mcq" && q.type !== "fitb");
+        if (bad >= 0) errors.push(`Section ${topicNum} Section check Q${bad + 1}: type must be mcq or fitb.`);
+        if (topic.pulseCheck.questions.filter(q => q.type === "mcq").length < 3) {
+          errors.push(`Section ${topicNum}: the Section check needs at least 3 multiple-choice questions.`);
         }
       }
     });
@@ -200,11 +198,15 @@ function validateUnifyNote(data) {
     data.eoq.questions.forEach((q, idx) => {
       const qNum = q.number || (idx + 1);
       if (q.type === "mcq") mcqCount++;
-      else if (q.type === "fitb" || q.type === "number" || q.type === "maths") otherCount++;
-      else errors.push(`EOQ Q${qNum}: type must be mcq, fitb, number or maths.`);
+      else if (q.type === "fitb" || q.type === "number" || q.type === "maths" || q.type === "short") otherCount++;
+      else errors.push(`EOQ Q${qNum}: type must be mcq, fitb, number, maths or short.`);
       // Number: a numeric answer (tolerance and unit optional). Maths: at least one accepted expression.
       if (q.type === "number" && !(typeof q.answer === "number" && Number.isFinite(q.answer))) {
         errors.push(`EOQ Q${qNum}: a number question needs a numeric 'answer'.`);
+      }
+      // Short: a written answer the student marks against the model answer (handoff S29b).
+      if (q.type === "short" && !(typeof q.modelAnswer === "string" && q.modelAnswer.trim())) {
+        errors.push(`EOQ Q${qNum}: a short-answer question needs a 'modelAnswer'.`);
       }
       if (q.type === "maths" && !(Array.isArray(q.acceptedAnswers) && q.acceptedAnswers.some((a) => typeof a === "string" && a.trim()))) {
         errors.push(`EOQ Q${qNum}: a maths question needs at least one accepted expression.`);
@@ -220,6 +222,7 @@ function validateUnifyNote(data) {
           q.question,
           ...((q.options || [])),
           ...((q.acceptedAnswers || [])),
+          q.modelAnswer,
           q.feedback && (q.feedback.correct || q.feedback.c),
           q.feedback && (q.feedback.wrong || q.feedback.w),
         ])

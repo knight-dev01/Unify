@@ -4,6 +4,7 @@ import { z } from "zod";
 import { clientKey } from "../middleware/limits";
 import { supabaseAdmin } from "../lib/supabase";
 import { requireAuth, type AuthedRequest } from "../middleware/requireAuth";
+import { generateStructuredNote } from "../lib/ai";
 
 // Course kit (Studio G1–G8: outline, past papers, practice packs) and step
 // practice (design D: lecturer levels over the practice question pool, with
@@ -60,9 +61,15 @@ const writeLimit = rateLimit({ windowMs: 60_000, limit: 120, keyGenerator: clien
 
 type OutlineRow = { id: string; course: string; status: "draft" | "live"; weeks: { week: number; title: string; summary: string; comingSoon: boolean }[] };
 type PaperRow = { id: string; course: string; session: string; kind: string; instructions: string; status: string; created_at: string };
-type QuestionRow = { id: string; paper_id: string; position: number; text: string; marks: number; week: number | null; diagram_needed: boolean };
+type QuestionRow = { id: string; paper_id: string; position: number; text: string; marks: number; week: number | null; diagram_needed: boolean; pack_text?: string | null; diagram_url?: string | null };
 type PackRow = { id: string; paper_id: string; course: string; title: string; status: string };
-type StepRow = { id: string; pack_id: string; question_id: string; position: number; text: string; checked: boolean };
+type Choice = { text: string; mistake: string };
+type StepRow = { id: string; pack_id: string; question_id: string; position: number; text: string; checked: boolean; title?: string | null; choices?: Choice[] | null };
+
+// Rows written before migration 0069 (or read while it is still applying)
+// have no title / choices / pack text / picture: read them as blank.
+const choicesOf = (s: StepRow): Choice[] => (Array.isArray(s.choices) ? s.choices.filter((c) => c && typeof c.text === "string" && c.text.trim()).map((c) => ({ text: String(c.text), mistake: String(c.mistake || "") })) : []);
+const stepOut = (s: StepRow) => ({ id: s.id, position: s.position, title: s.title || "", text: s.text, checked: s.checked, choices: choicesOf(s) });
 
 async function outlineFor(course: string): Promise<OutlineRow | null> {
   const { data } = await supabaseAdmin().from("course_outlines").select("id,course,status,weeks").in("course", variants(course)).limit(1);
@@ -74,13 +81,19 @@ async function paperWithCourse(id: string): Promise<PaperRow | null> {
 }
 async function questionsOf(paperIds: string[]): Promise<QuestionRow[]> {
   if (!paperIds.length) return [];
-  const { data, error } = await supabaseAdmin().from("past_paper_questions").select("id,paper_id,position,text,marks,week,diagram_needed").in("paper_id", paperIds).order("position");
+  const sb = supabaseAdmin();
+  const full = await sb.from("past_paper_questions").select("id,paper_id,position,text,marks,week,diagram_needed,pack_text,diagram_url").in("paper_id", paperIds).order("position");
+  if (!full.error) return (full.data ?? []) as QuestionRow[];
+  const { data, error } = await sb.from("past_paper_questions").select("id,paper_id,position,text,marks,week,diagram_needed").in("paper_id", paperIds).order("position");
   if (error) throw error;
   return (data ?? []) as QuestionRow[];
 }
 async function stepsOf(packIds: string[]): Promise<StepRow[]> {
   if (!packIds.length) return [];
-  const { data, error } = await supabaseAdmin().from("practice_pack_steps").select("id,pack_id,question_id,position,text,checked").in("pack_id", packIds).order("position");
+  const sb = supabaseAdmin();
+  const full = await sb.from("practice_pack_steps").select("id,pack_id,question_id,position,text,checked,title,choices").in("pack_id", packIds).order("position");
+  if (!full.error) return (full.data ?? []) as StepRow[];
+  const { data, error } = await sb.from("practice_pack_steps").select("id,pack_id,question_id,position,text,checked").in("pack_id", packIds).order("position");
   if (error) throw error;
   return (data ?? []) as StepRow[];
 }
@@ -163,6 +176,7 @@ const questionSchema = z.object({
   marks: z.number().int().min(0).max(200).default(0),
   week: z.number().int().min(1).max(30).nullable().optional(),
   diagramNeeded: z.boolean().optional(),
+  diagramUrl: z.string().trim().max(2000).regex(/^https:\/\//, "The picture must be an https link.").or(z.literal("")).optional(),
 });
 const paperSchema = z.object({
   course: z.string().min(1).max(20),
@@ -180,9 +194,14 @@ const paperPatchSchema = z.object({
 });
 
 async function writeQuestions(paperId: string, questions: z.infer<typeof questionSchema>[]) {
-  const rows = questions.map((q, i) => ({ paper_id: paperId, position: i + 1, text: q.text, marks: q.marks ?? 0, week: q.week ?? null, diagram_needed: !!q.diagramNeeded }));
-  const { error } = await supabaseAdmin().from("past_paper_questions").insert(rows);
-  if (error) throw error;
+  const rows = questions.map((q, i) => ({ paper_id: paperId, position: i + 1, text: q.text, marks: q.marks ?? 0, week: q.week ?? null, diagram_needed: !!q.diagramNeeded || !!q.diagramUrl, diagram_url: q.diagramUrl || "" }));
+  const sb = supabaseAdmin();
+  const { error } = await sb.from("past_paper_questions").insert(rows);
+  if (!error) return;
+  // Before migration 0069 the picture column does not exist yet: save the rest.
+  if (!/diagram_url/.test(error.message || "")) throw error;
+  const { error: e2 } = await sb.from("past_paper_questions").insert(rows.map(({ diagram_url: _u, ...r }) => r));
+  if (e2) throw e2;
 }
 
 router.post("/course-kit/papers", requireAuth, writeLimit, async (req: Request, res: Response) => {
@@ -205,7 +224,9 @@ router.post("/course-kit/papers", requireAuth, writeLimit, async (req: Request, 
     }
     let packId: string | null = null;
     if (d.makePracticePack) {
-      const { data: pack, error: pErr } = await sb.from("practice_packs").insert({ paper_id: paperId, course, title: `${d.session} ${d.kind}` }).select("id").single();
+      // Handoff G8: packs are numbered per course ("Pack 4 · Past-paper style").
+      const { count } = await sb.from("practice_packs").select("id", { count: "exact", head: true }).in("course", variants(course));
+      const { data: pack, error: pErr } = await sb.from("practice_packs").insert({ paper_id: paperId, course, title: `Pack ${(count || 0) + 1} · Past-paper style` }).select("id").single();
       if (pErr) throw pErr;
       packId = (pack as { id: string }).id;
     }
@@ -288,7 +309,7 @@ router.get("/course-kit/packs", requireAuth, async (req: Request, res: Response)
         questions: qs.filter((q) => q.paper_id === p.paper_id).map((q) => {
           const own = steps.filter((s) => s.pack_id === p.id && s.question_id === q.id);
           const state = !own.length ? "not_started" : own.every((s) => s.checked) ? "checked" : "to_check";
-          return { questionId: q.id, position: q.position, text: q.text, marks: q.marks, state, steps: own.map((s) => ({ id: s.id, position: s.position, text: s.text, checked: s.checked })) };
+          return { questionId: q.id, position: q.position, text: q.text, packText: q.pack_text || "", marks: q.marks, week: q.week, diagramNeeded: q.diagram_needed, diagramUrl: q.diagram_url || "", state, steps: own.map(stepOut) };
         }),
       })),
     });
@@ -302,10 +323,32 @@ async function packWithCourse(id: string): Promise<PackRow | null> {
   return (data as PackRow | null) ?? null;
 }
 
+const choiceSchema = z.object({ text: z.string().trim().min(1).max(600), mistake: z.string().trim().max(300).default("") });
 const stepsSchema = z.object({
   questionId: z.string().uuid(),
-  steps: z.array(z.object({ text: z.string().trim().min(1).max(2000), checked: z.boolean() })).max(30),
+  steps: z.array(z.object({
+    text: z.string().trim().min(1).max(2000),
+    checked: z.boolean(),
+    title: z.string().trim().max(200).optional(),
+    choices: z.array(choiceSchema).max(4).optional(),
+  })).max(30),
+  // The pack's own wording of the question (figures changed); blank = the paper's.
+  packText: z.string().trim().max(4000).optional(),
 });
+
+async function writeSteps(packId: string, questionId: string, steps: z.infer<typeof stepsSchema>["steps"]) {
+  const sb = supabaseAdmin();
+  const { error: dErr } = await sb.from("practice_pack_steps").delete().eq("pack_id", packId).eq("question_id", questionId);
+  if (dErr) throw dErr;
+  if (!steps.length) return;
+  const rows = steps.map((s, i) => ({ pack_id: packId, question_id: questionId, position: i + 1, text: s.text, checked: s.checked, title: s.title || "", choices: s.choices || [] }));
+  const { error } = await sb.from("practice_pack_steps").insert(rows);
+  if (!error) return;
+  // Before migration 0069: keep the steps themselves.
+  if (!/title|choices/.test(error.message || "")) throw error;
+  const { error: e2 } = await sb.from("practice_pack_steps").insert(rows.map(({ title: _t, choices: _c, ...r }) => r));
+  if (e2) throw e2;
+}
 router.patch("/course-kit/packs/:id/steps", requireAuth, writeLimit, async (req: Request, res: Response) => {
   const parsed = stepsSchema.safeParse(req.body);
   if (!parsed.success) return fail(res, 400, "Each step needs some text (up to 30 steps).");
@@ -317,13 +360,79 @@ router.patch("/course-kit/packs/:id/steps", requireAuth, writeLimit, async (req:
     const sb = supabaseAdmin();
     const { data: q } = await sb.from("past_paper_questions").select("id").eq("id", parsed.data.questionId).eq("paper_id", pack.paper_id).maybeSingle();
     if (!q) return fail(res, 404, "That question isn't in this pack.");
-    const { error: dErr } = await sb.from("practice_pack_steps").delete().eq("pack_id", pack.id).eq("question_id", parsed.data.questionId);
-    if (dErr) throw dErr;
-    if (parsed.data.steps.length) {
-      const { error } = await sb.from("practice_pack_steps").insert(parsed.data.steps.map((s, i) => ({ pack_id: pack.id, question_id: parsed.data.questionId, position: i + 1, text: s.text, checked: s.checked })));
-      if (error) throw error;
+    await writeSteps(pack.id, parsed.data.questionId, parsed.data.steps);
+    if (parsed.data.packText !== undefined) {
+      const { error } = await sb.from("past_paper_questions").update({ pack_text: parsed.data.packText }).eq("id", parsed.data.questionId);
+      if (error && !/pack_text/.test(error.message || "")) throw error;
     }
     res.json({ ok: true });
+  } catch (e) {
+    dbFail(res, e);
+  }
+});
+
+// Handoff G8b: the AI writes the pack's version of one question (figures
+// changed) and breaks the worked solution into steps students pick from.
+// Everything comes back unchecked: the contributor checks each step.
+const packAiLimit = rateLimit({ windowMs: 60 * 60 * 1000, limit: 60, keyGenerator: clientKey, standardHeaders: true, legacyHeaders: false });
+const PACK_SYSTEM = `You write practice material for Nigerian university engineering students, from one past exam question.
+1. Rewrite the question with the figures changed: new numbers that still make physical sense and give a different answer. Keep the method, units, part letters and wording otherwise the same. If the question has no numbers (theory), keep it as it is.
+2. Solve your rewritten question and split the full worked solution into 4 to 12 small steps, in order. Each step is one move a student writes down.
+3. For each step give a short name (2 to 6 words, e.g. "Put in the values"), the right working for that step, and exactly two wrong versions a student might write, each with the mistake it tests (under 12 words, e.g. "Forgets the starting level").
+Use plain text maths: × ÷ − ² ³ √ π, "dh/dt", subscripts as Qin. No LaTeX, no markdown.
+Return JSON only, in this shape:
+{"question":"...","steps":[{"title":"...","answer":"...","wrong":[{"text":"...","mistake":"..."},{"text":"...","mistake":"..."}]}]}`;
+
+function parsePackJson(text: string): unknown {
+  const t = String(text || "").replace(/^\s*```(?:json)?\s*/i, "").replace(/```\s*$/, "");
+  const a = t.indexOf("{");
+  const b = t.lastIndexOf("}");
+  if (a < 0 || b <= a) throw new Error("The AI did not return JSON.");
+  return JSON.parse(t.slice(a, b + 1));
+}
+function cleanPack(raw: unknown): { question: string; steps: { title: string; text: string; checked: boolean; choices: Choice[] }[] } | null {
+  const r = raw as { question?: unknown; steps?: unknown };
+  const str = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : "");
+  const question = str(r?.question, 4000);
+  const steps = (Array.isArray(r?.steps) ? r.steps : []).slice(0, 30).map((x) => {
+    const st = x as { title?: unknown; answer?: unknown; text?: unknown; wrong?: unknown };
+    const text = str(st?.answer, 2000) || str(st?.text, 2000);
+    const choices = (Array.isArray(st?.wrong) ? st.wrong : []).map((w) => {
+      const c = w as { text?: unknown; mistake?: unknown };
+      return { text: str(c?.text, 600), mistake: str(c?.mistake, 300) };
+    }).filter((c) => c.text && c.text !== text).slice(0, 4);
+    return { title: str(st?.title, 200), text, checked: false, choices };
+  }).filter((st) => st.text);
+  if (!steps.length) return null;
+  return { question, steps };
+}
+
+router.post("/course-kit/packs/:id/generate", requireAuth, packAiLimit, async (req: Request, res: Response) => {
+  const parsed = z.object({ questionId: z.string().uuid() }).safeParse(req.body);
+  if (!parsed.success) return fail(res, 400, "Pick a question first.");
+  try {
+    const m = await me(req);
+    const pack = await packWithCourse(req.params.id);
+    if (!pack) return fail(res, 404, "That pack is gone.");
+    if (!(await canAuthor(m, pack.course))) return fail(res, 403, "This course is not assigned to you.");
+    const q = (await questionsOf([pack.paper_id])).find((x) => x.id === parsed.data.questionId);
+    if (!q) return fail(res, 404, "That question isn't in this pack.");
+    let out: ReturnType<typeof cleanPack> = null;
+    try {
+      const ai = await generateStructuredNote({ system: PACK_SYSTEM, user: `Course: ${pack.course}\nMarks: ${q.marks}\n\nQuestion:\n${q.text}` });
+      out = cleanPack(parsePackJson(ai.text));
+    } catch (e) {
+      const status = (e as { status?: number })?.status;
+      if (status === 429) return fail(res, 429, "The AI is busy. Try again in a minute.");
+      return fail(res, 502, "The AI could not write the steps this time. Try again, or type them yourself.");
+    }
+    if (!out) return fail(res, 502, "The AI could not write the steps this time. Try again, or type them yourself.");
+    await writeSteps(pack.id, q.id, out.steps);
+    if (out.question) {
+      const { error } = await supabaseAdmin().from("past_paper_questions").update({ pack_text: out.question }).eq("id", q.id);
+      if (error && !/pack_text/.test(error.message || "")) throw error;
+    }
+    res.json({ ok: true, packText: out.question, steps: out.steps.length });
   } catch (e) {
     dbFail(res, e);
   }
@@ -365,13 +474,13 @@ router.get("/course-kit/live", requireAuth, async (req: Request, res: Response) 
       outline: outline && outline.status === "live" ? { weeks: outline.weeks || [] } : null,
       papers: livePapers.map((p) => ({
         id: p.id, session: p.session, kind: p.kind, instructions: p.instructions,
-        questions: qs.filter((q) => q.paper_id === p.id).map((q) => ({ id: q.id, position: q.position, text: q.text, marks: q.marks, week: q.week, diagramNeeded: q.diagram_needed })),
+        questions: qs.filter((q) => q.paper_id === p.id).map((q) => ({ id: q.id, position: q.position, text: q.text, marks: q.marks, week: q.week, diagramNeeded: q.diagram_needed, diagramUrl: q.diagram_url || "" })),
       })),
       packs: livePacks.map((p) => ({
         id: p.id, paperId: p.paper_id, session: paperBy.get(p.paper_id)?.session || "", kind: paperBy.get(p.paper_id)?.kind || "", title: p.title,
         questions: qs.filter((q) => q.paper_id === p.paper_id).map((q) => ({
-          questionId: q.id, position: q.position, text: q.text, marks: q.marks,
-          steps: steps.filter((s) => s.pack_id === p.id && s.question_id === q.id).map((s) => ({ id: s.id, position: s.position, text: s.text })),
+          questionId: q.id, position: q.position, text: q.pack_text || q.text, marks: q.marks,
+          steps: steps.filter((s) => s.pack_id === p.id && s.question_id === q.id).map((s) => ({ id: s.id, position: s.position, title: s.title || "", text: s.text, choices: choicesOf(s) })),
         })).filter((q) => q.steps.length > 0),
       })),
     });

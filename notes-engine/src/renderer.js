@@ -24,7 +24,16 @@ function renderContentBlock(item) {
 
     case "bullets":
       if (!Array.isArray(item.items)) return "";
+      if (item.ordered) return `<ol>${item.items.map(li => `<li>${li}</li>`).join("")}</ol>`;
       return `<ul>${item.items.map(li => `<li>${li}</li>`).join("")}</ul>`;
+
+    case "table": {
+      const esc = (v) => String(v == null ? "" : v).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+      const head = Array.isArray(item.headers) && item.headers.some((h) => String(h).trim())
+        ? `<thead><tr>${item.headers.map((h) => `<th>${esc(h)}</th>`).join("")}</tr></thead>` : "";
+      const rows = (Array.isArray(item.rows) ? item.rows : []).map((r) => `<tr>${(Array.isArray(r) ? r : []).map((c) => `<td>${esc(c)}</td>`).join("")}</tr>`).join("");
+      return `<figure class="table-wrap"><table>${head}<tbody>${rows}</tbody></table>${item.caption ? `<figcaption>${esc(item.caption)}</figcaption>` : ""}</figure>`;
+    }
 
     case "symbol":
       return `
@@ -47,7 +56,8 @@ function renderContentBlock(item) {
     case "insight":
       return `
     <div class="insight-box">
-      <div class="i-label">Key Insight</div>
+      <div class="i-label">${item.kind === "definition" ? "Definition" : item.kind === "note" ? String(item.label || "Take note").replace(/</g, "&lt;") : "Key Insight"}</div>
+      ${item.kind === "definition" && item.label ? `<div class="def-term">${String(item.label).replace(/</g, "&lt;")}</div>` : ""}
       <p>${item.text || ""}</p>
     </div>`;
 
@@ -364,6 +374,15 @@ function renderUnifyNote(note) {
     </div>
     <div class="eoq-feedback" id="eoq-fb-${qNum}"></div>
   </div>`;
+      } else if (q.type === "short") {
+        // Written answer: shown with the model answer after submitting, never auto-marked.
+        return `
+  <div class="eoq-question" data-q="${qNum}" data-type="short" data-correct="">
+    <div class="eoq-qnum">Question ${qNum}</div>
+    <div class="eoq-q-text">${q.question}</div>
+    <div class="eoq-fitb-row"><textarea id="eoq-input-${qNum}" rows="4" placeholder="Write it in your own words…" style="width:100%"></textarea></div>
+    <div class="eoq-feedback" id="eoq-fb-${qNum}" data-model="${escapeHtml(q.modelAnswer || "")}"></div>
+  </div>`;
       } else {
         const correctAnswers = Array.isArray(q.acceptedAnswers)
           ? q.acceptedAnswers.join(",")
@@ -617,12 +636,12 @@ function mcReveal(btn){const a=btn.nextElementSibling,s=a.classList.contains('sh
 function mcMcq(el,gid,correct,fbId){const opts=document.getElementById(gid).querySelectorAll('.mc-mcq-opt');if([...opts].some(o=>o.classList.contains('mc-correct')||o.classList.contains('mc-wrong')))return;opts.forEach(o=>o.classList.add('mc-locked'));el.classList.add(correct?'mc-correct':'mc-wrong');if(!correct)opts.forEach(o=>{if((o.getAttribute('onclick')||'').includes(',true,'))o.classList.add('mc-correct');});const fb=document.getElementById(fbId);fb.style.display='block';fb.textContent=correct?'&#10003; Correct!':'&#10007; Not quite &#8212; correct answer highlighted.';fb.style.color=correct?'#166534':'#991b1b';}
 function mcFitb(inpId,fbId,acceptedArr){const input=document.getElementById(inpId);const val=input?input.value.trim().toLowerCase():'';const fb=document.getElementById(fbId);const isC=(acceptedArr||[]).some(a=>val===String(a).trim().toLowerCase());fb.style.display='block';if(isC){fb.textContent='&#10003; Correct!';fb.style.color='#166534';input.style.borderColor='var(--green)';}else{fb.textContent='&#10007; Not quite. Accepted answers: '+(acceptedArr||[]).join(' OR ');fb.style.color='#991b1b';input.style.borderColor='#ef4444';}}
 
-const eoqAnswers={};const totalQ=${(eoq.questions || []).length};
+const eoqAnswers={};const totalQ=${(eoq.questions || []).filter((q) => q.type !== "short").length || 1};
 const eoqFB=${JSON.stringify(eoqFBObj, null, 2)};
 const topicMap=${JSON.stringify(topicMapObj, null, 2)};
 
 function eoqSelect(el,qNum,choice){if(!el.closest('.eoq-question').querySelectorAll('.eoq-option.locked').length){el.closest('.eoq-question').querySelectorAll('.eoq-option').forEach(o=>o.classList.remove('selected'));el.classList.add('selected');eoqAnswers[qNum]=choice;}}
-function eoqSubmit(){let score=0;document.querySelectorAll('.eoq-question').forEach(q=>{const qNum=parseInt(q.getAttribute('data-q')),type=q.getAttribute('data-type'),correct=q.getAttribute('data-correct'),fb=document.getElementById('eoq-fb-'+qNum);if(type==='mcq'){const sel=eoqAnswers[qNum],isC=sel===correct;if(isC)score++;q.querySelectorAll('.eoq-option').forEach(o=>{o.classList.add('locked');const l=o.querySelector('.eoq-letter').textContent.trim();if(l===correct)o.classList.add('correct-reveal');else if(l===sel&&!isC)o.classList.add('wrong-reveal');});fb.style.display='block';fb.className='eoq-feedback '+(isC?'correct-fb':'wrong-fb');fb.textContent=(isC?'&#10003; '+(eoqFB[qNum]?eoqFB[qNum].c:'Correct!'):'&#10007; '+(eoqFB[qNum]?eoqFB[qNum].w:'Incorrect.'));}else{const input=document.getElementById('eoq-input-'+qNum),val=input?input.value.trim().toLowerCase():'',isC=correct.split(',').some(a=>val===a.trim().toLowerCase());if(isC)score++;if(input){input.disabled=true;input.classList.add(isC?'correct-input':'wrong-input');}fb.style.display='block';fb.className='eoq-feedback '+(isC?'correct-fb':'wrong-fb');fb.textContent=(isC?'&#10003; '+(eoqFB[qNum]?eoqFB[qNum].c:'Correct!'):'&#10007; '+(eoqFB[qNum]?eoqFB[qNum].w:'Incorrect.'));}});
+function eoqSubmit(){let score=0;document.querySelectorAll('.eoq-question').forEach(q=>{const qNum=parseInt(q.getAttribute('data-q')),type=q.getAttribute('data-type'),correct=q.getAttribute('data-correct'),fb=document.getElementById('eoq-fb-'+qNum);if(type==='mcq'){const sel=eoqAnswers[qNum],isC=sel===correct;if(isC)score++;q.querySelectorAll('.eoq-option').forEach(o=>{o.classList.add('locked');const l=o.querySelector('.eoq-letter').textContent.trim();if(l===correct)o.classList.add('correct-reveal');else if(l===sel&&!isC)o.classList.add('wrong-reveal');});fb.style.display='block';fb.className='eoq-feedback '+(isC?'correct-fb':'wrong-fb');fb.textContent=(isC?'&#10003; '+(eoqFB[qNum]?eoqFB[qNum].c:'Correct!'):'&#10007; '+(eoqFB[qNum]?eoqFB[qNum].w:'Incorrect.'));}else if(type==='short'){const input=document.getElementById('eoq-input-'+qNum);if(input)input.disabled=true;fb.style.display='block';fb.className='eoq-feedback';fb.textContent='Model answer: '+(fb.getAttribute('data-model')||'');}else{const input=document.getElementById('eoq-input-'+qNum),val=input?input.value.trim().toLowerCase():'',isC=correct.split(',').some(a=>val===a.trim().toLowerCase());if(isC)score++;if(input){input.disabled=true;input.classList.add(isC?'correct-input':'wrong-input');}fb.style.display='block';fb.className='eoq-feedback '+(isC?'correct-fb':'wrong-fb');fb.textContent=(isC?'&#10003; '+(eoqFB[qNum]?eoqFB[qNum].c:'Correct!'):'&#10007; '+(eoqFB[qNum]?eoqFB[qNum].w:'Incorrect.'));}});
 document.getElementById('eoq-submit-btn').disabled=true;
 const pct=Math.round(score/totalQ*100),passed=pct>=60,result=document.getElementById('eoq-result');
 result.style.display='block';result.className='eoq-result '+(passed?'pass':'fail');
@@ -632,7 +651,7 @@ document.getElementById('result-msg').textContent=passed?'Good work! You have pa
 const extra=document.getElementById('result-extra');
 if(passed){extra.innerHTML='<div class="unlock-banner" style="margin-top:16px;">&#10003; Week ${week + 1} unlocked</div>';}
 else{const missed=[];
-document.querySelectorAll('.eoq-question').forEach(q=>{const qNum=parseInt(q.getAttribute('data-q')),type=q.getAttribute('data-type'),correct=q.getAttribute('data-correct');let isC=false;if(type==='mcq')isC=eoqAnswers[qNum]===correct;else{const input=document.getElementById('eoq-input-'+qNum),val=input?input.value.trim().toLowerCase():'';isC=correct.split(',').some(a=>val===a.trim().toLowerCase());}if(!isC&&topicMap[qNum])missed.push(topicMap[qNum]);});
+document.querySelectorAll('.eoq-question').forEach(q=>{const qNum=parseInt(q.getAttribute('data-q')),type=q.getAttribute('data-type'),correct=q.getAttribute('data-correct');let isC=false;if(type==='short')return;if(type==='mcq')isC=eoqAnswers[qNum]===correct;else{const input=document.getElementById('eoq-input-'+qNum),val=input?input.value.trim().toLowerCase():'';isC=correct.split(',').some(a=>val===a.trim().toLowerCase());}if(!isC&&topicMap[qNum])missed.push(topicMap[qNum]);});
 extra.innerHTML='<div class="review-nudge" style="margin-top:16px;"><p>Topics to review:</p><ul>'+[...new Set(missed)].map(t=>'<li>'+t+'</li>').join('')+'</ul></div>';}
 result.scrollIntoView({behavior:'smooth',block:'start'});}
 </script>

@@ -43,9 +43,9 @@ export function duplicateBlock(note: UnifyNote, ti: number, si: number, bi: numb
   return insertBlock(note, ti, si, bi + 1, JSON.parse(JSON.stringify(b)) as ContentBlock);
 }
 
-/** Blank block per picker type. Table has no model yet — intentionally absent. */
+/** Blank block per Add-sheet kind (handoff: eight kinds). */
 export function blankBlock(
-  type: 'paragraph' | 'bullets' | 'formula' | 'insight' | 'diagram' | 'workedExample'
+  type: 'paragraph' | 'bullets' | 'formula' | 'insight' | 'definition' | 'note' | 'diagram' | 'workedExample' | 'table'
 ): ContentBlock {
   switch (type) {
     case 'bullets':
@@ -54,14 +54,38 @@ export function blankBlock(
       return { type: 'formula', label: '', equation: '', note: '' };
     case 'insight':
       return { type: 'insight', text: '' };
+    case 'definition':
+      return { type: 'insight', kind: 'definition', text: '' };
+    case 'note':
+      return { type: 'insight', kind: 'note', label: 'Take note', text: '' };
     case 'diagram':
       return { type: 'diagram', caption: '', description: '', imageRef: null };
     case 'workedExample':
-      return { type: 'workedExample', eyebrow: 'Worked example', title: '', given: [], steps: [], result: '' };
+      return { type: 'workedExample', eyebrow: 'Worked example', title: '', given: [], steps: [{ label: 'Step 1', title: '', body: '', math: '' }], result: '' };
+    case 'table':
+      return { type: 'table', caption: '', headers: ['Input', 'Output'], rows: [['', ''], ['', '']] };
     case 'paragraph':
     default:
       return { type: 'paragraph', text: '' };
   }
+}
+
+/** Plain name for a block in sheet labels: "text", "definition", "take note"… */
+export function blockName(b: ContentBlock): string {
+  if (b.type === 'paragraph' || b.type === 'bullets') return 'text';
+  if (b.type === 'insight') return b.kind === 'definition' ? 'definition' : b.kind === 'note' ? (b.label?.trim() || 'take note').toLowerCase() : 'key insight';
+  if (b.type === 'workedExample') return 'worked example';
+  return BLOCK_LABEL[b.type].toLowerCase();
+}
+
+/** Move a block to the end of another section's last part (6.5). */
+export function moveBlockToSection(note: UnifyNote, ti: number, si: number, bi: number, toTi: number): UnifyNote {
+  const b = getBlock(note, ti, si, bi);
+  const dest = note.topics[toTi];
+  if (!b || !dest || toTi === ti || !dest.subtopics.length) return note;
+  const without = removeBlock(note, ti, si, bi);
+  const lastSi = dest.subtopics.length - 1;
+  return insertBlock(without, toTi, lastSi, without.topics[toTi].subtopics[lastSi].content.length, b);
 }
 
 export function renameTopic(note: UnifyNote, ti: number, title: string): UnifyNote {
@@ -87,7 +111,7 @@ export function addTopic(note: UnifyNote, title: string): UnifyNote {
   };
 }
 
-function renumberSubtopics(note: UnifyNote): UnifyNote {
+export function renumberSubtopics(note: UnifyNote): UnifyNote {
   return {
     ...note,
     topics: note.topics.map((t) => ({
@@ -103,13 +127,29 @@ export const BLOCK_LABEL: Record<ContentBlock['type'], string> = {
   formula: 'Formula',
   symbol: 'Symbol',
   insight: 'Take note',
+  table: 'Table',
   analogy: 'Analogy',
   diagram: 'Diagram',
   workedExample: 'Worked example',
 };
 
+/** Question CRUD: si >= 0 is a part's Pulse check, si = -1 the Section check. */
+export function getCheckQuestion(note: UnifyNote, ti: number, si: number, qi: number): MiniCheckQuestion | undefined {
+  const t = note.topics[ti];
+  return si < 0 ? t?.pulseCheck?.questions[qi] : t?.subtopics[si]?.miniCheck.questions[qi];
+}
+export function addCheckQuestion(note: UnifyNote, ti: number, si: number, q: MiniCheckQuestion): UnifyNote {
+  if (si < 0) {
+    return { ...note, topics: note.topics.map((t, x) => (x !== ti ? t : { ...t, pulseCheck: { number: t.pulseCheck?.number ?? t.number, questions: [...(t.pulseCheck?.questions || []), q] } })) };
+  }
+  return { ...note, topics: note.topics.map((t, x) => (x !== ti ? t : { ...t, subtopics: t.subtopics.map((s, y) => (y !== si ? s : { ...s, miniCheck: { questions: [...s.miniCheck.questions, q] } })) })) };
+}
+
 /** MiniCheck question CRUD (section checks). */
 export function setCheckQuestion(note: UnifyNote, ti: number, si: number, qi: number, q: MiniCheckQuestion): UnifyNote {
+  if (si < 0) {
+    return { ...note, topics: note.topics.map((t, x) => (x !== ti ? t : { ...t, pulseCheck: { number: t.pulseCheck?.number ?? t.number, questions: (t.pulseCheck?.questions || []).map((c, z) => (z === qi ? q : c)) } })) };
+  }
   const topics = note.topics.map((t, x) =>
     x !== ti ? t : { ...t, subtopics: t.subtopics.map((s, y) => (y !== si ? s : { ...s, miniCheck: { questions: s.miniCheck.questions.map((c, z) => (z === qi ? q : c)) } })) }
   );
@@ -117,6 +157,9 @@ export function setCheckQuestion(note: UnifyNote, ti: number, si: number, qi: nu
 }
 
 export function deleteCheckQuestion(note: UnifyNote, ti: number, si: number, qi: number): UnifyNote {
+  if (si < 0) {
+    return { ...note, topics: note.topics.map((t, x) => (x !== ti ? t : { ...t, pulseCheck: { number: t.pulseCheck?.number ?? t.number, questions: (t.pulseCheck?.questions || []).filter((_, z) => z !== qi) } })) };
+  }
   const topics = note.topics.map((t, x) =>
     x !== ti ? t : { ...t, subtopics: t.subtopics.map((s, y) => (y !== si ? s : { ...s, miniCheck: { questions: s.miniCheck.questions.filter((_, z) => z !== qi) } })) }
   );
