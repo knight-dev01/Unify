@@ -51,6 +51,7 @@ export function ReviewSection({
   regenKey,
   onMarkReviewed,
   onTapBlock,
+  onHoldBlock,
   onAddBlock,
   onAddCheck,
   addingCheck,
@@ -67,6 +68,7 @@ export function ReviewSection({
   regenKey?: string | null;
   onMarkReviewed: () => void;
   onTapBlock: (ti: number, si: number, bi: number) => void;
+  onHoldBlock?: (ti: number, si: number, bi: number) => void;
   onAddBlock: (ti: number, si: number, index: number) => void;
   /** Add a question to this section's check: blank (opens the editor) or written by the AI. */
   onAddCheck?: (ai: boolean) => void;
@@ -80,7 +82,7 @@ export function ReviewSection({
   return (
     <div>
       <div className="rv-sec-tools">
-        <span className="rv-hint" style={{ margin: 0 }}>Tap any block to edit it.</span>
+        <span className="rv-hint" style={{ margin: 0 }}>Tap a block to edit it. Hold it for more choices.</span>
         <button type="button" className="rv-pill" onClick={onEditTopic}>
           <Pencil size={12} aria-hidden="true" /> Edit section
         </button>
@@ -89,6 +91,7 @@ export function ReviewSection({
         topic={topic}
         review
         onEditBlock={(si, bi) => onTapBlock(section.ti, si, bi)}
+        onHoldBlock={onHoldBlock ? (si, bi) => onHoldBlock(section.ti, si, bi) : undefined}
         onAddBlock={(si, index) => onAddBlock(section.ti, si, index)}
       />
 
@@ -154,9 +157,14 @@ export function ReviewSection({
             )}
           </div>
         )}
+        {section.missingDiagrams > 0 && (
+          <p className="rv-hint" role="status">
+            {section.missingDiagrams === 1 ? '1 diagram still needs its picture' : `${section.missingDiagrams} diagrams still need their pictures`}. Tap the diagram to add it, or hold it to delete the block.
+          </p>
+        )}
         {ready ? (
           <div className="rv-ready"><Check size={14} strokeWidth={3} /> Section ready</div>
-        ) : (
+        ) : section.missingDiagrams > 0 ? null : (
           <button type="button" className="rv-mark" onClick={onMarkReviewed}>
             {n ? 'Mark section reviewed anyway' : 'Mark section reviewed'}
           </button>

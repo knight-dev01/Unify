@@ -25,7 +25,7 @@ import { HomeHero } from '../components/redesign/HomeHero';
 import { useClassListReady } from '../lib/classListReady';
 import { contributorNeedsWelcome } from './contributor-welcome';
 import LecturerDashboard from './lecturer-dashboard';
-import { ContributorCourses, CourseKitCard, HowStudioWorks } from '../components/ContributorHome';
+import ContributorHome from '../components/ContributorHome';
 import { ROUTES } from '../lib/routes';
 import { UpdatesSlider, type UpdateSlide } from '../components/redesign/UpdatesSlider';
 import { FACTS } from '../lib/naija';
@@ -362,6 +362,7 @@ export default function HomeRoute() {
   const [teaching, setTeaching] = useState<string[]>([]);
   // Unread lecturer/contributor messages (contributor dashboard).
   const [unreadMsgs, setUnreadMsgs] = useState(0);
+  const [openReports, setOpenReports] = useState(0);
   const [myContribs, setMyContribs] = useState<{ course: string; level: string; semester: string; assigned: boolean; topics: number; versions: number; totalTopics: number; weeksLive?: number; weeksChecked?: number }[]>([]);
   const [confirmUnenroll, setConfirmUnenroll] = useState<string | null>(null);
   const [unenrolling, setUnenrolling] = useState(false);
@@ -491,6 +492,7 @@ export default function HomeRoute() {
             }).catch(() => {}),
             api.authorStats().then(setAstats).catch(() => {}),
             api.courseChatThreads().then((r) => setUnreadMsgs(r.threads.reduce((n, t) => n + t.unread, 0))).catch(() => {}),
+            api.contentReports().then((r) => setOpenReports(r.reports.filter((x) => x.status === 'open').length)).catch(() => {}),
           );
         }
         // Oversight loads for every effective admin, both dashboard views.
@@ -590,116 +592,20 @@ export default function HomeRoute() {
   if (isAuthor)
     return (
       <div style={{ maxWidth: 'var(--shell, 480px)', margin: '0 auto', paddingBottom: 80 }}>
-        <HomeHero profile={profile!} firstName={firstName} />
         {gaps.length > 0 && (
-          <div style={{ margin: '12px 16px 0', background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 12, padding: 12, display: 'flex', gap: 10, alignItems: 'center' }}>
+          <div style={{ margin: '8px 16px 0', background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 12, padding: 12, display: 'flex', gap: 10, alignItems: 'center' }}>
             <div style={{ flex: 1, fontSize: 13 }}><strong>Finish your profile</strong> <span style={{ color: 'var(--text2)' }}>— still missing {gapsText(gaps)}.</span></div>
             <Link to="/me" style={{ padding: '8px 16px', background: 'var(--u-amber)', color: 'var(--u-black)', borderBottom: '3px solid #c69a1a', borderRadius: 9999, textDecoration: 'none', fontWeight: 800, fontSize: 12, whiteSpace: 'nowrap' }}>
               {gaps.length === 1 && gaps[0] === 'a picture' ? 'Add photo' : 'Finish up'}
             </Link>
           </div>
         )}
-        {astats && !isAdmin && (
-          <div className="rise" style={{ margin: '12px 16px', background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 12, padding: 16, display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 12, textAlign: 'center' }}>
-            <div>
-              <div className="stat-num" style={{ fontSize: 18 }}>{astats.topics}</div>
-              <div style={{ fontSize: 11, color: 'var(--text2)' }}>Notes</div>
-            </div>
-            <div>
-              <div className="stat-num" style={{ fontSize: 18 }}>{astats.courses}</div>
-              <div style={{ fontSize: 11, color: 'var(--text2)' }}>Courses</div>
-            </div>
-            <div>
-              <div className="stat-num" style={{ fontSize: 18 }}>{astats.students}</div>
-              <div style={{ fontSize: 11, color: 'var(--text2)' }}>Students</div>
-            </div>
-            <div>
-              <div className="stat-num" style={{ fontSize: 18 }}>{astats.completions}</div>
-              <div style={{ fontSize: 11, color: 'var(--text2)' }}>Done</div>
-            </div>
-          </div>
-        )}
         {isAdmin && platform && (
           <OversightCard platform={platform} activity={activity} mainAdmin={profile?.role === 'admin'} />
         )}
-        {/* Lecturers only: contributors don't set timetables (Review Round 2). */}
-        {profile?.role === 'lecturer' ? (
-          <Link to="/my-classes" style={{ margin: '12px 16px 0', padding: 14, background: 'var(--u-green)', color: 'var(--u-black)', borderRadius: 12, display: 'flex', gap: 10, alignItems: 'center', textDecoration: 'none' }}>
-            <BookOpen size={20} />
-            <span style={{ flex: 1 }}>
-              <span style={{ fontWeight: 800, display: 'block' }}>My Classes</span>
-              <span style={{ fontSize: 12, opacity: 0.9 }}>Timetable + roster for the courses you teach</span>
-            </span>
-            <ChevronRight size={16} />
-          </Link>
-        ) : null}
-        {/* Figma "1 · Home (contributor) v3": courses in two columns, then
-            the Course kit and How Studio works (2.50 look, owner 16 Dec). */}
-        {(profile?.role === 'contributor' || profile?.role === 'lecturer') && (
-          <ContributorCourses courses={myContribs} catalog={catalog} unreadMsgs={unreadMsgs} showGuideLink={profile?.role === 'contributor'} />
-        )}
-        {(profile?.role === 'contributor' || profile?.role === 'lecturer') && myContribs.some((c) => c.assigned) && (
-          <AuthorNextUp courses={myContribs.filter((c) => c.assigned).map((c) => c.course)} reportsOnly />
-        )}
-        {profile?.role === 'contributor' && <CourseKitCard courses={myContribs.filter((c) => c.assigned).map((c) => c.course)} />}
-        {profile?.role === 'contributor' && <HowStudioWorks />}
-        <div style={{ margin: '24px 16px 0', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <h2 style={{ fontFamily: 'var(--fd)', fontWeight: 800 }}>Published notes</h2>
-          <Link to="/browse" style={{ fontSize: 13, color: 'var(--u-good)', fontWeight: 700, textDecoration: 'none', display: 'flex', gap: 4, alignItems: 'center' }}>
-            Browse {profile?.level ? `${profile.level} ` : ''}notes <ChevronRight size={14} />
-          </Link>
-        </div>
-        <div style={{ margin: '12px 16px', display: 'flex', flexDirection: 'column', gap: 8 }}>
-          {notes.length === 0 ? (
-            <div style={{ padding: 24, textAlign: 'center', color: 'var(--text2)', background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 12 }}>
-              <BoxBoy pose="chairRelax" width={77} />
-              <div style={{ marginTop: 8 }}>Nothing published yet. Open Studio to author your first week.</div>
-            </div>
-          ) : (
-            (() => {
-              // BUG-008: one row per topic showing ONLY the latest version;
-              // older versions stay reachable in the reader, not in the list.
-              // Lecture-scoped: L1·T1 and L2·T1 are different rows.
-              const seen = new Map<string, { n: (typeof notes)[number]; older: number }>();
-              for (const n of notes) {
-                const k = `${n.course}::${n.week}::${n.lecture || 1}::${n.topic}`;
-                const g = seen.get(k);
-                if (!g) seen.set(k, { n, older: 0 });
-                else g.older += 1;
-              }
-              return [...seen.values()].map(({ n, older }) => (
-              <div key={n.id} style={{ padding: 14, background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 12, display: 'flex', gap: 10, alignItems: 'center' }}>
-                <Link to={`/learn/${encodeURIComponent(n.course)}/week/${n.week}?preview=1`} style={{ flex: 1, textDecoration: 'none', color: 'var(--text)', display: 'block' }}>
-                  <div style={{ fontSize: 11, color: 'var(--u-good)', fontWeight: 800, letterSpacing: 1 }}>{n.course} · WEEK {n.week} · L{n.lecture || 1}·T{n.topic} · v{n.version}{older > 0 ? ` · ${older} older` : ''}</div>
-                  <div style={{ fontWeight: 700, marginTop: 2 }}>{n.title || `Topic ${n.topic}`}</div>
-                </Link>
-                <button
-                  onClick={() => setConfirmDelete(n.id)}
-                  disabled={deleting === n.id}
-                  aria-label={`Delete ${n.course} week ${n.week} topic ${n.topic} version ${n.version}`}
-                  style={{ padding: 10, borderRadius: 10, background: 'var(--surface)', border: '1px solid var(--border)', color: 'var(--u-red)', opacity: deleting === n.id ? 0.5 : 1 }}
-                >
-                  <Trash2 size={16} />
-                </button>
-              </div>
-              ));
-            })()
-          )}
-        </div>
-        {confirmDelete && (
-          <ConfirmModal
-            title="Delete this version?"
-            body="The version is removed but older versions stay live for students."
-            confirmLabel="Delete"
-            busy={deleting !== null}
-            onConfirm={() => {
-              const id = confirmDelete;
-              setConfirmDelete(null);
-              void deleteNote(id);
-            }}
-            onCancel={() => setConfirmDelete(null)}
-          />
-        )}
+        {/* Handoff screen 1 · Home (contributor). Published weeks moved to
+            Studio > Live (S-L), where they can be edited or unpublished. */}
+        <ContributorHome profile={profile!} firstName={firstName} courses={myContribs} catalog={catalog} unreadMsgs={unreadMsgs} openReports={openReports} />
       </div>
     );
   // Admin updates: the button shows only for viewers who can open its page

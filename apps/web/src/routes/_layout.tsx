@@ -3,7 +3,7 @@ import { appPath, OPEN_FROM_PUSH } from '../lib/openLink';
 import type { GuideKind } from '../lib/pushHelp';
 import { useEffect, useState } from 'react';
 import { Outlet, Link, useLocation, useNavigate } from 'react-router-dom';
-import { LayoutDashboard, CalendarDays, ClipboardCheck, Search, User, PenTool, Bell, Shield, BookOpen, Users, Menu } from 'lucide-react';
+import { LayoutDashboard, CalendarDays, ClipboardCheck, Search, User, PenLine, Bell, Shield, BookOpen, Users, Menu } from 'lucide-react';
 import { supabaseBrowser } from '../lib/supabase';
 import { pushSupported, enablePush, syncPush } from '../lib/push';
 import ConfirmModal from '../components/ConfirmModal';
@@ -38,7 +38,7 @@ const STUDENT_TABS: Tab[] = [
 
 const AUTHOR_TABS: Tab[] = [
   { to: '/home', label: 'Home', icon: LayoutDashboard, match: ['/home', '/browse', '/my-classes', '/course', '/learn'] },
-  { to: '/studio', label: 'Studio', icon: PenTool, match: ['/studio'] },
+  { to: '/studio', label: 'Studio', icon: PenLine, match: ['/studio'] },
   { to: '/me', label: 'Me', icon: User, match: ['/me'] },
 ];
 
@@ -57,7 +57,7 @@ const LECTURER_TABS: Tab[] = [
 // /browse + /classes light the Studio tab (the working area).
 const ADMIN_TABS: Tab[] = [
   { to: '/admin', label: 'Home', icon: LayoutDashboard, match: ['/admin', '/home', '/browse', '/my-classes', '/course', '/learn'] },
-  { to: '/studio', label: 'Studio', icon: PenTool, match: ['/studio'] },
+  { to: '/studio', label: 'Studio', icon: PenLine, match: ['/studio'] },
   { to: '/me', label: 'Me', icon: User, match: ['/me'] },
 ];
 
@@ -379,7 +379,7 @@ export default function Layout() {
   return (
     <div style={{ fontFamily: 'var(--font-body)' }}>
       {!immersive && !(isDesktop && authed) && (
-      <header style={{ display: 'flex', gap: 12, padding: '12px 16px', borderBottom: '1px solid var(--border)', position: 'sticky', top: 0, background: 'var(--surface)', zIndex: 10, alignItems: 'center' }}>
+      <header style={{ display: 'flex', gap: 12, padding: '0 16px', minHeight: 64, boxSizing: 'border-box', borderBottom: '1px solid var(--border)', position: 'sticky', top: 0, background: 'var(--surface)', zIndex: 10, alignItems: 'center' }}>
         {role === 'admin' && pathname.startsWith('/admin') && (
           <button
             type="button"
@@ -390,24 +390,24 @@ export default function Layout() {
             <Menu size={18} />
           </button>
         )}
-        <Link to="/home" style={{ textDecoration: 'none', display: 'flex', alignItems: 'center', gap: 8 }} aria-label="Unify Learn home">
-          <img src="/icons/v5/icon-192.png" alt="" width={28} height={28} style={{ borderRadius: 8, display: 'block', flexShrink: 0 }} />
-          <Wordmark size={20} />
+        <Link to="/home" style={{ textDecoration: 'none', display: 'flex', alignItems: 'center', gap: 10 }} aria-label="Unify Learn home">
+          <img src="/icons/v5/icon-192.png" alt="" width={40} height={40} style={{ borderRadius: 12, display: 'block', flexShrink: 0 }} />
+          <Wordmark size={24} />
         </Link>
         <span style={{ flex: 1 }} />
         {authed === null ? (
           <span style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-            <span className="skel" style={{ width: 32, height: 32, borderRadius: 9999 }} />
-            <span className="skel" style={{ width: 32, height: 32, borderRadius: 9999 }} />
+            <span className="skel" style={{ width: 44, height: 44, borderRadius: 9999 }} />
+            <span className="skel" style={{ width: 44, height: 44, borderRadius: 9999 }} />
           </span>
         ) : authed ? (
           <>
             <Link
               to="/notifications"
               aria-label="Notifications"
-              style={{ position: 'relative', width: 32, height: 32, borderRadius: 9999, background: 'var(--u-good-tint)', color: 'var(--u-good)', display: 'flex', alignItems: 'center', justifyContent: 'center', textDecoration: 'none' }}
+              style={{ position: 'relative', width: 44, height: 44, flexShrink: 0, borderRadius: 9999, background: 'var(--u-good-tint)', color: 'var(--text)', display: 'flex', alignItems: 'center', justifyContent: 'center', textDecoration: 'none' }}
             >
-              <Bell size={18} />
+              <Bell size={20} />
               {unread > 0 && (
                 <span style={{ position: 'absolute', top: -4, right: -4, minWidth: 18, height: 18, borderRadius: 9999, background: '#dc2626', color: '#fff', fontSize: 10, fontWeight: 800, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '0 4px' }}>
                   {unread > 99 ? '99+' : unread}
@@ -418,21 +418,22 @@ export default function Layout() {
               to="/me"
               aria-label="Profile"
             style={{
-              width: 32,
-              height: 32,
+              width: 44,
+              height: 44,
               borderRadius: 9999,
-              background: pic.src ? 'transparent' : 'var(--u-green)',
+              background: pic.src ? 'transparent' : 'var(--u-amber)',
               color: 'var(--u-black)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
               fontWeight: 800,
-              fontSize: 14,
+              fontSize: 18,
               textDecoration: 'none',
               overflow: 'hidden',
+              flexShrink: 0,
             }}
           >
-            {pic.src ? <img src={pic.src} alt="" style={{ width: 32, height: 32, objectFit: 'cover' }} /> : (initial || 'U')}
+            {pic.src ? <img src={pic.src} alt="" style={{ width: 44, height: 44, objectFit: 'cover' }} /> : (initial || 'U')}
           </Link>
           </>
         ) : (
@@ -493,7 +494,7 @@ export default function Layout() {
                     <div className="side-group">
                       <div className="side-grouplabel">Create</div>
                       <Link to="/studio" className={'side-pill' + (pathname.startsWith('/studio') ? ' is-active' : '')} aria-label="Studio">
-                        <span className="side-ico"><PenTool size={20} /></span>
+                        <span className="side-ico"><PenLine size={20} /></span>
                         <span className="side-label">Studio</span>
                       </Link>
                     </div>
@@ -531,7 +532,7 @@ export default function Layout() {
         </main>
       </div>
       {!immersive && !keyboardGame && !isDesktop && !pendingLecturer && (
-      <nav ref={trackNavHeight} className="bottomnav" onMouseEnter={() => setNavHidden(false)} style={{ zIndex: 50, position: 'fixed', bottom: 0, left: '50%', transform: `translateX(-50%)${navHidden ? ' translateY(calc(100% - 14px))' : ''}`, transition: 'transform .3s ease', width: '100%', maxWidth: 'var(--shell, 480px)', display: 'flex', background: 'var(--surface)', borderTop: '1px solid var(--border)', padding: '8px 0 calc(8px + env(safe-area-inset-bottom))' }}>
+      <nav ref={trackNavHeight} className="bottomnav" onMouseEnter={() => setNavHidden(false)} style={{ zIndex: 50, position: 'fixed', bottom: 0, left: '50%', transform: `translateX(-50%)${navHidden ? ' translateY(calc(100% - 14px))' : ''}`, transition: 'transform .3s ease', width: '100%', maxWidth: 'var(--shell, 480px)', display: 'flex', gap: 8, minHeight: 80, boxSizing: 'border-box', background: 'var(--surface)', borderTop: '1px solid var(--border)', padding: '8px 8px calc(8px + env(safe-area-inset-bottom))' }}>
         {showSkeletonNav
           ? Array.from({ length: skelCount }).map((_, i) => (
               <div key={i} style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
@@ -548,24 +549,25 @@ export default function Layout() {
             display: 'flex',
             flexDirection: 'column',
             alignItems: 'center',
+            justifyContent: 'center',
             gap: 2,
+            minHeight: 63,
             textDecoration: 'none',
             color: active ? 'var(--text)' : 'var(--text2)',
             background: active ? 'var(--green-bg)' : 'transparent',
-            borderRadius: 9999,
-            padding: '4px 0',
-            margin: '0 4px',
-            fontSize: 11,
-            fontWeight: active ? 800 : 500,
+            borderRadius: 28,
+            fontSize: 13,
+            lineHeight: '19px',
+            fontWeight: 700,
           } as const;
           return t.external ? (
             <a key={t.to} href={t.to} target="_blank" rel="noreferrer" style={style}>
-              <Icon size={20} />
+              <Icon size={24} strokeWidth={1.75} />
               {t.label}
             </a>
           ) : (
             <Link key={t.to} to={t.to} style={style} aria-current={active ? "page" : undefined}>
-              <Icon size={20} />
+              <Icon size={24} strokeWidth={1.75} />
               {t.label}
             </Link>
           );

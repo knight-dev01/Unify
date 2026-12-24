@@ -1,5 +1,6 @@
 import { getKatex, loadKatex } from './katex';
 import type { UnifyNote } from '../types/note';
+import { stripTex } from '../components/Formula';
 
 // Client-side equation render gate (council verdict Q4): every formula must
 // KaTeX-render. Runs locally so a cold backend can never block publishing;
@@ -22,7 +23,8 @@ export async function equationsRender(note: UnifyNote): Promise<EquationCheck> {
         let ok = !!katex;
         if (katex) {
           try {
-            katex.renderToString(b.equation, { throwOnError: true, displayMode: true });
+            // The same TeX the page renders: Formula strips \[..\], \(..\) and $$..$$ first.
+            katex.renderToString(stripTex(b.equation), { throwOnError: true, displayMode: true, strict: false });
           } catch {
             ok = false;
           }

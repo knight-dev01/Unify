@@ -109,7 +109,7 @@ function whereLine(profile: Profile, _week: number, deptCode: string): string {
  * Calculate current week in semester
  * Returns 0 if semester hasn't started or is over
  */
-function getCurrentWeek(semesterStart: string | null | undefined, totalWeeks: number): number {
+export function getCurrentWeek(semesterStart: string | null | undefined, totalWeeks: number): number {
   if (!semesterStart) return 0
   
   const start = new Date(semesterStart)

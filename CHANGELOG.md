@@ -5,6 +5,34 @@ All notable changes to Unify Learn.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.58.0] - 2026-12-25
+
+Studio follows the designer's handoff (docs/Unify_Studio_Handoff, 24 Dec): writing a week, the section-by-section review, publishing, the Review and Live tabs, the course kit, and the student section check and week assessment. Layout, words and sizes follow the handoff; fonts and colours are the app's own (Nunito, `--u-*` tokens), and every screen works in dark mode.
+
+### Changed
+- Studio Compose: pick a course and week, then copy the prompt (3a0), paste your notes (3a) or upload photos (3b). Building (4), "Check what we found" (4b) and Diagrams (4c, "N diagrams needed", or "All N diagrams added" once they are in) follow.
+- Review is section by section again (5.0 overview, one page per section, 5.4 assessment), as the handoff asks. Publish week stays grey until every row is Ready, and every diagram needs its picture. Nobody is stuck: every row has Keep all or Mark reviewed, and a block can be edited, added, moved or deleted (hold it, or tap ⋯).
+- Ready to publish? (8): what Unify Learn checked for you, five boxes to tick, Publish to students, Back to edit. Published (9): "Week N is live.", Write Week N+1, See it as a student, Back to Studio.
+- Course kit (G1–G8b): outline (copy the prompt, paste, check the weeks, live), past papers (which paper, paste, check each question with its marks, week and diagram, live) and practice packs (check each step: Looks right, or fix it).
+- Week assessment for students (S28–S32): a start screen (questions, minutes, pass mark, no copying), one question at a time under one timer that starts at Start and submits itself at zero, a Questions list to jump around, and results with each answer reviewed and the sections worth another look. A refresh carries on with the same clock and answers.
+- Section check after marking (S26a): the score ("5 / 6"), "Right." or "Not quite." with why under each question, the wrong pick in yellow, and "Try question N again" clears only the missed ones.
+- Published versions of a week (delete one version) moved from Home to Studio > Live > Edit or unpublish.
+
+### Added
+- Studio > Review lists your drafts, saved on the server, so unfinished work opens on any device; a build that finishes after you leave is kept with the draft.
+- Studio > Live: live weeks with readers, Edit this week (a copy; students keep the live version until you publish) and Unpublish (students' progress is kept; Publish again brings it back).
+- Problem screens: a page that could not be read (ER1, replace just that page or skip it), the AI busy or down (ER2, your notes are saved, it retries by itself) and no internet (ER3, it starts again when you are back online).
+- Short-answer assessment questions (S29b): students write a few sentences, then mark themselves against the model answer, which counts in the score. Authors add them in the review or the full editor.
+- Maths answers: the keypad has 123, f(x), αβγ and Units keys; "τ = 4" and "4 s" count for an answer of 4.
+- Assessment timer: the author picks the minutes in 5.4 (15 by default).
+- Practice packs: students pick each step from the right one and wrong ones; a wrong pick says the mistake it tests. AI writes the steps for a question; the contributor checks each.
+- API: `/v1/studio/drafts`, `/v1/studio/live/:code`, `/v1/studio/unpublish`, `/v1/studio/republish`, `POST /api/studio/ai/block`, a `direction` for regenerating a question, and `POST /v1/course-kit/packs/:id/generate`. Unpublished weeks are hidden from every student read path (reader, week lists, search, feeds, digests).
+- Database migrations (additive only): `0068_studio_drafts_unpublish` (tables `studio_drafts`, `unpublished_weeks`, function `studio_week_readers`) and `0069_practice_pack_choices` (new columns with defaults on `practice_pack_steps` and `past_paper_questions`).
+
+### Fixed
+- An assessment question written with AI in the review saved the right answer as text instead of its letter, so students who picked it were marked wrong.
+- A formula written as `\[ … \]` or `$$ … $$` displays fine for students but was reported as "won't render", which blocked publishing. The check now reads it the way the page does.
+
 ## [2.57.0] - 2026-12-23
 
 Contributor Home follows the Figma design (1 · Home (contributor) v3), in the app's own fonts and colours.

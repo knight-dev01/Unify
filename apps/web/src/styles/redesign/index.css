@@ -46,6 +46,10 @@
   --u-good-tint: rgba(74, 222, 128, 0.15);
   --u-warn-tint: rgba(251, 191, 36, 0.15);
   --u-bad-tint: rgba(220, 38, 38, 0.15);
+  --u-blue-tint: #93c5fd;
+  --u-gold: #fbbf24;
+  --u-ai: #c4b5fd;
+  --u-ai-tint: #2e1065;
 }
 
 /* Utility: Force amber CTA on specific elements (migration helper) */

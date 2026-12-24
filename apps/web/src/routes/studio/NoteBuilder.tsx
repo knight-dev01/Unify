@@ -327,6 +327,8 @@ function blankBlock(type: ContentBlock['type']): ContentBlock {
       return { type: 'diagram', caption: '', description: '', imageRef: null };
     case 'workedExample':
       return { type: 'workedExample', eyebrow: 'Worked Example', title: '', given: [], steps: [], result: '' };
+    case 'table':
+      return { type: 'table', caption: '', headers: ['', ''], rows: [['', ''], ['', '']] };
   }
 }
 
@@ -396,6 +398,7 @@ const BLOCK_TYPES: { id: ContentBlock['type']; label: string }[] = [
   { id: 'symbol', label: 'Symbol' },
   { id: 'diagram', label: 'Diagram' },
   { id: 'workedExample', label: 'Worked example' },
+  { id: 'table', label: 'Table' },
 ];
 
 // Topics number from 1 WITHIN each Part (lecture), never globally (BUG-009).
@@ -844,7 +847,15 @@ export function BlockEditor({
   if (block.type === 'insight') {
     return (
       <div style={{ ...card, background: 'var(--surface2)', borderLeft: '3px solid var(--u-green)' }}>
-        {head('Insight')}
+        {head(block.kind === 'definition' ? 'Definition' : block.kind === 'note' ? 'Take note' : 'Insight')}
+        <div style={{ display: 'flex', gap: 6, marginBottom: 8, flexWrap: 'wrap' }}>
+          {([[undefined, 'Key insight'], ['definition', 'Definition'], ['note', 'Take note']] as const).map(([k, l]) => (
+            <button key={l} type="button" onClick={() => onChange({ ...block, kind: k })} style={{ padding: '6px 10px', borderRadius: 9999, fontSize: 12, fontWeight: 800, border: block.kind === k ? 'none' : '1px solid var(--border)', background: block.kind === k ? 'var(--u-black)' : 'var(--surface)', color: block.kind === k ? '#fff' : 'var(--text2)', cursor: 'pointer' }}>{l}</button>
+          ))}
+        </div>
+        {block.kind === 'note' && (
+          <label style={label}>Label<input value={block.label || ''} onChange={(e) => onChange({ ...block, label: e.target.value.slice(0, 60) })} placeholder="e.g. Where a system ends" style={input} /></label>
+        )}
         <RichArea value={block.text} onChange={(v) => onChange({ ...block, text: v })} rows={2} placeholder="Key insight, common mistake…" ariaLabel="Insight text" />
       </div>
     );
@@ -906,6 +917,46 @@ export function BlockEditor({
           <SketchEditor value={block.sketch || blankSketch()} onChange={(sk) => onChange({ ...block, sketch: sk })} />
         )}
         {block.mode === 'code' && <MermaidField value={block.mermaid || ''} onChange={(v) => onChange({ ...block, mermaid: v })} />}
+      </div>
+    );
+  }
+  if (block.type === 'table') {
+    const cols = Math.max(1, block.headers.length);
+    const setCell = (ri: number, ci: number, v: string) => onChange({ ...block, rows: block.rows.map((r, i) => (i === ri ? r.map((c, j) => (j === ci ? v : c)) : r)) });
+    return (
+      <div style={{ ...card, background: 'var(--surface2)', borderLeft: '3px solid var(--u-green)' }}>
+        {head('Table')}
+        <label style={label}>Caption<input value={block.caption} onChange={(e) => onChange({ ...block, caption: e.target.value })} placeholder="Table 1.1 — …" style={input} /></label>
+        <div style={{ overflowX: 'auto', marginTop: 8 }}>
+          <table style={{ borderCollapse: 'collapse', width: '100%' }}>
+            <thead>
+              <tr>
+                {block.headers.map((h, ci) => (
+                  <th key={ci} style={{ padding: 2 }}>
+                    <input aria-label={`Column ${ci + 1} heading`} value={h} onChange={(e) => onChange({ ...block, headers: block.headers.map((x, j) => (j === ci ? e.target.value : x)) })} placeholder={`Heading ${ci + 1}`} style={{ ...input, marginTop: 0, fontWeight: 800, minWidth: 90 }} />
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {block.rows.map((r, ri) => (
+                <tr key={ri}>
+                  {r.map((c, ci) => (
+                    <td key={ci} style={{ padding: 2 }}>
+                      <input aria-label={`Row ${ri + 1}, column ${ci + 1}`} value={c} onChange={(e) => setCell(ri, ci, e.target.value)} style={{ ...input, marginTop: 0, minWidth: 90 }} />
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
+          <button type="button" style={addBtn} onClick={() => onChange({ ...block, rows: [...block.rows, Array(cols).fill('')] })}><Plus size={12} /> Row</button>
+          <button type="button" style={addBtn} disabled={cols >= 6} onClick={() => onChange({ ...block, headers: [...block.headers, ''], rows: block.rows.map((r) => [...r, '']) })}><Plus size={12} /> Column</button>
+          {block.rows.length > 1 && <button type="button" style={dangerBtn} onClick={() => onChange({ ...block, rows: block.rows.slice(0, -1) })}>Remove last row</button>}
+          {cols > 1 && <button type="button" style={dangerBtn} onClick={() => onChange({ ...block, headers: block.headers.slice(0, -1), rows: block.rows.map((r) => r.slice(0, -1)) })}>Remove last column</button>}
+        </div>
       </div>
     );
   }
@@ -1332,7 +1383,7 @@ export function NoteBuilder({ note, onChange, initialStep }: { note: UnifyNote; 
               <span style={{ fontSize: 11, fontWeight: 800, color: 'var(--u-good)' }}>Q{qi + 1}</span>
               <Drop
                 value={q.type}
-                options={[{ value: 'mcq', label: 'MCQ' }, { value: 'fitb', label: 'Fill-in' }, { value: 'number', label: 'Number' }, { value: 'maths', label: 'Maths' }]}
+                options={[{ value: 'mcq', label: 'MCQ' }, { value: 'fitb', label: 'Fill-in' }, { value: 'number', label: 'Number' }, { value: 'maths', label: 'Maths' }, { value: 'short', label: 'Short answer' }]}
                 onChange={(v) => {
                   const qs = [...note.eoq.questions];
                   const base = { number: qi + 1, question: q.question, feedback: q.feedback || { correct: '', wrong: '' }, topicRef: q.topicRef || '1' };
@@ -1340,7 +1391,9 @@ export function NoteBuilder({ note, onChange, initialStep }: { note: UnifyNote; 
                     ? { ...base, type: 'mcq', options: ['', ''], correct: 'A' }
                     : v === 'number'
                       ? { ...base, type: 'number', answer: 0 }
-                      : { ...base, type: v as 'fitb' | 'maths', acceptedAnswers: [''] };
+                      : v === 'short'
+                        ? { ...base, type: 'short', modelAnswer: '' }
+                        : { ...base, type: v as 'fitb' | 'maths', acceptedAnswers: [''] };
                   set({ eoq: { ...note.eoq, questions: qs } });
                 }}
                 label="EOQ type"
@@ -1410,6 +1463,12 @@ export function NoteBuilder({ note, onChange, initialStep }: { note: UnifyNote; 
               <label style={{ ...label, marginTop: 8 }}>
                 {q.type === 'maths' ? 'Accepted expressions (one per line; any equivalent form the student types counts, e.g. 8ρV^3/27)' : 'Accepted answers (one per line)'}
                 <textarea value={(q.acceptedAnswers || []).join('\n')} onChange={(e) => { const qs = [...note.eoq.questions]; qs[qi] = { ...q, acceptedAnswers: e.target.value.split('\n') }; set({ eoq: { ...note.eoq, questions: qs } }); }} rows={2} style={area} />
+              </label>
+            )}
+            {q.type === 'short' && (
+              <label style={{ ...label, marginTop: 8 }}>
+                Model answer (students mark themselves against it)
+                <textarea rows={4} value={q.modelAnswer || ''} onChange={(e) => { const qs = [...note.eoq.questions]; qs[qi] = { ...q, modelAnswer: e.target.value }; set({ eoq: { ...note.eoq, questions: qs } }); }} style={{ width: '100%', display: 'block' }} />
               </label>
             )}
             {q.type === 'number' && (

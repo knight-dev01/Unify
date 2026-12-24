@@ -1,0 +1,89 @@
+/* Week assessment, student side (handoff S28–S32). Layout and sizes follow
+   the handoff; fonts and colours are the app's own (Nunito, --u-* tokens),
+   so dark mode follows the app. */
+.asm { display: flex; flex-direction: column; gap: 16px; color: var(--text); margin-bottom: 28px; }
+.asm--run { user-select: none; -webkit-user-select: none; }
+.asm--run input, .asm--run textarea { user-select: text; -webkit-user-select: text; }
+.asm-h1 { font-family: var(--fd); font-size: 32px; line-height: 40px; font-weight: 900; letter-spacing: -0.02em; margin: 0; }
+.asm-lead { margin: 0; font-size: 16px; line-height: 24px; font-weight: 600; color: var(--text2); }
+.asm-card { background: var(--surface); border: 1px solid var(--border); border-radius: 20px; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+.asm-facts { gap: 0; padding: 0 16px; }
+.asm-fact { display: flex; gap: 16px; align-items: flex-start; padding: 16px 0; }
+.asm-fact b { display: block; font-size: 16px; line-height: 24px; font-weight: 800; }
+.asm-fact small { display: block; font-size: 12px; line-height: 16px; color: var(--text2); margin-top: 2px; }
+.asm-ico { width: 36px; height: 36px; border-radius: 12px; background: var(--surface2); display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; color: var(--text); }
+.asm-note { margin: 0; font-size: 12px; line-height: 16px; font-weight: 600; color: var(--text3); }
+.asm-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 55px; padding: 0 20px; border-radius: 24px; border: none; background: var(--u-amber); color: var(--u-black); font: inherit; font-size: 16px; line-height: 24px; font-weight: 800; cursor: pointer; }
+.asm-btn:disabled { opacity: 0.45; cursor: default; }
+.asm-btn--white { background: var(--surface); color: var(--text); border: 1px solid var(--border); }
+.asm-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.asm-k { font-size: 12px; line-height: 16px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text2); }
+.asm-late { color: var(--u-red); }
+.asm-link { background: none; border: none; padding: 0; font: inherit; font-size: 12px; font-weight: 700; color: var(--u-good-2); cursor: pointer; }
+.asm-bars { display: flex; gap: 4px; }
+.asm-bars span { flex: 1; height: 6px; border-radius: 3px; background: var(--border); }
+.asm-bars span.done { background: var(--text); }
+.asm-bars span.now { background: var(--u-green); }
+.asm-list { gap: 4px; padding: 8px; }
+.asm-list-row { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px; border-radius: 12px; border: none; background: none; color: var(--text); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+.asm-list-row.now { background: var(--surface2); }
+.asm-list-t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.asm-list-s { font-size: 11px; font-weight: 700; color: var(--text3); }
+.asm-dot { width: 24px; height: 24px; border-radius: 99px; border: 1px solid var(--border); display: inline-flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 800; flex-shrink: 0; }
+.asm-dot.on { background: var(--text); color: var(--surface); border-color: var(--text); }
+.asm-q { border-color: var(--u-good-2); border-left-width: 6px; padding: 16px 16px 20px; }
+.asm-q-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.asm-eyebrow { font-size: 12px; line-height: 16px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: var(--u-good-2); }
+.asm-pill { font-size: 12px; line-height: 16px; font-weight: 700; color: var(--text2); background: var(--surface2); border: 1px solid var(--border); border-radius: 99px; padding: 4px 10px; white-space: nowrap; }
+.asm-hint { margin: 0; font-size: 12px; line-height: 16px; color: var(--text2); }
+.asm-q-text { font-size: 16px; line-height: 24px; font-weight: 700; }
+.asm-opts { display: flex; flex-direction: column; gap: 8px; }
+.asm-opt { display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface); color: var(--text); font: inherit; font-size: 14px; line-height: 20px; font-weight: 600; text-align: left; cursor: pointer; }
+.asm-opt.on { border: 2px solid var(--text); padding: 9px 11px; }
+.asm-letter { width: 26px; height: 26px; border-radius: 99px; background: var(--surface2); display: inline-flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 800; flex-shrink: 0; }
+.asm-opt.on .asm-letter { background: var(--text); color: var(--surface); }
+.asm-input { width: 100%; padding: 12px 14px; border: 2px solid var(--text); border-radius: 12px; background: var(--surface); color: var(--text); font: inherit; font-size: 15px; line-height: 22px; box-sizing: border-box; }
+textarea.asm-input { resize: vertical; }
+.asm-count { font-size: 12px; color: var(--text3); align-self: flex-end; }
+.asm-unitrow { display: flex; align-items: center; gap: 12px; }
+.asm-unit { font-size: 13px; font-weight: 700; color: var(--text2); white-space: nowrap; }
+.asm-warn { margin: 0; font-size: 12px; line-height: 16px; font-weight: 600; color: var(--u-warn-ink); }
+.asm-nav { display: grid; grid-template-columns: 1fr 1.6fr; gap: 12px; }
+.asm-nav .asm-btn--white { min-width: 0; }
+.asm-keys { background: var(--u-chip); border-radius: 16px; padding: 8px; display: flex; flex-direction: column; gap: 6px; }
+.asm-keytabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.asm-keytabs button, .asm-keygrid button, .asm-keybottom button { min-height: 44px; border-radius: 10px; border: none; background: var(--surface2); color: var(--text); font: inherit; font-size: 17px; cursor: pointer; }
+.asm-keytabs button { font-size: 15px; font-weight: 800; }
+.asm-keytabs button.on { background: var(--u-black); color: var(--u-on-dark); }
+.asm-keygrid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
+.asm-keygrid button.num { background: var(--surface); }
+.asm-keygrid button.del { background: var(--border); }
+.asm-keybottom { display: grid; grid-template-columns: 1fr 1fr 2fr 1fr; gap: 6px; }
+.asm-keybottom button { background: var(--border); }
+.asm-keybottom .space { background: var(--surface); font-size: 15px; }
+.asm-keybottom .done { background: var(--u-black); color: var(--u-green); font-weight: 800; font-size: 15px; }
+.asm-score { background: var(--u-black); color: var(--u-on-dark); border-radius: 24px; padding: 24px; display: flex; flex-direction: column; align-items: flex-start; gap: 12px; }
+[data-theme="dark"] .asm-score { background: var(--surface2); border: 1px solid var(--border); }
+.asm-score-k { font-size: 12px; line-height: 16px; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; color: var(--u-green); }
+.asm-score-n { font-family: var(--fd); font-size: 32px; line-height: 40px; font-weight: 900; letter-spacing: -0.02em; }
+.asm-score-pill { display: inline-flex; padding: 4px 12px; border-radius: 99px; background: var(--u-green); color: var(--u-black); font-size: 12px; line-height: 16px; font-weight: 800; text-transform: uppercase; }
+.asm-score-pill.miss { background: var(--u-amber); }
+.asm-score-open { display: flex; align-items: center; gap: 10px; width: 100%; box-sizing: border-box; padding: 12px 16px; border-radius: 16px; border: 1px solid var(--u-good-2); color: var(--u-green); font-size: 12px; font-weight: 800; }
+.asm-score-msg { margin: 0; font-size: 12px; line-height: 16px; color: var(--u-on-dark-2); }
+[data-theme="dark"] .asm-score-msg { color: var(--text2); }
+.asm-review { padding: 0; gap: 0; overflow: hidden; }
+.asm-rev { padding: 12px 16px; display: flex; flex-direction: column; gap: 6px; }
+.asm-rev.miss { background: var(--u-warn-tint); }
+.asm-rev-head { display: flex; gap: 12px; align-items: flex-start; }
+.asm-rev-t { font-size: 15px; line-height: 22px; font-weight: 700; }
+.asm-rev-why { margin: 0; font-size: 12px; line-height: 16px; color: var(--u-warn-ink); }
+.asm-mark { width: 24px; height: 24px; border-radius: 99px; background: var(--u-green); color: var(--u-black); display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; margin-top: 1px; font-weight: 800; }
+.asm-mark.miss { background: var(--u-amber); }
+.asm-mark.wait { background: var(--surface2); color: var(--text2); }
+.asm-again { display: inline-flex; align-items: center; gap: 8px; background: none; border: none; padding: 0; font: inherit; font-size: 16px; line-height: 24px; font-weight: 800; color: var(--u-good-2); text-align: left; cursor: pointer; }
+.asm-self { display: flex; flex-direction: column; gap: 8px; padding-top: 4px; }
+.asm-self b { font-size: 14px; line-height: 20px; }
+.asm-self-box { background: var(--surface2); border-radius: 12px; padding: 10px 12px; }
+.asm-self-box.model { background: var(--u-good-tint); color: var(--u-good-ink); }
+.asm-self-box small { display: block; font-size: 11px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; opacity: 0.75; }
+.asm-self-box p { margin: 4px 0 0; font-size: 13px; line-height: 19px; white-space: pre-wrap; }

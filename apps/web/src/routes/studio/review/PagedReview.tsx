@@ -26,6 +26,8 @@ export function PagedReview({
   onOpenCheck,
   onEditEoq,
   onTapBlock,
+  onHoldBlock,
+  onOpenSections,
   onAddBlock,
   onPublish,
   publishing,
@@ -37,8 +39,11 @@ export function PagedReview({
   onAddEoq,
   addingKey,
   onKeepMany,
+  onTimer,
 }: {
   note: UnifyNote;
+  /** S28: set the assessment's timer (minutes). */
+  onTimer?: (minutes: number) => void;
   page: ReviewPage;
   onPage: (p: ReviewPage) => void;
   studentView: boolean;
@@ -51,6 +56,8 @@ export function PagedReview({
   onOpenCheck: (ti: number, si: number, qi: number) => void;
   onEditEoq: (qi: number) => void;
   onTapBlock: (ti: number, si: number, bi: number) => void;
+  onHoldBlock?: (ti: number, si: number, bi: number) => void;
+  onOpenSections?: () => void;
   onAddBlock: (ti: number, si: number, index: number) => void;
   onPublish: () => void;
   publishing: boolean;
@@ -81,9 +88,11 @@ export function PagedReview({
     onStudentView(false);
     onPage(p);
   };
-  // Never lock the contributor in: Publish always leads on to "Ready to publish?"
-  // (its own checks); the footer still says what is left.
-  const publish = () => { if (!publishing) onPublish(); };
+  // Owner decision 3 (24 Dec): Publish week stays grey until every row is
+  // Ready. Never stuck: every row has Keep all / Mark reviewed, and a
+  // diagram can be added or its block deleted (hold it → Delete block).
+  const allReady = sections.length > 0 && ready.every(Boolean) && assessmentReady;
+  const publish = () => { if (!publishing && allReady) onPublish(); };
   const publishLabel = publishing ? 'Publishing…' : 'Publish week';
 
   // A stored page can outlive the topics (sections deleted in the editor):
@@ -117,10 +126,10 @@ export function PagedReview({
         footer={{
           note: leftNote,
           even: true,
-          back: firstLeft !== null
-            ? { label: "Go to what's left", chevron: false, onClick: () => onPage(firstLeft) }
+          back: firstLeft !== null && firstLeft !== 0
+            ? { label: typeof firstLeft === 'number' ? `Go to Section ${firstLeft + 1}` : 'Go to assessment', chevron: false, onClick: () => onPage(firstLeft) }
             : { label: sections.length ? 'Start Section 1' : 'Open assessment', chevron: false, onClick: () => onPage(sections.length ? 0 : 'assessment') },
-          next: { label: publishLabel, onClick: publish, disabled: publishing },
+          next: { label: publishLabel, onClick: publish, disabled: publishing || !allReady },
         }}
       >
         <ReviewOverview
@@ -128,6 +137,7 @@ export function PagedReview({
           onOpenSection={(i) => onPage(i)}
           onOpenAssessment={() => onPage('assessment')}
           onClassic={onClassic}
+          onOpenSections={onOpenSections}
         />
       </ReviewShell>
     );
@@ -150,13 +160,14 @@ export function PagedReview({
         footer={{
           note: footNote,
           back: { label: sections.length ? `Section ${sections.length}` : 'Overview', onClick: () => onPage(sections.length ? lastIdx : 'overview') },
-          next: { label: publishLabel, onClick: publish, disabled: publishing },
+          next: { label: publishLabel, onClick: publish, disabled: publishing || !allReady },
         }}
       >
         <ReviewAssessment
           note={note} kept={kept} sectionCount={sections.length} onKeep={onKeep} onEditEoq={onEditEoq} onRegenEoq={onRegenEoq} regenKey={regenKey}
           onAddEoq={onAddEoq} addingEoq={addingKey === 'e'}
           onKeepAll={onKeepMany ? () => onKeepMany(note.eoq.questions.map((q) => eoqKey(q.number, q.question))) : undefined}
+          onTimer={onTimer}
         />
       </ReviewShell>
     );
@@ -185,6 +196,7 @@ export function PagedReview({
           onRegenCheck={onRegenCheck}
           regenKey={regenKey}
           onTapBlock={onTapBlock}
+          onHoldBlock={onHoldBlock}
           onAddBlock={onAddBlock}
           onMarkReviewed={() => onMarkReviewed(s.number)}
           onAddCheck={onAddCheck ? (ai) => onAddCheck(s.ti, ai) : undefined}

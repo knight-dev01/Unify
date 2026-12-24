@@ -3,6 +3,7 @@ import type { UnifyNote } from '../../../types/note';
 import { MathPlain } from '../../../components/MathText';
 import { eoqKey, passLabel } from './model';
 import { KeepEdit } from './SectionPage';
+import { ASSESSMENT_MINUTE_CHOICES, assessmentMinutes } from '../../../lib/assessment';
 
 type EoqQ = UnifyNote['eoq']['questions'][number];
 
@@ -11,6 +12,7 @@ const TYPE_LABEL: Record<EoqQ['type'], string> = {
   fitb: 'Fill in',
   number: 'Number answer',
   maths: 'Maths answer',
+  short: 'Short answer',
 };
 
 function answerOf(q: EoqQ): string {
@@ -22,6 +24,7 @@ function answerOf(q: EoqQ): string {
     if (q.answer == null) return '—';
     return `${q.answer}${q.tolerance ? ` ± ${q.tolerance}` : ''}${q.unit ? ` ${q.unit}` : ''}`;
   }
+  if (q.type === 'short') return q.modelAnswer || '—';
   return (q.acceptedAnswers || []).join(' / ') || '—';
 }
 
@@ -42,6 +45,7 @@ export function ReviewAssessment({
   onAddEoq,
   addingEoq,
   onKeepAll,
+  onTimer,
 }: {
   note: UnifyNote;
   kept: Record<string, boolean>;
@@ -54,6 +58,8 @@ export function ReviewAssessment({
   onAddEoq?: (ai: boolean) => void;
   addingEoq?: boolean;
   onKeepAll?: () => void;
+  /** S28: the one timer for the whole assessment, in minutes. */
+  onTimer?: (minutes: number) => void;
 }) {
   const qs = note.eoq.questions;
   const unkept = unkeptEoq(note, kept).length;
@@ -62,7 +68,20 @@ export function ReviewAssessment({
       <h1 className="rv-h1">Week {note.week} Assessment</h1>
       <p className="rv-meta">
         {qs.length} question{qs.length === 1 ? '' : 's'} across all {sectionCount === 1 ? 'the section' : `${sectionCount} sections`}
-        {note.eoq.timerMinutes ? ` · ${note.eoq.timerMinutes} minutes` : ''} · {passLabel(note)}
+        {' · '}
+        {onTimer ? (
+          <select
+            className="rv-timer"
+            value={assessmentMinutes(note.eoq)}
+            aria-label="Time for the whole assessment"
+            onChange={(e) => onTimer(Number(e.target.value))}
+          >
+            {[...new Set([...ASSESSMENT_MINUTE_CHOICES, assessmentMinutes(note.eoq)])].sort((a, b) => a - b).map((m) => (
+              <option key={m} value={m}>{m} minutes</option>
+            ))}
+          </select>
+        ) : `${assessmentMinutes(note.eoq)} minutes`}
+        {' · '}{passLabel(note)}
       </p>
       <div className="rv-qlist">
         {qs.map((q, qi) => {

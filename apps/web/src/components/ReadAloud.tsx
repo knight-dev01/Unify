@@ -23,7 +23,9 @@ function blockSegs(b: ContentBlock): Seg[] {
     case 'paragraph':
       return said(b.text);
     case 'insight':
-      return [...said('Key point.', PAUSE.colon), ...said(b.text)];
+      return [...said(b.kind === 'definition' ? 'Definition.' : b.kind === 'note' ? `${b.label || 'Take note'}.` : 'Key point.', PAUSE.colon), ...said(b.text)];
+    case 'table':
+      return [...(b.caption ? said(`Table: ${b.caption}.`, PAUSE.colon) : []), ...b.rows.flatMap((r) => said(r.join(', '), PAUSE.bullet))];
     case 'analogy':
       return [...said('Think of it like this.', PAUSE.colon), ...said(b.text)];
     case 'bullets':

@@ -46,6 +46,11 @@
   --u-warn-tint: #fef3c7;
   --u-warn-ink: #b45309;
   --u-bad-tint: #fde8e8;
+  --u-blue-tint: #bfdbfe;      /* initials avatars (handoff screen 1) */
+  --u-gold: #ca8a04;
+  /* Ask AI (handoff Add sheet): purple text on a lilac tint */
+  --u-ai: #6d28d9;
+  --u-ai-tint: #f1eafe;           /* yellow text links ("Write Week 2") */
 
   /* Type — HYBRID: Preserve current + add new headline font */
   --font-display: 'Nunito', system-ui, sans-serif;                /* App display - Nunito theme */

@@ -5,6 +5,7 @@ import { sendSimpleEmail } from "./email";
 import { brandEmail, emailBase, escHtml, panel } from "./email-templates";
 import type { lagosNow } from "./reminders";
 import { calcStreak } from "./streak";
+import { hiddenSet, weekKey } from "./hiddenWeeks";
 
 // The weekly summary email: what's new in your courses this week, your
 // streak, and where you stopped. One per student per week, spread over the
@@ -63,7 +64,9 @@ export async function digestTick(now: ReturnType<typeof lagosNow>): Promise<numb
   const fresh = await inChunks<{ course: string; week: number; id: string }>(courses, (c, from, to) =>
     sb.from("topic_notes").select("id,course,week").in("course", c).gt("created_at", since).order("id").range(from, to), 100);
   const newWeeks = new Map<string, Set<number>>();
+  const hidden = await hiddenSet();
   for (const n of fresh) {
+    if (hidden.has(weekKey(n.course, n.week))) continue; // unpublished (Studio S-L2)
     if (!newWeeks.has(n.course)) newWeeks.set(n.course, new Set());
     newWeeks.get(n.course)!.add(n.week);
   }

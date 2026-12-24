@@ -15,7 +15,7 @@ export function escHtml(s: string): string {
 //    to keep the compact card rhythm);
 //  - AI-pasted "\frac {a}{b}" / "\sqrt {x}" — command bound back to its
 //    group (canonical form both renderers accept).
-function stripTex(raw: string): string {
+export function stripTex(raw: string): string {
   const t = (raw || '').trim();
   if (!t) return '';
   return t

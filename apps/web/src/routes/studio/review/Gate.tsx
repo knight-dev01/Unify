@@ -16,7 +16,7 @@ import type { EquationCheck } from '../../../lib/equations';
 // behind the same gates.
 const CONFIRMS = [
   'I have read and understood these notes',
-  "Outcomes match the lecturer's outline",
+  'Outcomes match the lecturer’s outline',
   'Every formula matches the slides',
   'Quiz answers and solutions are right',
   'Nothing is copied from a past paper',
@@ -82,121 +82,110 @@ export function PublishGate({
 
   const diagramFails = (diagramChecks || []).filter((c) => !c.ok);
   const emptyDiagrams = diagramFails.filter((c) => c.empty);
-  const mcq = note.eoq.questions.filter((q) => q.type === 'mcq').length;
-  const theory = note.eoq.questions.length - mcq;
+  const qs = note.eoq.questions;
+  const kinds: [string, number][] = [
+    ['multiple choice', qs.filter((q) => q.type === 'mcq').length],
+    ['fill in', qs.filter((q) => q.type === 'fitb').length],
+    ['number', qs.filter((q) => q.type === 'number').length],
+    ['maths', qs.filter((q) => q.type === 'maths').length],
+    ['short answer', qs.filter((q) => q.type === 'short').length],
+  ];
+  const quizMix = kinds.filter(([, n]) => n > 0).map(([k, n]) => `${n} ${k}`).join(', ');
   const allConfirmed = confirmed.every(Boolean);
   const diagramsOk = diagramChecks !== null && diagramFails.length === 0;
   const equationsOk = render === null || render.ok || render.skipped;
   const canPublish = allConfirmed && equationsOk && diagramsOk;
 
   return (
-    <div>
-      <button type="button" onClick={onBack} style={{ display: 'flex', gap: 6, alignItems: 'center', background: 'none', border: 'none', color: 'var(--text2)', fontSize: 14, padding: 0 }}>
-        ‹ Back to review
+    <div className="sh gate">
+      <button type="button" className="gate-back" onClick={onBack}>
+        <span aria-hidden="true">‹</span> Back to review
       </button>
-      <div className="t-13" style={{ fontWeight: 800, letterSpacing: 1, color: 'var(--u-good)', marginTop: 12 }}>
-        {course} · WEEK {week}
-      </div>
-      <h1 style={{ fontFamily: 'var(--fd)', fontWeight: 800, fontSize: 28, margin: '4px 0 0' }}>Ready to publish?</h1>
-      <p style={{ fontSize: 14, color: 'var(--text2)', margin: '6px 0 0' }}>Unify Learn checked the structure. You confirm the academics.</p>
+      <div className="sh-eyebrow">{course} · Week {week}</div>
+      <h1 className="sh-h1">Ready to publish?</h1>
+      <p className="sh-lead" style={{ fontWeight: 500 }}>Unify Learn checked the structure. You confirm the academics.</p>
 
-      <div style={{ display: 'flex', gap: 8, marginTop: 14 }}>
+      <div className="gate-stats">
         {[
-          [`${note.topics.length}`, 'topics'],
-          [`${note.eoq.questions.length}`, 'questions'],
-          [`${diagramChecks?.length ?? '…'}`, 'diagrams'],
-          [`${render?.total ?? '…'}`, 'equations'],
+          [`${note.topics.length}`, note.topics.length === 1 ? 'topic' : 'topics'],
+          [`${qs.length}`, qs.length === 1 ? 'question' : 'questions'],
+          [`${diagramChecks?.length ?? '…'}`, diagramChecks?.length === 1 ? 'diagram' : 'diagrams'],
+          [`${render?.total ?? '…'}`, render?.total === 1 ? 'equation' : 'equations'],
         ].map(([n, label]) => (
-          <div key={label} style={{ flex: 1, background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 12, padding: '10px 4px', textAlign: 'center' }}>
-            <div style={{ fontWeight: 800, fontSize: 18 }}>{n}</div>
-            <div className="t-12 muted">{label}</div>
+          <div key={label} className="gate-stat"><b>{n}</b><span>{label}</span></div>
+        ))}
+      </div>
+
+      <div className="gate-checked">
+        <div className="gate-k">Checked for you</div>
+        {[
+          { ok: valid !== false, text: valid === false ? 'Structure has problems. Open the full editor to see them' : 'Structure is valid' },
+          { ok: diagramsOk, text: diagramChecks === null ? 'Checking every diagram shows…' : !diagramChecks.length ? 'No diagrams in this week' : diagramFails.length ? `${diagramFails.length} diagram${diagramFails.length === 1 ? '' : 's'} won’t show. Fix ${diagramFails.length === 1 ? 'it' : 'them'} below` : 'Every diagram has an image' },
+          { ok: qs.length > 0, text: qs.length ? `Quiz is complete: ${quizMix}` : 'Quiz has no questions yet' },
+          { ok: render === null || render.ok, text: render ? (render.ok ? (render.skipped ? 'Equations not checked (offline). Check them by eye' : `All ${render.total} equation${render.total === 1 ? '' : 's'} render`) : `${render.failures.length} equation${render.failures.length === 1 ? '' : 's'} won’t render. Fix ${render.failures.length === 1 ? 'it' : 'them'} below`) : 'Checking equations…' },
+        ].map((r, i) => (
+          <div key={i} className={`gate-row${r.ok ? '' : ' bad'}`}>
+            <span aria-hidden="true">{r.ok ? <Check size={20} strokeWidth={2.5} /> : '!'}</span>
+            {r.text}
           </div>
         ))}
       </div>
 
-      <div style={{ background: 'var(--u-green-tint, #eef7ee)', borderRadius: 14, padding: 14, marginTop: 12 }}>
-        <div style={{ fontSize: 11, fontWeight: 800, letterSpacing: 1, color: 'var(--text2)' }}>CHECKED FOR YOU</div>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 8 }}>
-          {[
-            { ok: valid !== false, text: 'Structure is valid' },
-            { ok: diagramsOk, text: diagramChecks === null ? 'Checking every diagram shows…' : !diagramChecks.length ? 'No diagrams in this week' : diagramFails.length ? `${diagramFails.length} diagram${diagramFails.length === 1 ? '' : 's'} won't show — fix ${diagramFails.length === 1 ? 'it' : 'them'} below` : `All ${diagramChecks.length} diagrams load` },
-            { ok: note.eoq.questions.length > 0, text: note.eoq.questions.length ? `Quiz is complete: ${mcq} multiple choice, ${theory} theory` : 'Quiz has no questions yet' },
-            { ok: render === null || render.ok, text: render ? (render.ok ? (render.skipped ? 'Equations not checked (offline) — review them by eye' : `All ${render.total} equations render`) : `${render.failures.length} equation${render.failures.length === 1 ? '' : 's'} won't render — fix ${render.failures.length === 1 ? 'it' : 'them'} below`) : 'Checking equations…' },
-          ].map((r, i) => (
-            <div key={i} style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 14, fontWeight: 600 }}>
-              <span style={{ width: 20, height: 20, borderRadius: 9999, background: r.ok ? 'var(--u-good)' : 'var(--surface2)', color: r.ok ? '#0a0a0a' : 'var(--text2)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                {r.ok ? <Check size={13} /> : '!'}
-              </span>
-              {r.text}
-            </div>
-          ))}
-        </div>
-      </div>
-
       {!!render && render.failures.length > 0 && (
-        <div style={{ marginTop: 10, padding: 12, borderRadius: 12, background: 'var(--u-warn-tint)', fontSize: 13 }}>
-          <b>These equations don't render — tap to fix in the editor:</b>
-          <ul style={{ margin: '6px 0 0', paddingLeft: 18 }}>
+        <div className="gate-warn">
+          <b>These equations don’t render. Fix them in the review:</b>
+          <ul>
             {render.failures.map((f, i) => <li key={i}>{f.where}: <code>{f.snippet}</code></li>)}
           </ul>
         </div>
       )}
 
       {diagramFails.length > 0 && (
-        <div style={{ marginTop: 10, padding: 12, borderRadius: 12, background: 'var(--u-warn-tint)', fontSize: 13 }}>
-          <b>These diagrams won't show for students:</b>
-          <ul style={{ margin: '6px 0 0', paddingLeft: 18 }}>
+        <div className="gate-warn">
+          <b>These diagrams won’t show for students:</b>
+          <ul>
             {diagramFails.map((c) => <li key={`${c.loc.ti}-${c.loc.si}-${c.loc.bi}`}>Diagram {c.n} ({c.where}, {c.caption}): {c.problem}</li>)}
           </ul>
           {emptyDiagrams.length > 0 && (confirmRemove ? (
             <div style={{ marginTop: 8 }}>
-              <div>Remove the {emptyDiagrams.length} empty slot{emptyDiagrams.length === 1 ? '' : 's'}? Their captions go with them. You can add a diagram again in the editor.</div>
+              <div>Remove the {emptyDiagrams.length} empty slot{emptyDiagrams.length === 1 ? '' : 's'}? Their captions go with them. You can add a diagram again in the review.</div>
               <div style={{ display: 'flex', gap: 8, marginTop: 6 }}>
                 <button type="button" className="btn btn--sm" style={{ color: 'var(--u-red)' }} onClick={() => { setConfirmRemove(false); onChange(removeBlocks(note, emptyDiagrams.map((c) => c.loc))); }}>Remove them</button>
                 <button type="button" className="btn btn--sm" onClick={() => setConfirmRemove(false)}>Keep them</button>
               </div>
             </div>
           ) : (
-            <button type="button" onClick={() => setConfirmRemove(true)} style={{ marginTop: 8, background: 'none', border: 'none', padding: 0, color: 'var(--u-red)', fontWeight: 700, fontSize: 13, textDecoration: 'underline' }}>
+            <button type="button" className="gate-link" onClick={() => setConfirmRemove(true)}>
               Remove the {emptyDiagrams.length} empty slot{emptyDiagrams.length === 1 ? '' : 's'}
             </button>
           ))}
         </div>
       )}
 
-      <div style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 14, padding: 14, marginTop: 12 }}>
-        <div style={{ fontSize: 11, fontWeight: 800, letterSpacing: 1, color: 'var(--text2)' }}>YOU CONFIRM</div>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 4, marginTop: 6 }}>
-          {CONFIRMS.map((label, i) => (
-            <button
-              key={label}
-              type="button"
-              role="checkbox"
-              aria-checked={confirmed[i]}
-              onClick={() => setConfirmed(confirmed.map((c, k) => (k === i ? !c : c)))}
-              style={{ display: 'flex', gap: 10, alignItems: 'center', padding: '10px 2px', background: 'none', border: 'none', textAlign: 'left', fontSize: 14, fontWeight: 600, color: 'var(--text)' }}
-            >
-              <span style={{ width: 22, height: 22, borderRadius: 7, flexShrink: 0, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', border: `2px solid ${confirmed[i] ? 'var(--u-good)' : 'var(--border)'}`, background: confirmed[i] ? 'var(--u-good)' : 'transparent', color: '#0a0a0a' }}>
-                {confirmed[i] && <Check size={14} />}
-              </span>
-              {label}
-            </button>
-          ))}
-        </div>
+      <div className="sh-card gate-confirm">
+        <div className="gate-k" style={{ color: 'var(--text3)' }}>You confirm</div>
+        {CONFIRMS.map((label, i) => (
+          <button
+            key={label}
+            type="button"
+            role="checkbox"
+            aria-checked={confirmed[i]}
+            className="gate-tick"
+            onClick={() => setConfirmed(confirmed.map((c, k) => (k === i ? !c : c)))}
+          >
+            <span className={`gate-box${confirmed[i] ? ' on' : ''}`} aria-hidden="true">{confirmed[i] && <Check size={16} strokeWidth={3} />}</span>
+            {label}
+          </button>
+        ))}
       </div>
 
-      {!allConfirmed && <p className="t-13 muted" style={{ textAlign: 'center', margin: '10px 0 0' }}>Tick all boxes to publish.</p>}
-      {diagramFails.length > 0 && <p className="t-13" style={{ textAlign: 'center', color: 'var(--u-warn-ink)', margin: '10px 0 0' }}>Fix the diagrams above — they block publishing.</p>}
-      {!(render === null || render.ok) && <p className="t-13" style={{ textAlign: 'center', color: 'var(--u-warn-ink)', margin: '10px 0 0' }}>Fix the flagged equations above — they block publishing.</p>}
-      <button
-        type="button"
-        onClick={onPublish}
-        disabled={publishing || !canPublish}
-        className="btn btn--amber btn--block"
-        style={{ marginTop: 10, opacity: !canPublish ? 0.55 : 1 }}
-      >
+      {!allConfirmed && <p className="sh-body12" style={{ textAlign: 'center', color: 'var(--text2)', margin: 0 }}>Tick all boxes to publish</p>}
+      {diagramFails.length > 0 && <p className="sh-body12" style={{ textAlign: 'center', color: 'var(--u-warn-ink)', margin: 0 }}>Fix the diagrams above. They block publishing.</p>}
+      {!(render === null || render.ok) && <p className="sh-body12" style={{ textAlign: 'center', color: 'var(--u-warn-ink)', margin: 0 }}>Fix the flagged equations above. They block publishing.</p>}
+      <button type="button" className="sh-btn sh-btn--yellow" style={{ minHeight: 56, borderRadius: 20 }} onClick={onPublish} disabled={publishing || !canPublish}>
         {publishing ? 'Publishing…' : 'Publish to students'}
       </button>
+      <button type="button" className="sh-btn sh-btn--white sh-btn--shadow" onClick={onBack}>Back to edit</button>
 
       {note.topics.length > 1 && (
         <div style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 14, padding: 14, marginTop: 12 }}>

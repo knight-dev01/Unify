@@ -601,7 +601,17 @@ export default function LearnPage() {
           )}
         </>
       ) : (
-        <EoqQuiz eoq={note.eoq ?? { questions: [] }} course={note.course} week={note.week} preview={preview} />
+        <EoqQuiz
+          eoq={note.eoq ?? { questions: [] }}
+          course={note.course}
+          week={note.week}
+          preview={preview}
+          weekTitle={note.title}
+          sections={classTopics.map((t) => ({ number: t.number, title: t.title }))}
+          author={authors[0]?.name}
+          onOpenSection={(n) => { const i = classTopics.findIndex((t) => t.number === n); if (i >= 0) goTab(i); }}
+          onContinue={!preview && courseCode ? () => navigate(`/courses/${encodeURIComponent(courseCode)}`) : undefined}
+        />
       )}
       </div>
 

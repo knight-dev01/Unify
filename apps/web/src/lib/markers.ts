@@ -6,31 +6,70 @@ import type { ContentBlock, MiniCheckQuestion, UnifyNote } from '../types/note';
 // marker lines inside paragraph/bullet text into real blocks and questions —
 // no prompt changes, no model judgment, fully testable.
 
-const MARKER = /^\s*\[(DIAGRAM|EQUATION|QUESTION)\s*:\s*(.*?)\s*\]\s*$/i;
+// Short marks: [DIAGRAM: …], [DIAGRAM 1: …], [EQUATION: …], [QUESTION: …].
+const MARKER = /^\s*\[(DIAGRAM|EQUATION|QUESTION)(?:\s+\d+)?\s*:\s*(.*?)\s*\]\s*$/i;
+// Long blocks from the full contributor prompt (handoff Part 7):
+// [DIAGRAM] / id: D1 / title: … / description: … / labels: … / [/DIAGRAM]
+const BLOCK_OPEN = /^\s*\[DIAGRAM\]\s*$/i;
+const BLOCK_CLOSE = /^\s*\[\/DIAGRAM\]\s*$/i;
 
 export type PlacedCounts = { diagrams: number; equations: number; questions: number };
 
-function splitLines(text: string): { text: string[]; markers: { kind: string; body: string }[] } {
-  const textOut: string[] = [];
-  const markers: { kind: string; body: string }[] = [];
+type Part = { kind: 'TEXT'; text: string } | { kind: 'DIAGRAM' | 'EQUATION' | 'QUESTION'; body: string; desc?: string };
+
+function diagramFromBlock(lines: string[]): Part {
+  const field: Record<string, string> = {};
+  let last = '';
+  for (const l of lines) {
+    const m = /^\s*([a-z_]+)\s*:\s*(.*)$/i.exec(l);
+    if (m) {
+      last = m[1].toLowerCase();
+      field[last] = m[2].trim();
+    } else if (last && l.trim()) {
+      field[last] = `${field[last]} ${l.trim()}`.trim();
+    }
+  }
+  const title = field.title || field.id || 'Figure';
+  const desc = [field.description, field.labels ? `Labels: ${field.labels}` : '', field.purpose ? `Purpose: ${field.purpose}` : ''].filter(Boolean).join('\n');
+  return { kind: 'DIAGRAM', body: title, desc };
+}
+
+/** Text and marks in their original order (a mark keeps its exact place). */
+function splitParts(text: string): Part[] {
+  const out: Part[] = [];
   let buf: string[] = [];
+  let block: string[] | null = null;
   const flush = () => {
     if (buf.length) {
-      textOut.push(buf.join('\n'));
+      out.push({ kind: 'TEXT', text: buf.join('\n') });
       buf = [];
     }
   };
   for (const line of text.split('\n')) {
+    if (block) {
+      if (BLOCK_CLOSE.test(line)) {
+        out.push(diagramFromBlock(block));
+        block = null;
+      } else block.push(line);
+      continue;
+    }
+    if (BLOCK_OPEN.test(line)) {
+      flush();
+      block = [];
+      continue;
+    }
     const m = MARKER.exec(line);
     if (m) {
       flush();
-      markers.push({ kind: m[1].toUpperCase(), body: (m[2] || '').trim() });
+      out.push({ kind: m[1].toUpperCase() as 'DIAGRAM' | 'EQUATION' | 'QUESTION', body: (m[2] || '').trim() });
     } else {
       buf.push(line);
     }
   }
+  // An unclosed block keeps its text rather than losing it.
+  if (block) buf.push('[DIAGRAM]', ...block);
   flush();
-  return { text: textOut, markers };
+  return out;
 }
 
 /**
@@ -51,25 +90,26 @@ export function placeMarkers(note: UnifyNote): { note: UnifyNote; placed: Placed
           continue;
         }
         const raw = b.type === 'paragraph' ? b.text : b.items.join('\n');
-        const { text, markers } = splitLines(raw);
-        const kept = text.filter((t) => t.trim());
-        if (b.type === 'paragraph') {
-          content.push({ ...b, text: kept.join('\n\n') });
-        } else {
-          content.push({ ...b, items: kept.length ? kept.flatMap((t) => t.split('\n')) : [] });
+        const parts = splitParts(raw);
+        if (!parts.some((p) => p.kind !== 'TEXT')) {
+          content.push(b);
+          continue;
         }
-        for (const mk of markers) {
-          if (mk.kind === 'DIAGRAM') {
-            content.push({ type: 'diagram', caption: mk.body.slice(0, 200) || 'Figure', description: '', imageRef: null } as ContentBlock);
+        for (const p of parts) {
+          if (p.kind === 'TEXT') {
+            const kept = p.text.split(/\n{2,}/).map((t) => t.trim()).filter(Boolean);
+            if (!kept.length) continue;
+            if (b.type === 'paragraph') content.push({ ...b, text: kept.join('\n\n') });
+            else content.push({ ...b, items: kept.flatMap((t) => t.split('\n')).filter((t) => t.trim()) });
+          } else if (p.kind === 'DIAGRAM') {
+            content.push({ type: 'diagram', caption: p.body.slice(0, 200) || 'Figure', description: (p.desc || '').slice(0, 4000), imageRef: null } as ContentBlock);
             placed.diagrams++;
-          } else if (mk.kind === 'EQUATION') {
-            content.push({ type: 'formula', label: '', equation: mk.body.slice(0, 2000), note: '' } as ContentBlock);
+          } else if (p.kind === 'EQUATION') {
+            content.push({ type: 'formula', label: '', equation: p.body.slice(0, 2000), note: '' } as ContentBlock);
             placed.equations++;
-          } else {
-            if (mk.body) {
-              checks.push({ type: 'reveal', question: mk.body.slice(0, 2000), answer: '' });
-              placed.questions++;
-            }
+          } else if (p.body) {
+            checks.push({ type: 'reveal', question: p.body.slice(0, 2000), answer: '' });
+            placed.questions++;
           }
         }
       }

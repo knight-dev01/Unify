@@ -60,7 +60,7 @@ type Block = Topic['subtopics'][number]['content'][number];
 
 // Student screens (5.1s): running text sits in white cards; definitions,
 // analogies, figures and worked examples stand on their own between them.
-const STANDALONE = new Set<Block['type']>(['insight', 'analogy', 'diagram', 'workedExample']);
+const STANDALONE = new Set<Block['type']>(['insight', 'analogy', 'diagram', 'workedExample', 'table']);
 function runs(blocks: Block[]): { card: boolean; start: number; blocks: Block[] }[] {
   const out: { card: boolean; start: number; blocks: Block[] }[] = [];
   blocks.forEach((b, i) => {
@@ -74,7 +74,21 @@ function runs(blocks: Block[]): { card: boolean; start: number; blocks: Block[] 
 
 // onEditBlock (Studio Review only): every block becomes tappable and opens
 // that one block for editing. Students never get it.
-export function TopicSlice({ topic, stepped = false, storeKey, onAllShown, onEditBlock, onAddBlock, review = false }: { topic: Topic; stepped?: boolean; storeKey?: string; onAllShown?: (all: boolean) => void; onEditBlock?: (subIndex: number, blockIndex: number) => void; /** Studio review: a + after each block inserts a new one there. */ onAddBlock?: (subIndex: number, index: number) => void; /** Studio review: content only; the review page shows its own checks. */ review?: boolean }) {
+export function TopicSlice({ topic, stepped = false, storeKey, onAllShown, onEditBlock, onHoldBlock, onAddBlock, review = false }: { topic: Topic; stepped?: boolean; storeKey?: string; onAllShown?: (all: boolean) => void; onEditBlock?: (subIndex: number, blockIndex: number) => void; /** Studio review (handoff 6.5): hold a block, or tap its ⋯, for block options. */ onHoldBlock?: (subIndex: number, blockIndex: number) => void; /** Studio review: a + after each block inserts a new one there. */ onAddBlock?: (subIndex: number, index: number) => void; /** Studio review: content only; the review page shows its own checks. */ review?: boolean }) {
+  // Long press (500 ms) opens block options instead of the editor.
+  const hold = useRef<{ t: number | null; fired: boolean; x: number; y: number }>({ t: null, fired: false, x: 0, y: 0 });
+  const holdStart = (si: number, i: number, e: React.PointerEvent) => {
+    if (!onHoldBlock || e.button > 0) return;
+    hold.current.fired = false;
+    hold.current.x = e.clientX;
+    hold.current.y = e.clientY;
+    if (hold.current.t) window.clearTimeout(hold.current.t);
+    hold.current.t = window.setTimeout(() => { hold.current.fired = true; hold.current.t = null; onHoldBlock(si, i); }, 500);
+  };
+  const holdMove = (e: React.PointerEvent) => {
+    if (hold.current.t && Math.hypot(e.clientX - hold.current.x, e.clientY - hold.current.y) > 8) { window.clearTimeout(hold.current.t); hold.current.t = null; }
+  };
+  const holdEnd = () => { if (hold.current.t) { window.clearTimeout(hold.current.t); hold.current.t = null; } };
   const total = topic.subtopics.length;
   const stepping = stepped && total > 1;
   const [shown, setShown] = useState(() => (stepping ? Math.min(readShown(storeKey), total) : total));
@@ -129,11 +143,34 @@ export function TopicSlice({ topic, stepped = false, storeKey, onAllShown, onEdi
         role="button"
         tabIndex={0}
         aria-label={`Edit this ${b.type === 'paragraph' ? 'text' : b.type === 'workedExample' ? 'worked example' : b.type} block`}
-        onClick={() => onEditBlock(si, i)}
+        onClick={() => { if (hold.current.fired) { hold.current.fired = false; return; } onEditBlock(si, i); }}
         onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); onEditBlock(si, i); } }}
+        onPointerDown={(e) => holdStart(si, i, e)}
+        onPointerMove={holdMove}
+        onPointerUp={holdEnd}
+        onPointerCancel={holdEnd}
+        onPointerLeave={holdEnd}
+        onContextMenu={onHoldBlock ? (e) => { e.preventDefault(); holdEnd(); onHoldBlock(si, i); } : undefined}
       >
         <ContentBlockView block={b} fig={figFor(b)} />
+        {review && b.type === 'diagram' && (
+          <span className="rv-blockstat">
+            {b.imageRef ? <><span className="ok">Image added</span><span>Replace</span></> : <><span className="todo">Diagram needed</span><span>Add image</span></>}
+          </span>
+        )}
+        {review && b.type === 'formula' && b.confirmed && (
+          <span className="rv-blockstat"><span className="ok">✓ Confirmed</span></span>
+        )}
         <span className="tap-edit-pen" aria-hidden="true"><Pencil size={11} /> Edit</span>
+        {onHoldBlock && (
+          <button
+            type="button"
+            className="tap-edit-more"
+            aria-label="Block options"
+            onClick={(e) => { e.stopPropagation(); onHoldBlock(si, i); }}
+            onPointerDown={(e) => e.stopPropagation()}
+          >⋯</button>
+        )}
       </div>
     ) : (
       <ContentBlockView key={i} block={b} fig={figFor(b)} />

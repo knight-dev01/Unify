@@ -1,14 +1,24 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ROUTES } from '../lib/routes';
-import { api, type KitLive } from '../lib/api';
+import { api, type KitLive, type KitLiveStep } from '../lib/api';
 import { describeError } from '../lib/errors';
 import BackButton from '../components/BackButton';
 import Flash from '../components/Flash';
 
 // Practice → Past questions (student): papers tagged by week, plus guided
-// practice packs where steps reveal one at a time. No scores — the steps
-// are the teaching.
+// practice packs worked one step at a time. A step with choices asks the
+// student to pick the right one (a wrong pick names the mistake); a step
+// without choices simply shows. No scores — the steps are the teaching.
+
+/** The step's choices in a fixed order per step (the same slot rule the Studio shows). */
+function stepChoices(s: KitLiveStep): { text: string; mistake: string; right: boolean }[] {
+  const wrong = (s.choices || []).filter((c) => c.text.trim());
+  if (!wrong.length) return [];
+  const rows = wrong.map((c) => ({ text: c.text, mistake: c.mistake, right: false }));
+  rows.splice((s.position * 2 + 1) % (wrong.length + 1), 0, { text: s.text, mistake: '', right: true });
+  return rows;
+}
 export default function PastQuestionsRoute() {
   const { courseCode = '' } = useParams();
   const course = (courseCode || '').trim();
@@ -19,6 +29,8 @@ export default function PastQuestionsRoute() {
   const [practicing, setPracticing] = useState<string | null>(null);
   const [practiceQ, setPracticeQ] = useState(0);
   const [revealed, setRevealed] = useState(1);
+  // Per step: the choices tried so far (indexes), so a wrong pick stays marked.
+  const [tried, setTried] = useState<Record<string, number[]>>({});
 
   const shell = { maxWidth: 'var(--shell, 480px)', margin: '0 auto', padding: '20px 16px 96px' } as const;
 
@@ -62,7 +74,7 @@ export default function PastQuestionsRoute() {
             {live.packs.map((p) => (
               <div key={p.id} style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 16, padding: 14 }}>
                 <b style={{ fontSize: 14 }}>{p.title || `${p.session} ${p.kind}`}</b>
-                <div className="t-13 muted">{p.questions.length} questions · guided steps</div>
+                <div className="t-13 muted">{p.questions.length} question{p.questions.length === 1 ? '' : 's'} · guided steps</div>
                 {practicing === p.id && pack ? (
                   <div style={{ marginTop: 10 }}>
                     <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
@@ -80,13 +92,47 @@ export default function PastQuestionsRoute() {
                       <div style={{ marginTop: 10, background: 'var(--surface2)', borderRadius: 12, padding: 12 }}>
                         <div style={{ fontSize: 13, lineHeight: 1.6 }}>{pack.questions[practiceQ].text}</div>
                         <div className="t-13 muted" style={{ marginTop: 4 }}>{pack.questions[practiceQ].marks} marks{pack.questions[practiceQ].steps.length > 0 ? ` · ${revealed} of ${pack.questions[practiceQ].steps.length} steps` : ''}</div>
-                        {pack.questions[practiceQ].steps.slice(0, revealed).map((s, i) => (
-                          <div key={s.id} style={{ fontSize: 13, marginTop: 8, padding: '8px 10px', background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 8 }}>
-                            <b>Step {i + 1}.</b> {s.text}
-                          </div>
-                        ))}
+                        {pack.questions[practiceQ].steps.slice(0, revealed).map((s, i) => {
+                          const choices = stepChoices(s);
+                          const picks = tried[s.id] || [];
+                          const solved = !choices.length || picks.some((k) => choices[k]?.right);
+                          const lastWrong = [...picks].reverse().find((k) => !choices[k]?.right);
+                          return (
+                            <div key={s.id} style={{ fontSize: 13, marginTop: 8, padding: '8px 10px', background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 8 }}>
+                              <b>Step {i + 1}{s.title ? ` · ${s.title}` : ''}</b>
+                              {solved ? (
+                                <div style={{ marginTop: 4 }}>{s.text}</div>
+                              ) : (
+                                <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 6 }}>
+                                  <span className="t-12 muted">Pick the right step.</span>
+                                  {choices.map((c, k) => (
+                                    <button
+                                      key={k}
+                                      type="button"
+                                      disabled={picks.includes(k)}
+                                      onClick={() => setTried((t) => ({ ...t, [s.id]: [...(t[s.id] || []), k] }))}
+                                      style={{ textAlign: 'left', padding: '8px 10px', borderRadius: 8, border: '1px solid var(--border)', background: picks.includes(k) ? 'var(--u-bad-tint)' : 'var(--surface2)', color: 'var(--text)', fontSize: 13, fontWeight: 600, opacity: picks.includes(k) ? 0.7 : 1 }}
+                                    >
+                                      {c.text}
+                                    </button>
+                                  ))}
+                                  {lastWrong !== undefined && (
+                                    <span className="t-12" style={{ color: 'var(--u-warn-ink)' }}>
+                                      Not quite{choices[lastWrong]?.mistake ? `: ${choices[lastWrong].mistake.charAt(0).toLowerCase()}${choices[lastWrong].mistake.slice(1)}` : ''}. Try again.
+                                    </span>
+                                  )}
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })}
                         {revealed < pack.questions[practiceQ].steps.length ? (
-                          <button onClick={() => setRevealed(revealed + 1)} className="btn btn--amber btn--block" style={{ marginTop: 10 }}>
+                          <button
+                            onClick={() => setRevealed(revealed + 1)}
+                            disabled={(() => { const cur = pack.questions[practiceQ].steps[revealed - 1]; const ch = cur ? stepChoices(cur) : []; return ch.length > 0 && !(tried[cur.id] || []).some((k) => ch[k]?.right); })()}
+                            className="btn btn--amber btn--block"
+                            style={{ marginTop: 10 }}
+                          >
                             Show next step
                           </button>
                         ) : (
@@ -141,7 +187,11 @@ export default function PastQuestionsRoute() {
                         {q.week ? <span className="t-12" style={{ color: 'var(--u-good)', fontWeight: 700 }}>Week {q.week}</span> : null}
                       </div>
                       <div style={{ marginTop: 4, lineHeight: 1.5 }}>{q.text}</div>
-                      {q.diagramNeeded && <div className="t-12" style={{ color: 'var(--text2)', marginTop: 4 }}>Has a diagram — picture it from the paper.</div>}
+                      {q.diagramUrl ? (
+                        <img src={q.diagramUrl} alt={`Diagram for question ${q.position}`} loading="lazy" style={{ width: '100%', borderRadius: 8, border: '1px solid var(--border)', marginTop: 6, display: 'block' }} />
+                      ) : q.diagramNeeded ? (
+                        <div className="t-12" style={{ color: 'var(--text2)', marginTop: 4 }}>Has a diagram — picture it from the paper.</div>
+                      ) : null}
                     </div>
                   ))}
                 </div>

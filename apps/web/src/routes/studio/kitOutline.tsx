@@ -1,15 +1,17 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { Check, Copy } from 'lucide-react';
+import { Check } from 'lucide-react';
 import { ROUTES } from '../../lib/routes';
 import { api } from '../../lib/api';
-import { OUTLINE_PROMPT, copyText, missingWeeks, parseOutlineWeeks, type ParsedWeek } from '../../lib/kit';
+import { OUTLINE_PROMPT, copyText, missingWeeks, parseOutlineWeeks, weekRange, type ParsedWeek } from '../../lib/kit';
+import { pageToJpeg } from '../../lib/photoPages';
 import { describeError } from '../../lib/errors';
 import { toastError } from '../../lib/toast';
-import BackButton from '../../components/BackButton';
 import Flash from '../../components/Flash';
+import { KitBanner, KitBars, KitHead } from './kitParts';
 
-// Add course outline (G3–G5): copy prompt → paste AI result → check weeks → publish.
+// Add course outline (handoff G2–G5): copy the prompt → paste the AI's result →
+// check the weeks → publish. An outline that already exists opens on G4.
 export default function KitOutlineRoute() {
   const { courseCode } = useParams();
   // React Router already URL-decodes params — never decode again here
@@ -19,15 +21,38 @@ export default function KitOutlineRoute() {
   const [copied, setCopied] = useState(false);
   const [pasted, setPasted] = useState('');
   const [weeks, setWeeks] = useState<ParsedWeek[]>([]);
+  const [editing, setEditing] = useState<Set<number>>(new Set());
   const [live, setLive] = useState(false);
+  const [noteWeeks, setNoteWeeks] = useState<Set<number>>(new Set());
   const [saving, setSaving] = useState(false);
+  const [reading, setReading] = useState(false);
   const [error, setErrorState] = useState('');
   const setError = (m: string) => { setErrorState(m); if (m) toastError(m); };
+  const photoInput = useRef<HTMLInputElement>(null);
+  const weeksRef = useRef(weeks);
+  weeksRef.current = weeks;
 
-  const shell = { maxWidth: 'var(--shell, 480px)', margin: '0 auto', padding: '20px 16px 96px' } as const;
   const parsed = useMemo(() => parseOutlineWeeks(pasted), [pasted]);
   const titled = useMemo(() => weeks.filter((w) => w.title.trim()), [weeks]);
   const missing = useMemo(() => missingWeeks(titled.map((w) => w.week)), [titled]);
+  const total = Math.max(12, ...weeks.map((w) => w.week), 0);
+
+  // A saved outline opens on "Check the weeks", ready to change.
+  useEffect(() => {
+    let cancelled = false;
+    api.kitGet(course).then((s) => {
+      if (cancelled || !s.outline?.weeks.length) return;
+      setWeeks(s.outline.weeks.filter((w) => !w.comingSoon && w.title.trim()).map((w) => ({ week: w.week, title: w.title, summary: w.summary })));
+      setStep(3);
+    }).catch(() => { /* no outline yet: start at step 1 */ });
+    return () => { cancelled = true; };
+  }, [course]);
+
+  // G5 marks the weeks that already have notes.
+  useEffect(() => {
+    if (!live) return;
+    api.courseWeeks(course).then((r) => setNoteWeeks(new Set(r.weeks.map((w) => w.week)))).catch(() => { /* "Soon" for all */ });
+  }, [live, course]);
 
   const copy = async () => {
     setError('');
@@ -38,35 +63,76 @@ export default function KitOutlineRoute() {
   const toCheck = () => {
     setError('');
     if (pasted.trim()) {
-      // Merge with any step-3 edits already made: a row the contributor
-      // already touched (same week number) wins over the fresh parse.
-      const edited = new Map(weeks.map((w) => [w.week, w]));
-      setWeeks(parsed.map((p) => edited.get(p.week) || p));
+      if (!parsed.length) {
+        setError('No weeks found. Each week should start with “Week 1:”, “Week 2:” and so on.');
+        return;
+      }
+      // A week already edited on G4 keeps its edits over the fresh paste.
+      const edited = new Map(weeks.filter((w) => w.title.trim()).map((w) => [w.week, w]));
+      const merged = new Map(parsed.map((p) => [p.week, edited.get(p.week) || p]));
+      for (const [n, w] of edited) if (!merged.has(n)) merged.set(n, w);
+      setWeeks([...merged.values()].sort((a, b) => a.week - b.week));
     } else if (!weeks.length) {
-      setError('Nothing found yet. Paste the weeks, or type them week by week below.');
+      setError('Paste the weeks first, or go back and type them week by week.');
       return;
     }
     setStep(3);
   };
 
-  const addTypedWeek = () => {
-    const taken = new Set(weeks.map((w) => w.week));
-    const next = missing.length ? missing[0] : Math.max(0, ...weeks.map((w) => w.week)) + 1;
-    if (taken.has(next)) return;
-    setWeeks([...weeks, { week: next, title: '', summary: '' }].sort((a, b) => a.week - b.week));
+  const setWeek = (n: number, patch: Partial<ParsedWeek>) => setWeeks((ws) => ws.map((w) => (w.week === n ? { ...w, ...patch } : w)));
+  const toggleEdit = (n: number, on: boolean) => setEditing((s) => {
+    const next = new Set(s);
+    if (on) next.add(n); else next.delete(n);
+    return next;
+  });
+
+  // "Type weeks 8–12" / "No AI app?": empty cards to fill in, open for editing.
+  const addEmpty = (nums: number[]) => {
+    const have = new Set(weeks.map((w) => w.week));
+    const add = nums.filter((n) => !have.has(n)).map((n) => ({ week: n, title: '', summary: '' }));
+    setWeeks((ws) => [...ws, ...add].sort((a, b) => a.week - b.week));
+    setEditing((s) => new Set([...s, ...nums]));
+  };
+
+  // "Add photo": read each page and fill in weeks that are still missing.
+  const addPhotos = async (files: FileList | null) => {
+    if (!files || !files.length) return;
+    setError('');
+    setReading(true);
+    let found = 0;
+    try {
+      for (const f of Array.from(files).slice(0, 6)) {
+        const img = await pageToJpeg(f);
+        const res = await api.transcribePhotos([img]);
+        if (res.readable === false || !res.text?.trim()) continue;
+        const byWeek = new Map(weeksRef.current.map((w) => [w.week, w]));
+        for (const r of parseOutlineWeeks(res.text)) {
+          const cur = byWeek.get(r.week);
+          if (!cur || !cur.title.trim()) { byWeek.set(r.week, r); found++; }
+        }
+        const next = [...byWeek.values()].sort((a, b) => a.week - b.week);
+        weeksRef.current = next;
+        setWeeks(next);
+      }
+      if (!found) setError('No new weeks found in that photo. Try a clearer photo, or type the weeks in.');
+    } catch (e) {
+      setError(describeError(e, 'read that photo'));
+    } finally {
+      setReading(false);
+      if (photoInput.current) photoInput.current.value = '';
+    }
   };
 
   const publish = async () => {
     setError('');
-    // Untitled rows ship too: the backend stores them as coming-soon weeks
-    // instead of dropping them silently.
     if (!titled.length) {
       setError('Add at least one week with a title before publishing.');
       return;
     }
     setSaving(true);
     try {
-      await api.kitSaveOutline(course, weeks.map((w) => ({ week: w.week, title: w.title.trim(), summary: w.summary.trim() })), missing);
+      // Untitled weeks are sent as coming soon, never dropped silently.
+      await api.kitSaveOutline(course, titled.map((w) => ({ week: w.week, title: w.title.trim(), summary: w.summary.trim() })), missing);
       await api.kitPublishOutline(course);
       setLive(true);
     } catch (err) {
@@ -77,69 +143,71 @@ export default function KitOutlineRoute() {
   };
 
   if (live) {
-    const liveMax = Math.max(0, ...titled.map((w) => w.week));
     const shown = titled.slice(0, 4);
+    const more = titled.length - shown.length;
     return (
-      <div style={shell}>
-        <div style={{ background: '#0a0a0a', color: '#f5f4f0', borderRadius: 16, padding: 20, marginTop: 12 }}>
-          <b style={{ fontSize: 17 }}>Outline is live</b>
-          <p style={{ fontSize: 13, color: 'rgba(245,244,240,.7)', margin: '6px 0 0', lineHeight: 1.5 }}>
-            Students in {course} can see weeks 1–{liveMax} now. Your Write screen uses these week titles.
-          </p>
+      <div className="kit">
+        <KitHead to={ROUTES.kit(course)} eyebrow={course} title="Course outline" />
+        <KitBanner title="Outline is live">
+          Students in {course} can see week{titled.length === 1 ? '' : 's'} {weekRange(titled.map((w) => w.week))} now. Your Write screen uses these week titles.
+        </KitBanner>
+        <div className="kit-k">What students see</div>
+        <div className="kit-card" style={{ gap: 0, paddingTop: 4, paddingBottom: 4 }}>
+          <div className="kit-list">
+            {shown.map((w) => (
+              <div key={w.week}>
+                <span>Week {w.week} · {w.title}</span>
+                {noteWeeks.has(w.week) ? <span className="ok">Notes <Check size={12} aria-hidden="true" /></span> : <span className="soon">Soon</span>}
+              </div>
+            ))}
+          </div>
+          {(more > 0 || missing.length > 0) && (
+            <p className="kit-small" style={{ padding: '0 0 12px' }}>
+              {[more > 0 ? `+ ${more} more week${more === 1 ? '' : 's'}` : '', missing.length ? `${missing.length} coming soon` : ''].filter(Boolean).join(', ')}
+            </p>
+          )}
         </div>
-        <div style={{ fontSize: 11, fontWeight: 800, letterSpacing: 1, color: 'var(--text2)', marginTop: 16 }}>WHAT STUDENTS SEE</div>
-        <div style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 16, padding: 12, marginTop: 8, display: 'flex', flexDirection: 'column', gap: 8 }}>
-          {shown.map((w) => (
-            <div key={w.week} style={{ fontSize: 13 }}>
-              <b>Week {w.week}: {w.title}</b>
-              <div style={{ color: 'var(--text2)', fontSize: 12 }}>{w.summary || 'Coming soon'}</div>
-            </div>
-          ))}
-          {titled.length > 4 && <div className="t-13 muted">+ {titled.length - 4} more week{titled.length - 4 === 1 ? '' : 's'}{missing.length ? ', coming soon' : ''}</div>}
-        </div>
-        <Link to={ROUTES.kitPaper(course)} className="btn btn--amber btn--block" style={{ textDecoration: 'none', textAlign: 'center', marginTop: 16 }}>
-          Add past questions next
-        </Link>
-        <Link to={ROUTES.home} className="btn btn--white btn--block" style={{ textDecoration: 'none', textAlign: 'center', marginTop: 10 }}>
-          Back to Home
-        </Link>
+        <Link to={ROUTES.kitPaper(course)} className="kit-btn">Add past questions next</Link>
+        <Link to={ROUTES.home} className="kit-btn kit-btn--white">Back to Home</Link>
       </div>
     );
   }
 
+  const back = () => setStep(step === 3 && !pasted.trim() ? 1 : step === 3 ? 2 : 1);
+
   return (
-    <div style={shell}>
-      <BackButton to={ROUTES.kit(course)} />
-      <div className="t-13 muted" style={{ marginTop: 12 }}>{course} · Step {step} of 3</div>
-      <h1 style={{ fontFamily: 'var(--fd)', fontWeight: 800, fontSize: 24, margin: '2px 0 0' }}>
-        {step === 1 ? 'Copy the prompt' : step === 2 ? 'Paste the outline' : 'Check the weeks'}
-      </h1>
+    <div className="kit">
+      {step === 1 ? (
+        <KitHead to={ROUTES.kit(course)} eyebrow="Step 1 of 3" title="Add course outline" />
+      ) : (
+        <KitHead onBack={back} eyebrow={`Step ${step} of 3`} title="Add course outline" />
+      )}
+      <KitBars step={step} />
       {error && <Flash tone="error" message={error} ttl={6000} onDismiss={() => setError('')} />}
 
       {step === 1 && (
         <>
-          <p style={{ fontSize: 13, color: 'var(--text2)', margin: '8px 0 0', lineHeight: 1.5 }}>
-            Take it to your AI app with a clear photo of each page of the outline your lecturer gave you.
-          </p>
-          <div style={{ background: 'var(--surface2)', border: '1px solid var(--border)', borderRadius: 12, padding: 14, marginTop: 12, fontSize: 13, lineHeight: 1.6 }}>
-            <b style={{ fontSize: 11, letterSpacing: 1, color: 'var(--text2)' }}>PROMPT</b>
-            <p style={{ margin: '6px 0 0' }}>{OUTLINE_PROMPT}</p>
+          <h1 className="kit-h2">Copy the prompt</h1>
+          <p className="kit-lead">Take it to your AI app with a clear photo of each page of the outline your lecturer gave you.</p>
+          <div className="kit-prompt">
+            <div className="kit-prompt-k">Prompt</div>
+            <p>{OUTLINE_PROMPT}</p>
           </div>
-          <button className="btn btn--amber btn--block" style={{ marginTop: 12 }} onClick={copy}>
-            <Copy size={16} /> {copied ? 'Copied — open your AI app' : 'Copy prompt'}
-          </button>
-          <div style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 16, padding: 16, marginTop: 12 }}>
-            <b style={{ fontSize: 13 }}>Good photos</b>
-            <ul style={{ margin: '8px 0 0', paddingLeft: 20, fontSize: 13, lineHeight: 1.9, color: 'var(--text2)' }}>
+          <button type="button" className="kit-btn" onClick={copy}>{copied ? 'Copied. Open your AI app' : 'Copy prompt'}</button>
+          <div className="kit-card">
+            <b style={{ fontSize: 16, lineHeight: '24px' }}>Good photos</b>
+            <ul className="kit-checks">
               <li>Whole page, flat, in daylight</li>
               <li>One photo per page, in order</li>
               <li>Turn the phone so the text is upright</li>
             </ul>
           </div>
-          <button className="btn btn--amber btn--block" style={{ marginTop: 12 }} onClick={() => setStep(2)}>
-            I have the result - Next
-          </button>
-          <button onClick={() => { setWeeks([{ week: 1, title: '', summary: '' }]); setStep(3); }} style={{ display: 'block', margin: '10px auto 0', background: 'none', border: 'none', fontSize: 13, fontWeight: 700, color: 'var(--u-good)', textDecoration: 'underline' }}>
+          <button type="button" className="kit-btn kit-btn--white" onClick={() => setStep(2)}>I have the result · Next</button>
+          <button
+            type="button"
+            className="kit-link kit-link--big"
+            onClick={() => { addEmpty(Array.from({ length: 12 }, (_, i) => i + 1)); setStep(3); }}
+          >
             No AI app? Type it week by week instead
           </button>
         </>
@@ -147,80 +215,68 @@ export default function KitOutlineRoute() {
 
       {step === 2 && (
         <>
+          <h1 className="kit-h2">Paste the outline</h1>
           <textarea
+            className="kit-paste"
             value={pasted}
             onChange={(e) => setPasted(e.target.value)}
-            placeholder={'Week 1: Introduction to engineering systems\nCovers inputs, outputs, feedback…\n\nWeek 2: …'}
-            rows={12}
-            style={{ width: '100%', marginTop: 12, padding: 12, border: '1px solid var(--border)', borderRadius: 12, fontSize: 14, lineHeight: 1.6, display: 'block' }}
+            placeholder={'Week 1: Introduction to engineering systems\n- What a system is, inputs and outputs\nWeek 2: …'}
+            aria-label="Paste the outline"
           />
-          <div className="t-13 muted" style={{ marginTop: 8 }}>
-            {parsed.length ? `${parsed.length} week${parsed.length === 1 ? '' : 's'} found so far` : 'Paste the weeks above'}
+          <div className="kit-row">
+            <span className="kit-small" style={{ fontWeight: 600 }}>{parsed.length} week{parsed.length === 1 ? '' : 's'} found so far</span>
+            {pasted && <button type="button" className="kit-link" onClick={() => setPasted('')}>Clear</button>}
           </div>
-          <button className="btn btn--amber btn--block" style={{ marginTop: 12 }} onClick={toCheck}>
-            Check the weeks
-          </button>
+          <button type="button" className="kit-btn" onClick={toCheck}>Check the weeks</button>
         </>
       )}
 
       {step === 3 && (
         <>
-          <div className="t-13 muted" style={{ marginTop: 12 }}>
-            {titled.length} of {Math.max(12, ...weeks.map((w) => w.week), 0)} weeks with titles
+          <h1 className="kit-h2">Check the weeks</h1>
+          <div className="kit-chiprow">
+            <span className="kit-pill good">{titled.length} of {total} weeks found</span>
+            {missing.length > 0 && <span className="kit-pill">{missing.length} missing</span>}
           </div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 8 }}>
-            {weeks.map((w, i) => (
-              <div key={w.week} style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 12, padding: 12 }}>
-                <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                  <span style={{ width: 26, height: 26, borderRadius: 9999, background: 'var(--u-green)', color: '#0a0a0a', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                    <Check size={14} />
-                  </span>
-                  <b style={{ flex: 1, fontSize: 14 }}>Week {w.week}</b>
-                  <button
-                    onClick={() => setWeeks(weeks.filter((_, j) => j !== i))}
-                    style={{ background: 'none', border: 'none', fontSize: 12, fontWeight: 700, color: 'var(--text2)', textDecoration: 'underline' }}
-                  >
-                    Remove
-                  </button>
+          {weeks.map((w) => {
+            const open = editing.has(w.week) || !w.title.trim();
+            return (
+              <div key={w.week} className="kit-card">
+                <div className="kit-week">
+                  <span className="kit-num">{w.week}</span>
+                  {open ? (
+                    <input className="kit-input" value={w.title} placeholder={`Week ${w.week} title`} aria-label={`Week ${w.week} title`} onChange={(e) => { toggleEdit(w.week, true); setWeek(w.week, { title: e.target.value }); }} />
+                  ) : (
+                    <span className="kit-week-t">{w.title}</span>
+                  )}
+                  {!open && <button type="button" className="kit-link" onClick={() => toggleEdit(w.week, true)}>Edit</button>}
                 </div>
-                <input
-                  value={w.title}
-                  onChange={(e) => setWeeks(weeks.map((x, j) => (j === i ? { ...x, title: e.target.value } : x)))}
-                  placeholder="Week title"
-                  style={{ width: '100%', marginTop: 8, padding: 10, border: '1px solid var(--border)', borderRadius: 10, fontSize: 14, display: 'block' }}
-                />
-                <textarea
-                  value={w.summary}
-                  onChange={(e) => setWeeks(weeks.map((x, j) => (j === i ? { ...x, summary: e.target.value } : x)))}
-                  placeholder="One-line summary"
-                  rows={2}
-                  style={{ width: '100%', marginTop: 8, padding: 10, border: '1px solid var(--border)', borderRadius: 10, fontSize: 13, display: 'block' }}
-                />
+                {open ? (
+                  <>
+                    <textarea className="kit-input" rows={2} value={w.summary} placeholder="Topics, separated by commas" aria-label={`Week ${w.week} topics`} onChange={(e) => setWeek(w.week, { summary: e.target.value })} />
+                    <div className="kit-row">
+                      <button type="button" className="kit-link" style={{ color: 'var(--u-red)' }} onClick={() => { setWeeks((ws) => ws.filter((x) => x.week !== w.week)); toggleEdit(w.week, false); }}>Remove week</button>
+                      <button type="button" className="kit-link" disabled={!w.title.trim()} onClick={() => toggleEdit(w.week, false)}>Done</button>
+                    </div>
+                  </>
+                ) : (
+                  w.summary && <p className="kit-small">{w.summary}</p>
+                )}
               </div>
-            ))}
-          </div>
-          <button onClick={addTypedWeek} style={{ marginTop: 10, background: 'none', border: '1px dashed var(--border)', borderRadius: 12, padding: 12, width: '100%', fontSize: 13, fontWeight: 700, color: 'var(--u-good)' }}>
-            + Type another week
-          </button>
+            );
+          })}
           {missing.length > 0 && (
-            <div style={{ background: 'var(--u-warn-tint)', border: '1px solid #fde68a', borderRadius: 12, padding: 12, marginTop: 12, fontSize: 13, lineHeight: 1.5 }}>
-              <b>Weeks {missing.join(', ')} weren't in the photos</b>
-              <div style={{ color: 'var(--text2)', marginTop: 4 }}>
-                Add another photo, type them in, or publish now and add them later. Students see 'Coming soon' for those weeks.
+            <div className="kit-missing">
+              <b>Week{missing.length === 1 ? '' : 's'} {weekRange(missing)} {missing.length === 1 ? 'wasn’t' : 'weren’t'} in the photos</b>
+              <p>Add another photo, type {missing.length === 1 ? 'it' : 'them'} in, or publish now and add {missing.length === 1 ? 'it' : 'them'} later. Students see “Coming soon” for {missing.length === 1 ? 'that week' : 'those weeks'}.</p>
+              <div className="kit-chiprow">
+                <button type="button" className="kit-chip" disabled={reading} onClick={() => photoInput.current?.click()}>{reading ? 'Reading the photo…' : 'Add photo'}</button>
+                <button type="button" className="kit-chip" onClick={() => addEmpty(missing)}>Type week{missing.length === 1 ? '' : 's'} {weekRange(missing)}</button>
               </div>
-              <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
-                <button onClick={() => setStep(1)} style={{ flex: 1, padding: 10, borderRadius: 10, border: '1px solid var(--border)', background: 'var(--surface)', fontWeight: 700, fontSize: 13 }}>
-                  Add photo
-                </button>
-                <button onClick={addTypedWeek} style={{ flex: 1, padding: 10, borderRadius: 10, border: '1px solid var(--border)', background: 'var(--surface)', fontWeight: 700, fontSize: 13 }}>
-                  Type week {missing[0]}
-                </button>
-              </div>
+              <input ref={photoInput} type="file" accept="image/*" multiple hidden onChange={(e) => void addPhotos(e.target.files)} />
             </div>
           )}
-          <button disabled={saving} className="btn btn--amber btn--block" style={{ marginTop: 12 }} onClick={publish}>
-            {saving ? 'Publishing…' : 'Publish outline'}
-          </button>
+          <button type="button" className="kit-btn" disabled={saving || reading} onClick={publish}>{saving ? 'Publishing…' : 'Publish outline'}</button>
         </>
       )}
     </div>
