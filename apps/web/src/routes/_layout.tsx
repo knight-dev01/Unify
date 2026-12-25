@@ -3,7 +3,7 @@ import { appPath, OPEN_FROM_PUSH } from '../lib/openLink';
 import type { GuideKind } from '../lib/pushHelp';
 import { useEffect, useState } from 'react';
 import { Outlet, Link, useLocation, useNavigate } from 'react-router-dom';
-import { LayoutDashboard, CalendarDays, ClipboardCheck, Search, User, PenLine, Bell, Shield, BookOpen, Users, Menu } from 'lucide-react';
+import { LayoutDashboard, CalendarDays, ClipboardCheck, Search, User, PenTool, Bell, Shield, BookOpen, Users, Menu } from 'lucide-react';
 import { supabaseBrowser } from '../lib/supabase';
 import { pushSupported, enablePush, syncPush } from '../lib/push';
 import ConfirmModal from '../components/ConfirmModal';
@@ -38,7 +38,7 @@ const STUDENT_TABS: Tab[] = [
 
 const AUTHOR_TABS: Tab[] = [
   { to: '/home', label: 'Home', icon: LayoutDashboard, match: ['/home', '/browse', '/my-classes', '/course', '/learn'] },
-  { to: '/studio', label: 'Studio', icon: PenLine, match: ['/studio'] },
+  { to: '/studio', label: 'Studio', icon: PenTool, match: ['/studio'] },
   { to: '/me', label: 'Me', icon: User, match: ['/me'] },
 ];
 
@@ -57,7 +57,7 @@ const LECTURER_TABS: Tab[] = [
 // /browse + /classes light the Studio tab (the working area).
 const ADMIN_TABS: Tab[] = [
   { to: '/admin', label: 'Home', icon: LayoutDashboard, match: ['/admin', '/home', '/browse', '/my-classes', '/course', '/learn'] },
-  { to: '/studio', label: 'Studio', icon: PenLine, match: ['/studio'] },
+  { to: '/studio', label: 'Studio', icon: PenTool, match: ['/studio'] },
   { to: '/me', label: 'Me', icon: User, match: ['/me'] },
 ];
 
@@ -494,7 +494,7 @@ export default function Layout() {
                     <div className="side-group">
                       <div className="side-grouplabel">Create</div>
                       <Link to="/studio" className={'side-pill' + (pathname.startsWith('/studio') ? ' is-active' : '')} aria-label="Studio">
-                        <span className="side-ico"><PenLine size={20} /></span>
+                        <span className="side-ico"><PenTool size={20} /></span>
                         <span className="side-label">Studio</span>
                       </Link>
                     </div>

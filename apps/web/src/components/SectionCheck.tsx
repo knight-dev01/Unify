@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { MiniCheckQuestion } from '../types/note';
 import { MathText, MathPlain } from './MathText';
+import { sameWords } from '../lib/mathAnswer';
 
 // Student screens (docs/Unify_student screens, 5.1s): every section ends in a
 // "Section check": numbered questions answered first, then marked together with
@@ -15,8 +16,8 @@ export function SectionCheck({ questions, idBase }: { questions: MiniCheckQuesti
   const isRight = (q: MiniCheckQuestion, i: number): boolean => {
     if (q.type === 'mcq') return picks[i] === q.correctIndex;
     if (q.type === 'fitb') {
-      const a = (typed[i] || '').trim().toLowerCase();
-      return a.length > 0 && q.acceptedAnswers.some((x) => x.trim().toLowerCase() === a);
+      const a = typed[i] || '';
+      return a.trim().length > 0 && q.acceptedAnswers.some((x) => sameWords(x, a));
     }
     return false;
   };

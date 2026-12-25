@@ -5,6 +5,16 @@ All notable changes to Unify Learn.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.58.2] - 2026-12-25
+
+### Fixed
+- The Studio icon in the bottom bar and side rail is the old pen nib again.
+- Week reader: switching between section tabs no longer carries the section check's answers and "checked" state from one section onto the next section's questions.
+- Week assessment: moving to another week starts that week's assessment fresh, so the previous week's results and answers never show.
+- Studio question editor: an answer option left blank is dropped when the question is saved, so students never see an empty choice. The right answer still points at the same option.
+- Fill-in answers (assessment and section checks): capital letters, extra spaces and a closing full stop no longer mark a right answer wrong.
+- A short-answer question rewritten by AI as multiple choice no longer keeps its old model answer.
+
 ## [2.58.1] - 2026-12-25
 
 ### Fixed
