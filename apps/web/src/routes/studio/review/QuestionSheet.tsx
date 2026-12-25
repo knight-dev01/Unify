@@ -53,11 +53,18 @@ export function draftFromEoq(q: EoqQuestion): Draft {
 
 const lines = (s: string) => s.split('\n').map((x) => x.trim()).filter(Boolean);
 
+/** Blank options are dropped on save; the right answer keeps pointing at the same option. */
+function filledOptions(d: Draft): { keep: number[]; correct: number } {
+  const keep = d.options.map((o, i) => (o.trim() ? i : -1)).filter((i) => i >= 0);
+  return { keep, correct: Math.max(0, keep.indexOf(d.correct)) };
+}
+
 export function checkFromDraft(d: Draft): MiniCheckQuestion {
   const question = d.question.trim();
   if (d.kind === 'mcq') {
-    const mistakes = d.options.map((_, i) => (i === d.correct ? '' : (d.mistakes[i] || '').trim()));
-    return { type: 'mcq', question, options: d.options.map((o) => o.trim()), correctIndex: d.correct, ...(mistakes.some(Boolean) ? { mistakes } : {}), ...(d.why.trim() ? { why: d.why.trim() } : {}) };
+    const { keep, correct } = filledOptions(d);
+    const mistakes = keep.map((i) => (i === d.correct ? '' : (d.mistakes[i] || '').trim()));
+    return { type: 'mcq', question, options: keep.map((i) => d.options[i].trim()), correctIndex: correct, ...(mistakes.some(Boolean) ? { mistakes } : {}), ...(d.why.trim() ? { why: d.why.trim() } : {}) };
   }
   if (d.kind === 'fitb') return { type: 'fitb', question, acceptedAnswers: lines(d.accepted) };
   return { type: 'reveal', question, answer: d.answer.trim() };
@@ -71,7 +78,10 @@ export function eoqFromDraft(d: Draft, prev: EoqQuestion): EoqQuestion {
     feedback: { correct: d.why.trim(), wrong: d.wrong.trim() || prev.feedback?.wrong || '' },
     ...(prev.topicRef ? { topicRef: prev.topicRef } : {}),
   };
-  if (d.kind === 'mcq') return { ...base, type: 'mcq', options: d.options.map((o) => o.trim()), correct: String.fromCharCode(65 + d.correct) };
+  if (d.kind === 'mcq') {
+    const { keep, correct } = filledOptions(d);
+    return { ...base, type: 'mcq', options: keep.map((i) => d.options[i].trim()), correct: String.fromCharCode(65 + correct) };
+  }
   if (d.kind === 'number') {
     const n = Number(d.num);
     const t = d.tol.trim() === '' ? undefined : Math.max(0, Number(d.tol));
@@ -95,7 +105,7 @@ export function eoqAsCheck(q: EoqQuestion): MiniCheckQuestion | null {
 /** The AI's check-shaped rewrite → an EOQ question (keeps number, section and feedback). */
 export function checkIntoEoq(prev: EoqQuestion, q: MiniCheckQuestion): EoqQuestion {
   const feedback = { correct: (q.type === 'mcq' && q.why) || prev.feedback?.correct || '', wrong: prev.feedback?.wrong || '' };
-  if (q.type === 'mcq') return { ...prev, type: 'mcq', question: q.question, options: q.options, correct: String.fromCharCode(65 + q.correctIndex), acceptedAnswers: undefined, answer: undefined, tolerance: undefined, unit: undefined, feedback };
+  if (q.type === 'mcq') return { ...prev, type: 'mcq', question: q.question, options: q.options, correct: String.fromCharCode(65 + q.correctIndex), acceptedAnswers: undefined, modelAnswer: undefined, answer: undefined, tolerance: undefined, unit: undefined, feedback };
   if (q.type === 'fitb') return { ...prev, type: 'fitb', question: q.question, acceptedAnswers: q.acceptedAnswers, correct: undefined, options: undefined, answer: undefined, tolerance: undefined, unit: undefined, modelAnswer: undefined, feedback };
   if (q.type === 'reveal') return { ...prev, type: 'short', question: q.question, modelAnswer: q.answer, acceptedAnswers: undefined, correct: undefined, options: undefined, answer: undefined, tolerance: undefined, unit: undefined, feedback };
   return prev;

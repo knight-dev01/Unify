@@ -87,3 +87,14 @@ textarea.asm-input { resize: vertical; }
 .asm-self-box.model { background: var(--u-good-tint); color: var(--u-good-ink); }
 .asm-self-box small { display: block; font-size: 11px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; opacity: 0.75; }
 .asm-self-box p { margin: 4px 0 0; font-size: 13px; line-height: 19px; white-space: pre-wrap; }
+/* Smallest phones: the keypad runs nearer the screen edges so keys stay thumb-sized. */
+@media (max-width: 359px) {
+  .asm-keys { margin: 0 -12px; padding: 6px; border-radius: 12px; }
+  .asm-keygrid, .asm-keytabs, .asm-keybottom { gap: 4px; }
+  .asm-nav { grid-template-columns: 1fr 1.4fr; gap: 8px; }
+  .asm-nav .asm-btn { padding: 0 10px; font-size: 14px; white-space: nowrap; }
+  .asm-nav .asm-btn svg { display: none; }
+}
+/* While a timed assessment runs, the reader's floating Focus control stays out
+   of the way (it sat on top of the maths keys). */
+body.asm-running .reader-controls { display: none !important; }

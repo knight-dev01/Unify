@@ -120,7 +120,7 @@ function DeleteAccount({ onDeleted }: { onDeleted: () => void }) {
   };
   return (
     <>
-      <button onClick={() => { setTyped(''); setCode(''); setSent(null); setOpen(true); }} style={{ display: 'block', margin: '16px auto 0', fontSize: 12, fontWeight: 700, color: 'var(--text3)', textDecoration: 'underline', background: 'transparent' }}>
+      <button className="hit44" onClick={() => { setTyped(''); setCode(''); setSent(null); setOpen(true); }} style={{ display: 'block', margin: '16px auto 0', fontSize: 12, fontWeight: 700, color: 'var(--text3)', textDecoration: 'underline', background: 'transparent' }}>
         Delete my account
       </button>
       {open && (

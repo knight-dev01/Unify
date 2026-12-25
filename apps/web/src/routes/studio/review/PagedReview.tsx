@@ -32,6 +32,7 @@ export function PagedReview({
   onPublish,
   publishing,
   onClassic,
+  onExit,
   onRegenCheck,
   onRegenEoq,
   regenKey,
@@ -62,6 +63,8 @@ export function PagedReview({
   onPublish: () => void;
   publishing: boolean;
   onClassic?: () => void;
+  /** 5.0 "‹": save the draft and go to Studio > Review (S-R). */
+  onExit?: () => void;
   onRegenCheck?: (ti: number, si: number, qi: number) => void;
   onRegenEoq?: (qi: number) => void;
   regenKey?: string | null;
@@ -123,6 +126,7 @@ export function PagedReview({
       <ReviewShell
         {...shell} mode="overview" pageIndex={-1}
         studentView={false} onStudentView={toStudent}
+        onExit={onExit}
         footer={{
           note: leftNote,
           even: true,

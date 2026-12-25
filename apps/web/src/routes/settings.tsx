@@ -41,10 +41,10 @@ function SpokenWelcomeRow({ name }: { name: string }) {
         <span style={{ display: 'block', fontSize: 14, fontWeight: 700 }}>Voice: welcome and cheers</span>
         <span style={{ display: 'block', fontSize: 12, color: 'var(--text2)', marginTop: 2 }}>
           Once a day, when you first tap the app, a voice welcomes you by name and says what's new. It also cheers you on when you finish a topic, get a perfect score, meet your daily goal or finish a game. Never during quiet hours.{' '}
-          <button onClick={() => void speakWelcome(name)} style={{ background: 'none', border: 'none', padding: 0, color: 'var(--u-good)', fontWeight: 700, fontSize: 12 }}>Hear it</button>
+          <button className="hit44" onClick={() => void speakWelcome(name)} style={{ background: 'none', border: 'none', padding: 0, color: 'var(--u-good)', fontWeight: 700, fontSize: 12 }}>Hear it</button>
         </span>
       </span>
-      <input type="checkbox" aria-label="Voice: welcome and cheers" checked={on} onChange={(e) => { setOn(e.target.checked); setSpokenWelcome(e.target.checked); toastSuccess(e.target.checked ? 'Voice on.' : 'Voice off.'); }} />
+      <input type="checkbox" className="hit-check" aria-label="Voice: welcome and cheers" checked={on} onChange={(e) => { setOn(e.target.checked); setSpokenWelcome(e.target.checked); toastSuccess(e.target.checked ? 'Voice on.' : 'Voice off.'); }} />
     </div>
   );
 }
@@ -58,7 +58,7 @@ function SoundsRow() {
         <span style={{ display: 'block', fontSize: 14, fontWeight: 700 }}>Sound effects</span>
         <span style={{ display: 'block', fontSize: 12, color: 'var(--text2)', marginTop: 2 }}>A chime for right answers and finished topics, a soft bump for a wrong one, and a fanfare when you finish.</span>
       </span>
-      <input type="checkbox" aria-label="Sound effects" checked={on} onChange={(e) => { setOn(e.target.checked); setSoundsOn(e.target.checked); if (e.target.checked) play('correct'); }} />
+      <input type="checkbox" className="hit-check" aria-label="Sound effects" checked={on} onChange={(e) => { setOn(e.target.checked); setSoundsOn(e.target.checked); if (e.target.checked) play('correct'); }} />
     </div>
   );
 }
@@ -170,7 +170,7 @@ function RemindersCard({ pushOn }: { pushOn: boolean }) {
     finally { setBusy(false); }
   };
   const fmt = (t: string) => { const [h, m] = t.split(':').map(Number); return new Date(2000, 0, 1, h, m).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }); };
-  const field: React.CSSProperties = { padding: 8, borderRadius: 10, border: '1px solid var(--border)', background: 'var(--surface)', color: 'var(--text)', fontSize: 14 };
+  const field: React.CSSProperties = { padding: 8, minHeight: 44, boxSizing: 'border-box', borderRadius: 10, border: '1px solid var(--border)', background: 'var(--surface)', color: 'var(--text)', fontSize: 14 };
   return (
     <div style={card}>
       <div style={{ ...rowStyle, borderTop: 'none' }}>
@@ -180,7 +180,7 @@ function RemindersCard({ pushOn }: { pushOn: boolean }) {
             {pushOn ? 'A short nudge at these times, and at most one follow-up later if you still haven’t studied. Never more than 3 a day, and skipped on days you have already studied.' : 'Turn on push above so reminders can reach this phone.'}
           </span>
         </span>
-        <input type="checkbox" aria-label="Study reminders" checked={on} disabled={busy || !loaded} onChange={(e) => { setOn(e.target.checked); void save({ on: e.target.checked }, e.target.checked ? 'Reminders on.' : 'Reminders off.'); }} />
+        <input type="checkbox" className="hit-check" aria-label="Study reminders" checked={on} disabled={busy || !loaded} onChange={(e) => { setOn(e.target.checked); void save({ on: e.target.checked }, e.target.checked ? 'Reminders on.' : 'Reminders off.'); }} />
       </div>
       {on && loaded && (
         <>
@@ -188,7 +188,7 @@ function RemindersCard({ pushOn }: { pushOn: boolean }) {
             {times.map((t) => (
               <span key={t} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '6px 6px 6px 12px', borderRadius: 9999, background: 'var(--u-good-tint)', color: 'var(--u-good)', fontSize: 13, fontWeight: 800 }}>
                 {fmt(t)}
-                <button aria-label={`Remove ${fmt(t)}`} disabled={busy || times.length <= 1} onClick={() => void save({ times: times.filter((x) => x !== t) }, 'Reminder removed.')} style={{ border: 'none', background: 'none', color: 'inherit', cursor: 'pointer', padding: '0 4px', fontWeight: 800, opacity: times.length <= 1 ? 0.4 : 1 }}>×</button>
+                <button className="hit44" aria-label={`Remove ${fmt(t)}`} disabled={busy || times.length <= 1} onClick={() => void save({ times: times.filter((x) => x !== t) }, 'Reminder removed.')} style={{ border: 'none', background: 'none', color: 'inherit', cursor: 'pointer', padding: '0 4px', fontWeight: 800, opacity: times.length <= 1 ? 0.4 : 1 }}>×</button>
               </span>
             ))}
             {!custom && <span style={{ fontSize: 12, color: 'var(--text2)' }}>From your study time</span>}
@@ -198,7 +198,7 @@ function RemindersCard({ pushOn }: { pushOn: boolean }) {
               <span style={{ display: 'block', fontSize: 14, fontWeight: 700 }}>Late-night reminders</span>
               <span style={{ display: 'block', fontSize: 12, color: 'var(--text2)', marginTop: 2 }}>Study reminders between 10 PM and 6 AM. Off unless you turn it on.</span>
             </span>
-            <input type="checkbox" aria-label="Late-night reminders" checked={lateNight} disabled={busy} onChange={(e) => { setLateNight(e.target.checked); void save({ lateNight: e.target.checked }, e.target.checked ? 'Late-night reminders on.' : 'No reminders between 10 PM and 6 AM.'); }} />
+            <input type="checkbox" className="hit-check" aria-label="Late-night reminders" checked={lateNight} disabled={busy} onChange={(e) => { setLateNight(e.target.checked); void save({ lateNight: e.target.checked }, e.target.checked ? 'Late-night reminders on.' : 'No reminders between 10 PM and 6 AM.'); }} />
           </div>
           <div style={{ ...rowStyle, justifyContent: 'flex-start', flexWrap: 'wrap' }}>
             {times.length < 4 && (
@@ -262,7 +262,7 @@ export function NotificationSettingsRoute() {
       }
     } finally { setBusy(false); }
   };
-  const field: React.CSSProperties = { padding: 8, borderRadius: 10, border: '1px solid var(--border)', background: 'var(--surface)', color: 'var(--text)', fontSize: 14 };
+  const field: React.CSSProperties = { padding: 8, minHeight: 44, boxSizing: 'border-box', borderRadius: 10, border: '1px solid var(--border)', background: 'var(--surface)', color: 'var(--text)', fontSize: 14 };
 
   return (
     <div style={{ maxWidth: 'var(--shell, 480px)', margin: '0 auto', padding: '24px 16px 80px' }}>
@@ -276,21 +276,21 @@ export function NotificationSettingsRoute() {
               {pushSt === 'unsupported' ? "This browser can't do push. Install the app from the browser menu." : pushSt === 'denied' ? 'Blocked in your phone settings for this site.' : 'New notes, class changes and messages from your class rep.'}
             </span>
           </span>
-          <input type="checkbox" aria-label="Push on this phone" checked={pushSt === 'on'} disabled={busy || pushSt === 'unsupported' || pushSt === 'denied'} onChange={() => void flipPush()} />
+          <input type="checkbox" className="hit-check" aria-label="Push on this phone" checked={pushSt === 'on'} disabled={busy || pushSt === 'unsupported' || pushSt === 'denied'} onChange={() => void flipPush()} />
         </div>
         <div style={rowStyle}>
           <span>
             <span style={{ display: 'block', fontSize: 14, fontWeight: 700 }}>Email me when new notes land</span>
             <span style={{ display: 'block', fontSize: 12, color: 'var(--text2)', marginTop: 2 }}>For courses you take. Account and security emails always come.</span>
           </span>
-          <input type="checkbox" aria-label="Email me when new notes land" checked={emails} disabled={busy || !loaded} onChange={(e) => { setEmails(e.target.checked); void save({ notifyNewNotes: e.target.checked }, e.target.checked ? 'New-note emails on.' : 'New-note emails off.'); }} />
+          <input type="checkbox" className="hit-check" aria-label="Email me when new notes land" checked={emails} disabled={busy || !loaded} onChange={(e) => { setEmails(e.target.checked); void save({ notifyNewNotes: e.target.checked }, e.target.checked ? 'New-note emails on.' : 'New-note emails off.'); }} />
         </div>
         <div style={rowStyle}>
           <span>
             <span style={{ display: 'block', fontSize: 14, fontWeight: 700 }}>Class updates and a weekly summary by email</span>
             <span style={{ display: 'block', fontSize: 12, color: 'var(--text2)', marginTop: 2 }}>Class cancelled or moved, live wires and your class board, by email only when push can't reach you. Plus one summary a week.</span>
           </span>
-          <input type="checkbox" aria-label="Class updates and a weekly summary by email" checked={updates} disabled={busy || !loaded} onChange={(e) => { setUpdates(e.target.checked); void save({ emailUpdates: e.target.checked }, e.target.checked ? 'Class update emails on.' : 'Class update emails off.'); }} />
+          <input type="checkbox" className="hit-check" aria-label="Class updates and a weekly summary by email" checked={updates} disabled={busy || !loaded} onChange={(e) => { setUpdates(e.target.checked); void save({ emailUpdates: e.target.checked }, e.target.checked ? 'Class update emails on.' : 'Class update emails off.'); }} />
         </div>
       </div>
 
@@ -302,7 +302,7 @@ export function NotificationSettingsRoute() {
             <span style={{ display: 'block', fontSize: 14, fontWeight: 700 }}>Quiet hours</span>
             <span style={{ display: 'block', fontSize: 12, color: 'var(--text2)', marginTop: 2 }}>No push in these hours. Everything still waits in Notifications, and a class going live always comes through.</span>
           </span>
-          <input type="checkbox" aria-label="Quiet hours" checked={quiet} disabled={busy || !loaded} onChange={(e) => { setQuiet(e.target.checked); void save(e.target.checked ? { quietStart: from, quietEnd: to } : { quietStart: null, quietEnd: null }, e.target.checked ? `Quiet from ${from} to ${to}.` : 'Quiet hours off.'); }} />
+          <input type="checkbox" className="hit-check" aria-label="Quiet hours" checked={quiet} disabled={busy || !loaded} onChange={(e) => { setQuiet(e.target.checked); void save(e.target.checked ? { quietStart: from, quietEnd: to } : { quietStart: null, quietEnd: null }, e.target.checked ? `Quiet from ${from} to ${to}.` : 'Quiet hours off.'); }} />
         </div>
         {quiet && (
           <div style={{ ...rowStyle, justifyContent: 'flex-start', flexWrap: 'wrap' }}>

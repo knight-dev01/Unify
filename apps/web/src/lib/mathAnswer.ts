@@ -162,3 +162,9 @@ export function numberMatches(typed: string, answer: number, tolerance?: number)
 export function parses(s: string): boolean {
   try { parse(s); return true; } catch { return false; }
 }
+
+/** Fill-in answers: case, extra spaces and a closing full stop don't count against the student. */
+export const sameWords = (a: string, b: string) => {
+  const n = (s: string) => s.trim().replace(/\s+/g, ' ').replace(/\.$/, '').toLowerCase();
+  return n(a) !== '' && n(a) === n(b);
+};

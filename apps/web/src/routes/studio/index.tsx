@@ -272,7 +272,8 @@ export default function StudioRoute() {
         setPendingStart({ course: qc, week: /^\d{1,2}$/.test(qw) ? qw : '1' });
       }
       applyDraftState(d);
-      setDraftRestored(true);
+      // Only real work is "restored"; a saved course and week alone is not.
+      if (hasWork) setDraftRestored(true);
     } catch {
       // corrupt draft: start clean
     }
@@ -309,11 +310,11 @@ export default function StudioRoute() {
     const allReady = secs.length > 0 && secs.every((x) => isSectionReady(x, keptChecks, reviewedTopics)) && isAssessmentReady(note, keptChecks);
     return allReady ? 'ready' : 'reviewing';
   };
-  useEffect(() => {
+  const serverDraft = () => {
     const code = course.trim().toUpperCase();
     const w = Number(week);
     const status = draftStatus();
-    if (!code || !Number.isInteger(w) || w < 1 || !status || step === 2) return;
+    if (!code || !Number.isInteger(w) || w < 1 || !status || step === 2) return null;
     const figs = note ? deriveDiagrams(note) : [];
     const body = {
       title: (meta?.title || note?.title || title || '').slice(0, 300),
@@ -324,6 +325,12 @@ export default function StudioRoute() {
       diagramsMissing: figs.filter((f) => !f.hasFigure).length,
       state: { course: code, week: String(w), title, subtitle, tags, raw: raw.slice(0, 60000), method, note, meta, step, keptChecks, reviewedTopics, reviewPage: review ? review.page : null, failedParts, editOfLive },
     };
+    return { code, w, status, body };
+  };
+  useEffect(() => {
+    const d = serverDraft();
+    if (!d) return;
+    const { code, w, status, body } = d;
     const key = JSON.stringify(body);
     if (key === serverSaveAt.current) return;
     const t = window.setTimeout(() => {
@@ -1114,6 +1121,29 @@ export default function StudioRoute() {
     }
   };
 
+  // Handoff 5.0 "‹": save the draft where every device sees it, then open
+  // Studio > Review. This phone's copy is cleared only once the save worked.
+  const [exiting, setExiting] = useState(false);
+  const exitToDrafts = async () => {
+    if (exiting) return;
+    const d = serverDraft();
+    if (d) {
+      setExiting(true);
+      try {
+        await api.studioDraftSave(d.code, d.w, { ...d.body, clearBuild: true });
+        serverSaveAt.current = JSON.stringify(d.body);
+      } catch (e) {
+        toastError(`${describeError(e, 'save this draft')} It is still on this phone.`);
+        return;
+      } finally {
+        setExiting(false);
+      }
+    }
+    discardDraft();
+    reset();
+    setTab('review');
+  };
+
   const reset = () => {
     setTicks([false, false, false, false]);
     setStep(0);
@@ -1282,7 +1312,7 @@ export default function StudioRoute() {
       {tab === 'compose' && draftRestored && (
         <div style={{ padding: 12, background: 'var(--u-good-tint)', border: '1px solid var(--u-good)', borderRadius: 12, fontSize: 13, color: 'var(--u-good)', display: 'flex', gap: 8, alignItems: 'center' }}>
           <span style={{ flex: 1 }}>Draft restored — right where you left it.</span>
-          <button onClick={() => { discardDraft(); reset(); }} style={{ padding: '6px 14px', borderRadius: 9999, background: 'var(--surface)', border: '1px solid var(--border)', fontWeight: 700, fontSize: 12, color: 'var(--text2)' }}>
+          <button className="hit44" onClick={() => { discardDraft(); reset(); }} style={{ padding: '6px 14px', borderRadius: 9999, background: 'var(--surface)', border: '1px solid var(--border)', fontWeight: 700, fontSize: 12, color: 'var(--text2)' }}>
             Discard
           </button>
         </div>
@@ -1541,6 +1571,7 @@ export default function StudioRoute() {
             page={review.page}
             onPage={(p: ReviewPage) => setReview({ page: p })}
             onTimer={(m) => setNote((n) => n && { ...n, eoq: { ...n.eoq, timerMinutes: m } })}
+            onExit={() => void exitToDrafts()}
             onClassic={() => { reviewReturn.current = review; setEditing(false); setReview(null); }}
             regenKey={regenKey}
             onRegenCheck={(ti, si, qi) => regenCheck(ti, si, qi)}

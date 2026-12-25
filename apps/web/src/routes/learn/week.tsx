@@ -591,6 +591,7 @@ export default function LearnPage() {
             <>
               <ReadAloud key={`${weekNum}-${selLecture}-${tab}`} topic={shownTopic} />
               <TopicTab
+                key={`${weekNum}-${selLecture}-${shownTopic.number}`}
                 topic={shownTopic}
                 done={isDone(weekNum, shownTopic.number, selLecture)}
                 onToggle={() => toggle(weekNum, shownTopic.number, selLecture)}
@@ -602,6 +603,7 @@ export default function LearnPage() {
         </>
       ) : (
         <EoqQuiz
+          key={`${note.course}|${note.week}`}
           eoq={note.eoq ?? { questions: [] }}
           course={note.course}
           week={note.week}

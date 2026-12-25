@@ -3,7 +3,7 @@ import { ArrowRight, Check, Clock, CopyX, Flag, List, RotateCcw, X } from 'lucid
 import type { EOQ } from '../types/note';
 import { api } from '../lib/api';
 import { MathPlain } from './MathText';
-import { mathsMatches, numberMatches } from '../lib/mathAnswer';
+import { mathsMatches, numberMatches, sameWords } from '../lib/mathAnswer';
 import { assessmentMinutes } from '../lib/assessment';
 import { play } from '../lib/sound';
 import { sayPraise } from '../lib/welcomeVoice';
@@ -32,7 +32,7 @@ function writtenCorrect(q: Q, typed: string): boolean {
   if (!v) return false;
   if (q.type === 'number') return typeof q.answer === 'number' && numberMatches(v, q.answer, q.tolerance);
   if (q.type === 'maths') return mathsMatches(v, accepted(q));
-  return accepted(q).some((a) => a.trim().toLowerCase() === v.toLowerCase());
+  return accepted(q).some((a) => sameWords(a, v));
 }
 const gradeableQ = (q: Q) =>
   q.type === 'mcq' ? mcqCorrectIndex(q) !== null
@@ -102,6 +102,12 @@ export default function EoqQuiz({
   const [idx, setIdx] = useState(0);
   const [picked, setPicked] = useState<Record<number, number>>({});
   const [typed, setTyped] = useState<Record<number, string>>({});
+  // Keep the reader's floating controls off the maths keys while the clock runs.
+  useEffect(() => {
+    if (stage !== 'run') return;
+    document.body.classList.add('asm-running');
+    return () => document.body.classList.remove('asm-running');
+  }, [stage]);
   const [selfMark, setSelfMark] = useState<Record<number, boolean>>({});
   const [listOpen, setListOpen] = useState(false);
   const [keys, setKeys] = useState<KeySet | null>(null);

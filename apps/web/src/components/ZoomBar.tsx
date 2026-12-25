@@ -70,7 +70,7 @@ export default function ZoomBar() {
   };
   return (
     <div
-      className="screen-only"
+      className="screen-only reader-controls"
       role="group"
       aria-label="Reader controls"
       style={{
@@ -93,6 +93,7 @@ export default function ZoomBar() {
     >
       <button
         type="button"
+        className="hit44"
         onClick={() => setFocusMode(!focus)}
         aria-pressed={focus}
         title={focus ? 'Exit focus mode' : 'Focus mode — hide the bars while reading'}

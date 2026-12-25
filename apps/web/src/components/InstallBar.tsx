@@ -253,6 +253,7 @@ export default function InstallBar() {
         <div style={{ display: 'flex', gap: 6, alignItems: 'center', background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 9999, padding: '4px 4px 4px 12px', boxShadow: 'var(--shadow)', fontSize: 12, fontWeight: 800, color: 'var(--green-deep)' }}>
           <button
             type="button"
+            className="hit44"
             onClick={() => (pie ? setStage('bar') : setStage('ios'))}
             style={{ background: 'none', border: 'none', color: 'inherit', fontWeight: 800, fontSize: 12, cursor: 'pointer', display: 'flex', gap: 6, alignItems: 'center', padding: 0 }}
           >
@@ -261,6 +262,7 @@ export default function InstallBar() {
           <button
             type="button"
             onClick={closePill}
+            className="hit44"
             aria-label="Hide install prompt"
             style={{ background: 'none', border: 'none', color: 'var(--text3)', cursor: 'pointer', display: 'flex', padding: 6 }}
           >

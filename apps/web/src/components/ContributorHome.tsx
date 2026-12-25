@@ -135,7 +135,7 @@ function CourseCard({ c, meta, next }: { c: ContribCourse; meta?: CourseMeta; ne
   return (
     <div style={{ ...card, minWidth: 0, padding: 12, display: 'flex', flexDirection: 'column', gap: 12 }}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-        <Link to={`/courses/${encodeURIComponent(c.course)}?preview=1`} style={{ fontSize: 16, lineHeight: '24px', fontWeight: 800, color: 'var(--text)', textDecoration: 'none', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+        <Link className="hit44" to={`/courses/${encodeURIComponent(c.course)}?preview=1`} style={{ fontSize: 16, lineHeight: '24px', fontWeight: 800, color: 'var(--text)', textDecoration: 'none', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
           {c.course}
         </Link>
         <span style={{ ...pill, padding: '4px 8px', background: 'var(--u-good-tint)', color: 'var(--u-good-2)' }}>{live}/{total} live</span>
@@ -145,7 +145,7 @@ function CourseCard({ c, meta, next }: { c: ContribCourse; meta?: CourseMeta; ne
         {lead && pic && pic.kind !== 'none' ? (
           <img src={pic.src} alt="" width={24} height={24} loading="lazy" style={{ width: 24, height: 24, borderRadius: '50%', objectFit: 'cover', flexShrink: 0 }} />
         ) : (
-          <span aria-hidden="true" style={{ width: 24, height: 24, borderRadius: '50%', background: 'var(--u-blue-tint)', color: 'var(--u-black)', fontSize: 8, lineHeight: '12px', fontWeight: 800, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+          <span aria-hidden="true" style={{ width: 24, height: 24, borderRadius: '50%', background: 'var(--u-blue-tint)', color: 'var(--u-black)', fontSize: 10, lineHeight: '12px', fontWeight: 800, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
             {lead ? initials(lead.name) : '?'}
           </span>
         )}
@@ -158,7 +158,7 @@ function CourseCard({ c, meta, next }: { c: ContribCourse; meta?: CourseMeta; ne
       </div>
       <div style={{ marginTop: 'auto', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', fontSize: 12, lineHeight: '16px' }}>
         {c.assigned && next?.next ? (
-          <Link to={`/studio?course=${encodeURIComponent(c.course)}&week=${next.next}`} style={{ fontWeight: 800, color: 'var(--u-gold)', textDecoration: 'none' }}>
+          <Link className="hit44" to={`/studio?course=${encodeURIComponent(c.course)}&week=${next.next}`} style={{ fontWeight: 800, color: 'var(--u-gold)', textDecoration: 'none' }}>
             Write Week {next.next}
           </Link>
         ) : (
@@ -209,7 +209,7 @@ export default function ContributorHome({
       ) : done ? (
         <Link to={openTo} style={{ ...pill, padding: '4px 12px', background: 'var(--u-good-tint)', color: 'var(--u-good)', textDecoration: 'none' }}>{done}</Link>
       ) : (
-        <button type="button" onClick={onAdd} style={{ ...pill, padding: '4px 12px', border: 'none', background: 'var(--u-amber)', color: 'var(--u-black)', fontWeight: 800, cursor: 'pointer', fontFamily: 'inherit' }}>Add</button>
+        <button type="button" className="hit44" onClick={onAdd} style={{ ...pill, padding: '4px 12px', border: 'none', background: 'var(--u-amber)', color: 'var(--u-black)', fontWeight: 800, cursor: 'pointer', fontFamily: 'inherit' }}>Add</button>
       )}
     </div>
   );
@@ -220,6 +220,7 @@ export default function ContributorHome({
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingTop: 8 }}>
         <h2 style={{ fontFamily: 'var(--fd)', fontSize: 24, lineHeight: '32px', fontWeight: 800, letterSpacing: '-0.01em', margin: 0 }}>My courses</h2>
         <a
+          className="hit44"
           href="#how-studio-works"
           onClick={(e) => { e.preventDefault(); document.getElementById('how-studio-works')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }}
           style={{ fontSize: 12, lineHeight: '16px', fontWeight: 700, color: 'var(--u-good-2)', textDecoration: 'none' }}

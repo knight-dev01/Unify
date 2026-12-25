@@ -513,3 +513,35 @@ sticky icon sidebar; phones get a horizontal pill rail on top. */
 .rv-spin{animation:rv-spin 1s linear infinite}
 @keyframes rv-spin{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){.rv-spin{animation:none}}
+
+/* ---- Mobile first (v2.58.1) --------------------------------------------
+   Small controls keep the size the design gives them, but every one gets a
+   touch area of at least 44×44 (WCAG 2.5.5), so a thumb never misses. */
+:is(.rv-pill, .rv-crumb, .rv-toggle button, .rv-classic, .rv-add, .rv-tabs button,
+    .ed-chip, .ed-undo, .ed-radio, .ed-addlink, .ed-rm, .ed-x, .ed-pillbtn, .ed-dots, .ed-ai button,
+    .sh-link, .sh-backlink, .sh-version-del, .kit-link, .kit-chip, .kit-pill,
+    .gate-back, .asm-link, .btn--sm, .sh-greenlink, .sh-week, .ed-page-head button, .hit44) { position: relative; }
+:is(.rv-pill, .rv-crumb, .rv-toggle button, .rv-classic, .rv-add, .rv-tabs button,
+    .ed-chip, .ed-undo, .ed-radio, .ed-addlink, .ed-rm, .ed-x, .ed-pillbtn, .ed-dots, .ed-ai button,
+    .sh-link, .sh-backlink, .sh-version-del, .kit-link, .kit-chip, .kit-pill,
+    .gate-back, .asm-link, .btn--sm, .sh-greenlink, .sh-week, .ed-page-head button, .hit44, .tap-edit-more, .sh-page-x)::after {
+  content: ''; position: absolute; top: 50%; left: 50%;
+  width: max(100%, 44px); height: max(100%, 44px); transform: translate(-50%, -50%);
+}
+/* Settings switches: a bigger box with room around it for a thumb. */
+.hit-check { width: 24px; height: 24px; margin: 10px; flex-shrink: 0; accent-color: var(--u-good); cursor: pointer; }
+/* Fields can simply be 44 tall. */
+input.kit-chip, .sc-input, .ed-input, .rv-timer, .asm-input { min-height: 44px; }
+.ed-ai { padding-top: 0; padding-bottom: 0; }
+/* Option text fields: a taller tap area, same look (padding cancelled by margin). */
+.ed-opt-line input { padding-top: 10px; padding-bottom: 10px; margin-top: -10px; margin-bottom: -10px; }
+.ed-ai input { min-height: 44px; }
+/* The smallest phones (320 wide): the header fits without sliding sideways. */
+@media (max-width: 359px) {
+  .app-head { gap: 8px !important; }
+  .app-head-brand { gap: 8px !important; }
+  .app-head-brand > span { font-size: 20px !important; }
+  /* Review header: the course and week stay readable beside Edit / Student view. */
+  .rv-crumb { font-size: 14px; gap: 2px; }
+  .rv-toggle button { padding: 6px 7px; }
+}
