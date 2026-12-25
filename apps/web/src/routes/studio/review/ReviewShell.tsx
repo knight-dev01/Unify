@@ -27,6 +27,7 @@ export function ReviewShell({
   onJump,
   footer,
   children,
+  onExit,
 }: {
   note: UnifyNote;
   mode: 'overview' | 'section' | 'assessment';
@@ -39,13 +40,21 @@ export function ReviewShell({
   onJump: (page: 'overview' | number | 'assessment') => void;
   footer: ShellFooter;
   children: React.ReactNode;
+  /** Overview only (handoff 5.0 "‹"): save the draft and go to Studio > Review. */
+  onExit?: () => void;
 }) {
   const steps = sections.length + 1;
   return (
     <div className="rv">
       <div className="rv-top">
-        <button type="button" className="rv-crumb" onClick={() => onJump('overview')} aria-label="Week overview">
-          {mode !== 'overview' && <ChevronLeft size={18} aria-hidden="true" />}
+        <button
+          type="button"
+          className="rv-crumb"
+          onClick={() => (mode === 'overview' ? onExit?.() : onJump('overview'))}
+          aria-label={mode === 'overview' ? 'Save and go to your drafts' : 'Week overview'}
+          disabled={mode === 'overview' && !onExit}
+        >
+          {(mode !== 'overview' || onExit) && <ChevronLeft size={18} aria-hidden="true" />}
           <span>{note.course} · Week {note.week}</span>
         </button>
         <div className="rv-toggle" role="group" aria-label="View">

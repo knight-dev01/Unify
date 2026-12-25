@@ -10,6 +10,7 @@ export default function BackButton({ to, label = 'Back', fixed }: { to: string; 
   const navigate = useNavigate();
   return (
     <button
+      className="hit44"
       onClick={() => {
         const go = () => (fixed ? leaveTo(navigate, to) : goBack(navigate, to));
         // Midway through a game or a topic: ask first (it calls go if they leave).

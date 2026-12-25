@@ -5,6 +5,20 @@ All notable changes to Unify Learn.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.58.1] - 2026-12-25
+
+### Fixed
+- Studio review overview (5.0): the "‹" from the handoff was missing, so with a draft open the only way back to Studio's Compose, Review and Live tabs was Discard. "‹" now saves the draft to Studio > Review and opens it there. If the save fails, the draft stays on this phone and the screen stays put.
+- "Draft restored" no longer shows when nothing but a course and week was saved.
+- Mobile first, checked at 320, 360 and 412 px wide on every Studio, course kit, review, assessment and Home screen:
+  - Nothing slides sideways on the smallest phones (320 px). The header's "Unify Learn" wordmark was 1 px too wide; it now steps down a size there.
+  - Every small control (chips, pills, "Keep", "Regenerate", "Clear", "Edit", "‹", "×", Undo, the answer circles, the drag handle, "Add photo", the week numbers and more) now has a touch area of at least 44 × 44 px. The controls look the same; the area around them takes the tap.
+  - Fields (fill-in answers, the timer, kit inputs, "Or ask AI") are at least 44 px tall. Answer-option fields in the question editor have a taller tap area with the same look.
+  - Assessment: the floating "Focus" control no longer sits on the maths keys while the clock runs. On phones under 360 px the keypad uses the full width so keys stay thumb-sized, and "‹ Question N" / "Submit assessment" fit on one line.
+  - Review header: on phones under 360 px "MEE 502 · Week 1" shows in full beside Edit / Student view.
+  - Contributor Home: the reviewer initials are 10 px (were 8 px).
+  - The rest of the app, checked live at 320 px with a signed-in test account: every Back button, "Install app" and its ×, Notifications "Clear all" / "Mark all read" / "Back to dashboard", "Delete my account", Settings "Hear it" and the reminder ×, the Guide step circles, Studio's "Discard", and the course and "Write Week N" links on contributor Home now have 44 × 44 px touch areas. Settings switches are bigger (24 px with room around them) and the reminder time fields are 44 px tall.
+
 ## [2.58.0] - 2026-12-25
 
 Studio follows the designer's handoff (docs/Unify_Studio_Handoff, 24 Dec): writing a week, the section-by-section review, publishing, the Review and Live tabs, the course kit, and the student section check and week assessment. Layout, words and sizes follow the handoff; fonts and colours are the app's own (Nunito, `--u-*` tokens), and every screen works in dark mode.

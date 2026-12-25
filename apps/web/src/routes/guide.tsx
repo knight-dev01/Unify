@@ -58,6 +58,7 @@ export default function GuideRoute() {
               return (
                 <Card key={i} pad={14} style={{ flexDirection: 'row', gap: 12, alignItems: 'flex-start' }}>
                   <button
+                    className="hit44"
                     onClick={() => toggle(i)}
                     aria-label={on ? `Mark step ${i + 1} not done` : `Mark step ${i + 1} done`}
                     aria-pressed={on}

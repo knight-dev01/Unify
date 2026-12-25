@@ -102,6 +102,12 @@ export default function EoqQuiz({
   const [idx, setIdx] = useState(0);
   const [picked, setPicked] = useState<Record<number, number>>({});
   const [typed, setTyped] = useState<Record<number, string>>({});
+  // Keep the reader's floating controls off the maths keys while the clock runs.
+  useEffect(() => {
+    if (stage !== 'run') return;
+    document.body.classList.add('asm-running');
+    return () => document.body.classList.remove('asm-running');
+  }, [stage]);
   const [selfMark, setSelfMark] = useState<Record<number, boolean>>({});
   const [listOpen, setListOpen] = useState(false);
   const [keys, setKeys] = useState<KeySet | null>(null);

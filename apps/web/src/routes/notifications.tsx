@@ -132,12 +132,12 @@ export default function NotificationsRoute() {
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
         <h1 style={{ fontFamily: 'var(--fd)', fontWeight: 800, fontSize: 28, flex: 1 }}>Notifications</h1>
         {notes.length > 0 && (
-          <button onClick={() => setConfirmClear(true)} style={{ display: 'flex', gap: 4, alignItems: 'center', padding: '8px 14px', borderRadius: 9999, background: 'var(--surface)', border: '1px solid var(--border)', fontWeight: 700, fontSize: 12, color: 'var(--text2)' }}>
+          <button className="hit44" onClick={() => setConfirmClear(true)} style={{ display: 'flex', gap: 4, alignItems: 'center', padding: '8px 14px', borderRadius: 9999, background: 'var(--surface)', border: '1px solid var(--border)', fontWeight: 700, fontSize: 12, color: 'var(--text2)' }}>
             <Trash2 size={14} /> Clear all
           </button>
         )}
         {notes.some((n) => !n.read) && (
-          <button onClick={markAll} disabled={marking} style={{ display: 'flex', gap: 4, alignItems: 'center', padding: '8px 14px', borderRadius: 9999, background: 'var(--surface)', border: '1px solid var(--border)', fontWeight: 700, fontSize: 12, color: 'var(--u-good)', opacity: marking ? 0.6 : 1 }}>
+          <button className="hit44" onClick={markAll} disabled={marking} style={{ display: 'flex', gap: 4, alignItems: 'center', padding: '8px 14px', borderRadius: 9999, background: 'var(--surface)', border: '1px solid var(--border)', fontWeight: 700, fontSize: 12, color: 'var(--u-good)', opacity: marking ? 0.6 : 1 }}>
             <CheckCheck size={14} /> {marking ? 'Marking…' : 'Mark all read'}
           </button>
         )}
@@ -189,7 +189,7 @@ export default function NotificationsRoute() {
         })}
       </div>
       <div style={{ marginTop: 12, textAlign: 'center' }}>
-        <Link to="/home" style={{ fontSize: 13, color: 'var(--u-good)', fontWeight: 700, textDecoration: 'none' }}>
+        <Link to="/home" className="hit44" style={{ fontSize: 13, color: 'var(--u-good)', fontWeight: 700, textDecoration: 'none' }}>
           Back to dashboard
         </Link>
       </div>

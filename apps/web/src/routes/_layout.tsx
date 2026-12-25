@@ -379,7 +379,7 @@ export default function Layout() {
   return (
     <div style={{ fontFamily: 'var(--font-body)' }}>
       {!immersive && !(isDesktop && authed) && (
-      <header style={{ display: 'flex', gap: 12, padding: '0 16px', minHeight: 64, boxSizing: 'border-box', borderBottom: '1px solid var(--border)', position: 'sticky', top: 0, background: 'var(--surface)', zIndex: 10, alignItems: 'center' }}>
+      <header className="app-head" style={{ display: 'flex', gap: 12, padding: '0 16px', minHeight: 64, boxSizing: 'border-box', borderBottom: '1px solid var(--border)', position: 'sticky', top: 0, background: 'var(--surface)', zIndex: 10, alignItems: 'center' }}>
         {role === 'admin' && pathname.startsWith('/admin') && (
           <button
             type="button"
@@ -390,7 +390,7 @@ export default function Layout() {
             <Menu size={18} />
           </button>
         )}
-        <Link to="/home" style={{ textDecoration: 'none', display: 'flex', alignItems: 'center', gap: 10 }} aria-label="Unify Learn home">
+        <Link to="/home" className="app-head-brand" style={{ textDecoration: 'none', display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }} aria-label="Unify Learn home">
           <img src="/icons/v5/icon-192.png" alt="" width={40} height={40} style={{ borderRadius: 12, display: 'block', flexShrink: 0 }} />
           <Wordmark size={24} />
         </Link>
