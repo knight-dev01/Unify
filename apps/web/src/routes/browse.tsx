@@ -8,7 +8,6 @@ import ErrorState from '../components/ErrorState';
 import { supabaseBrowser } from '../lib/supabase';
 import { api, type AdminContentCourse } from '../lib/api';
 import { describeError } from '../lib/errors';
-import Loading from '../components/Loading';
 
 // Authors: the content tree scoped to the level they contribute to
 // (profile.level, picked at onboarding). Read-only previews throughout.

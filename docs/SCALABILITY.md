@@ -25,6 +25,7 @@ How each part of the API grows with the number of students (S), courses (C) and 
 | Class rep confirm reminders (`confirmTick`, every minute) | One query per rule, per class and per rep | Round trips grew as courses × classes × reps | A fixed handful of queries, one upsert for all claims |
 | Live wire, online class, slot changes, lecturer claims | "Everyone taking this course" read with `.limit(2000–5000)`; `.in()` with every taker in one URL | Big shared courses cut off at 1,000 | `takersOf` / `repsAmong` |
 | Course lists, search, studio, contributor stats (`v1.ts`) | `weeks`, `course_levels` and `topic_notes` read whole on every request | Later courses lost their week counts past 1,000 rows; every request read the whole catalogue | Paged, cached 60 s (`lib/catalog.ts`), cleared on note and course writes |
+| XP and streaks (v2.59.0: `/stats`, `/ping`, `/learn/activity`, topic complete, admin overview) | Totals added up from the newest 120–200 rows, or capped at 1,000 | Active students saw too little XP, missed badges and saw different streaks on different screens | Counted in the database (`xp_summary`, migration 0070, `lib/xpSummary.ts`) |
 | Indexes (migration 0055) | No index for lookups by course (`enrollments`, `topic_progress`, `quiz_attempts`), by attendance session, or by department + level | Each lookup read the whole table: O(n) per request | Indexed: O(log n) |
 
 ## Still to do (same pattern, lower risk)
@@ -35,10 +36,10 @@ These are mostly stats screens. Past 1,000 rows they show numbers that are too l
 |---|---|---|
 | Lecturer course stats | `routes/teaching.ts` 269, 270, 326, 483, 486, 501, 579 | Progress, quiz attempts and attendance per course (`.limit(50000)`) |
 | Dean and department stats | `routes/roles.ts` 235, 267, 346 | Departments, attendance per entry, active players |
-| Admin growth charts | `routes/v1.ts` 3080–3082 | Sign-ups, notes, xp in a period |
+| Admin growth charts | `routes/v1.ts` `/admin/trends` | Sign-ups, notes, xp in the last 14 days |
 | Classmates and course activity | `routes/school.ts` 95, 109 | Classmates in a class, notes per course |
 | Games leaderboard | `routes/games.ts` 83 | All scores for a course (sort and limit in SQL instead) |
-| Course progress | `routes/v1.ts` 2801, 2802, 2373, 2374 | Progress and quiz rows for a class |
+| Course progress | `routes/v1.ts` `/courses/:code/students`, `/my-progress/summary`, `/learn/revision` | Progress and quiz rows for a class; one student's progress across many courses |
 | Attendance history | `lib/classlist.ts` 129, `routes/classroom.ts` 1130 | Sessions a student attended; records per session |
 | Class list | `routes/classlist.ts` 384 | Entries on one list (fine until a list passes 1,000 students) |
 | Seeding | `lib/seed.ts` | Queries in loops; admin-only and run rarely |

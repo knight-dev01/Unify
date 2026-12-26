@@ -121,12 +121,6 @@ export function noteGaps(note: UnifyNote | null | undefined, course: string, wee
   return noteChecklist(note, course, week).flatMap((g) => g.missing);
 }
 
-export function gapsSummary(gaps: string[], max = 3): string {
-  if (!gaps.length) return '';
-  const shown = gaps.slice(0, max).join('; ');
-  return gaps.length > max ? `${shown}; and ${gaps.length - max} more` : shown;
-}
-
 /** True when a diagram block has something to draw: an image, shapes or Mermaid code (whichever its mode shows). */
 export function hasFigure(b: Extract<ContentBlock, { type: 'diagram' }>): boolean {
   if (b.mode === 'shapes') return (b.sketch?.shapes.length || 0) > 0;

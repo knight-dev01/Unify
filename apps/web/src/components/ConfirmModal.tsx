@@ -1,6 +1,5 @@
 import type { ReactNode } from 'react';
 import { AlertTriangle, LogOut, BellRing } from 'lucide-react';
-import { BoxBoy } from './redesign/brand';
 
 // Designed confirm sheet (bottom sheet on mobile) — the app-wide
 // replacement for browser window.confirm popups.

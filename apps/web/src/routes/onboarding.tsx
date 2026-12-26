@@ -9,11 +9,9 @@ import { supabaseBrowser } from '../lib/supabase';
 import { useSchool } from '../lib/school';
 import { api, clearMeCache, type University } from '../lib/api';
 import { fileJoinIntent, getJoinIntent } from '../lib/joinIntent';
-import Loading from '../components/Loading';
 import { BoxBoy } from '../components/redesign/brand';
 import Typewriter from '../components/Typewriter';
 import { localGreeting } from '../lib/naija';
-import Flash from '../components/Flash';
 import { describeError } from '../lib/errors';
 
 type Uni = { id: string; name: string; shortName?: string };
@@ -62,9 +60,8 @@ export default function OnboardingRoute() {
   const isEdit = new URLSearchParams(window.location.search).get('edit') === '1';
   const [step, setStep] = useState(1);
   const [loading, setLoading] = useState(true);
-  const [error, setErrorState] = useState('');
-  // Toast mirror: every failure surfaces globally AND stays readable inline.
-  const setError = (m: string) => { setErrorState(m); if (m) toastError(m); };
+  // Failures show as a toast.
+  const setError = (m: string) => { if (m) toastError(m); };
   // Read from the profile only. Nobody picks a role: staff are granted server-side.
   const [role, setRole] = useState<Role | null>(null);
   // Review 4: joining from the lecturer link. Still a student account until an

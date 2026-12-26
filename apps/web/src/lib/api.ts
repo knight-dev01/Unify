@@ -537,8 +537,6 @@ export const api = {
   },
   authored: () =>
     apiFetch<{ notes: { id: string; course: string; week: number; topic: number; lecture: number; version: number; title: string }[] }>('/v1/authored'),
-  authorStats: () =>
-    apiFetch<{ courses: number; topics: number; versions: number; students: number; completions: number; quizzesTaken: number; quizAvg: number }>('/v1/author/stats'),
   courseWeeks: (course: string) => {
     // Never request a blank code: it 404s by design and would only spam
     // retries (this exact storm showed up in production logs).

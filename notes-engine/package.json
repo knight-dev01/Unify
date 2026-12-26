@@ -1,13 +1,12 @@
 {
     "name": "unify-notes-creation-engine",
-    "version": "2.58.2",
+    "version": "2.59.0",
     "description": "Unify Notes Creation Engine — Convert raw lecture notes into interactive Unify learning pages",
     "main": "dist/server.js",
     "scripts": {
         "dev": "tsx watch server.ts",
         "build": "tsc && node scripts/copy-js.js",
         "start": "node dist/server.js",
-        "test:render": "tsx scripts/test_render.ts",
         "test:paging": "tsx scripts/test_paging.ts"
     },
     "dependencies": {
@@ -19,7 +18,6 @@
         "dotenv": "^16.4.5",
         "express": "^4.19.2",
         "express-rate-limit": "^7.2.0",
-        "multer": "^1.4.5-lts.1",
         "unpdf": "1.9.1",
         "web-push": "^3.6.7",
         "zod": "^3.23.8"
@@ -28,7 +26,6 @@
         "@types/compression": "^1.8.1",
         "@types/cors": "^2.8.17",
         "@types/express": "^4.17.21",
-        "@types/multer": "^1.4.11",
         "@types/node": "^20.12.0",
         "@types/web-push": "^3.6.4",
         "prisma": "^5.18.0",

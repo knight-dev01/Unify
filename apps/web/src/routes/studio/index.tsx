@@ -2,10 +2,9 @@ import { toastError } from '../../lib/toast';
 import { useEffect, useRef, useState } from 'react';
 import { dropBlankQuestions, dropBlankTopicQuestions } from '../../lib/blankQuestions';
 import { ProgressBar } from '../../components/redesign/ui';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { ROUTES } from '../../lib/routes';
-import { ArrowRight, Check, X, ChevronDown, FileText, ExternalLink, AlertTriangle, Sparkles, PenLine, Bot, Clock, Eye } from 'lucide-react';
-import BackButton from '../../components/BackButton';
+import { ArrowRight, Check, X, ChevronDown, AlertTriangle, Clock, Eye } from 'lucide-react';
 import Drop from '../../components/Drop';
 import Flash from '../../components/Flash';
 import { BoxBoy } from '../../components/redesign/brand';
@@ -15,15 +14,10 @@ import EoqQuiz from '../../components/EoqQuiz';
 import { NoteBuilder, normalizeNote, extractJsonPayload, blankNote, renumberTopics, type BuilderFocus } from './NoteBuilder';
 import type { FailedPartState } from './CheckSteps';
 import { placeMarkers } from '../../lib/markers';
-import { ReviewShell } from './review/ReviewShell';
-import { ReviewOverview } from './review/Overview';
-import { ReviewSection } from './review/SectionPage';
-import { ReviewStudentSection } from './review/StudentSection';
-import { ReviewAssessment } from './review/Assessment';
 import { PagedReview, type ReviewPage } from './review/PagedReview';
 import { PublishGate } from './review/Gate';
 import { TextSheet } from './review/TextSheet';
-import { FormulaSheet, type SymbolRow } from './review/FormulaSheet';
+import { FormulaSheet } from './review/FormulaSheet';
 import { QuestionSheet, draftFromCheck, draftFromEoq, checkFromDraft, eoqFromDraft, eoqAsCheck, checkIntoEoq, type RegenDirection } from './review/QuestionSheet';
 import { AddBlockSheet, type AddKind } from './review/AddBlockSheet';
 import { SectionsPage } from './review/SectionsPage';
@@ -33,8 +27,7 @@ import { BlockOptionsSheet, type BlockAction } from './review/BlockOptionsSheet'
 import { useUndo, UndoBar } from './review/Sheet';
 import type { SourceDoc } from './review/source';
 import {
-  blankBlock, blockPosition, deleteCheckQuestion, getBlock, insertBlock,
-  moveSubtopic, addTopic as addSectionTopic, renameTopic,
+  blankBlock, deleteCheckQuestion, getBlock, insertBlock,
   setBlock, setCheckQuestion, setFormulaWithSymbols, symbolsAfter,
   getCheckQuestion, addCheckQuestion, moveBlock, duplicateBlock, removeBlock,
   moveBlockToSection, BLOCK_LABEL, blockName,
@@ -47,7 +40,6 @@ import type { StudioDraft, StudioDraftStatus } from '../../lib/api';
 import { isOwnDiagram } from '../../lib/storage';
 import { hasFigure } from '../../lib/noteGaps';
 import { api } from '../../lib/api';
-import { localGreeting } from '../../lib/naija';
 import { pageToJpeg } from '../../lib/photoPages';
 import { PromptScreen, PasteScreen, PhotosScreen, ProblemScreen, pageList, MAX_PAGES, type PhotoPage } from './compose';
 import { contributorPrompt } from './prompts';
@@ -82,7 +74,7 @@ export default function StudioRoute() {
   const [title, setTitle] = useState('');
   const [subtitle, setSubtitle] = useState('');
   const [tags, setTags] = useState('');
-  const [mode, setMode] = useState(MODES[0].id);
+  const [mode] = useState(MODES[0].id);
   const [raw, setRaw] = useState('');
   const [note, setNote] = useState<UnifyNote | null>(null);
   const [meta, setMeta] = useState<Meta | null>(null);
@@ -156,7 +148,7 @@ export default function StudioRoute() {
   // Wall-clock start of the current convert, for a live elapsed timer.
   const [workStart, setWorkStart] = useState(0);
   // Bumped once a second while working so the elapsed clock re-renders.
-  const [elapsedTick, setElapsedTick] = useState(0);
+  const [, setElapsedTick] = useState(0);
   // Observed pace of conversion (ms per part) + when the last part
   // completed — together they project the in-flight part's share.
   const partPace = useRef(0);
@@ -187,6 +179,8 @@ export default function StudioRoute() {
   const [courseInfo, setCourseInfo] = useState<Record<string, { liveWeeks: number[]; matWeeks: number[]; matsIn: boolean }>>({});
   const [fixing, setFixing] = useState(false);
   const [figBusy, setFigBusy] = useState<string | null>(null);
+  // The prepared picture for the diagram being uploaded, shown meanwhile.
+  const [figPreview, setFigPreview] = useState<string | null>(null);
   const [copiedPrompt, setCopiedPrompt] = useState(false);
   const [method, setMethod] = useState<'ai' | 'manual' | 'external'>('ai');
   const [editing, setEditing] = useState(false);
@@ -481,20 +475,6 @@ export default function StudioRoute() {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [catalog, course]);
-
-  const pickCourse = async (code: string) => {
-    setCourse(code);
-    setError('');
-    setWeeks([]);
-    try {
-      const res = await api.courseWeeks(code);
-      setWeeks(res.weeks);
-      const max = res.weeks.reduce((m, w) => Math.max(m, w.week), 0);
-      setWeek(String(max + 1));
-    } catch (err) {
-      setError(describeError(err, 'load weeks'));
-    }
-  };
 
   // Shared poller for text conversion jobs: POST returns instantly, the
   // client polls for real part progress. Returns the finished payload.
@@ -875,7 +855,7 @@ export default function StudioRoute() {
     setFigBusy(key);
     setError('');
     try {
-      const up = await uploadDiagram(file, note.course || meta.course, note.week || meta.week);
+      const up = await uploadDiagram(file, note.course || meta.course, note.week || meta.week, setFigPreview);
       if (!up.url) {
         setError(up.error || 'Upload failed.');
         return;
@@ -902,6 +882,7 @@ export default function StudioRoute() {
       setError('Upload failed. Check your connection and try again.');
     } finally {
       setFigBusy(null);
+      setFigPreview(null);
     }
   };
 
@@ -1270,17 +1251,6 @@ export default function StudioRoute() {
     );
   }
 
-  const input = {
-    width: '100%',
-    padding: 12,
-    marginTop: 6,
-    border: '1px solid var(--border)',
-    borderRadius: 12,
-    display: 'block',
-    fontSize: 14,
-  } as const;
-  const label = { fontSize: 12, fontWeight: 700 } as const;
-
   return (
     <div style={{ maxWidth: 'var(--shell, 480px)', margin: '0 auto', padding: '20px 16px 100px' }}>
       {(tab !== 'compose' || (step === 0 && sub === 'select')) && (
@@ -1506,6 +1476,22 @@ export default function StudioRoute() {
             />
           )}
 
+          {sub === 'found' && note && meta && failedParts.some((f) => f.added === undefined) && (
+            // A long week is built in parts; one that failed even after the
+            // automatic second try is listed here so it can be retried alone.
+            <div className="sh-card" role="alert" style={{ gap: 8, borderColor: 'var(--u-warn-ink)', marginBottom: 12 }}>
+              <b style={{ fontSize: 16, lineHeight: '24px' }}>Part of the week is missing</b>
+              <p className="sh-body12" style={{ margin: 0, color: 'var(--text2)' }}>
+                {failedParts.filter((f) => f.added === undefined).length === 1 ? 'One part' : 'Some parts'} of your notes didn't convert, even after a second try. The rest is here. Retry just the missing part and its topics go back in place.
+              </p>
+              {failedParts.filter((f) => f.added === undefined).map((f) => (
+                <button key={f.index} type="button" className="sh-btn sh-btn--white" style={{ minHeight: 48, justifyContent: 'space-between', gap: 8, padding: '0 16px' }} disabled={retryingPart !== null} onClick={() => void retryPart(f)}>
+                  <span>Part {f.index} of {f.total}{f.reason ? ` · ${f.reason}` : ''}</span>
+                  <span>{retryingPart === f.index ? 'Converting…' : `Retry part ${f.index}`}</span>
+                </button>
+              ))}
+            </div>
+          )}
           {sub === 'found' && note && meta && (
             <FoundScreen
               course={meta.course}
@@ -1528,6 +1514,7 @@ export default function StudioRoute() {
               onCopy={() => void copyDiagramPrompt()}
               onAddImage={(key, file) => void addDiagramImage(key, file)}
               busyKey={figBusy}
+              busyPreview={figPreview}
               onContinue={() => void goReview()}
             />
           )}

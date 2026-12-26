@@ -38,7 +38,7 @@ const GROUPS: { title: string; entries: Entry[] }[] = [
       { path: ROUTES.attendanceSetup, name: 'Attendance details', note: 'Find yourself on the class list, once', roles: ['student'] },
       { path: ROUTES.attendancePass, name: 'My pass', note: 'Rotating QR the class rep or lecturer scans', roles: ['student'] },
       { path: ROUTES.attendanceMine, name: 'My attendance', note: 'Your record', roles: ['student'] },
-      { path: ROUTES.onlineClass, name: 'Online class', note: 'Coming soon', roles: ['any'] },
+      { path: ROUTES.onlineClass, name: 'Online class', note: 'Started from Take attendance (Online tab); students join from the Timetable', roles: ['lecturer'] },
       { path: ROUTES.hocRequest, name: 'Become HOC', note: 'Request head-of-class', roles: ['student'] },
       { path: ROUTES.hoc, name: 'Class board', note: 'HOC posts for your department and level', roles: ['student'] },
       { path: ROUTES.hocWelcome, name: 'Class rep setup', note: 'Four steps after approval: class list, timetable, first post', roles: ['student'] },

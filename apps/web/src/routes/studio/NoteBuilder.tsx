@@ -442,6 +442,8 @@ export function DiagramImage({
   // Toast mirror: every failure surfaces globally AND stays readable inline.
   const setError = (m: string) => { setErrorState(m); if (m) toastError(m); };
   const [urlInput, setUrlInput] = useState('');
+  // The prepared picture, shown while it uploads.
+  const [preview, setPreview] = useState<string | null>(null);
   const [broken, setBroken] = useState<string | null>(null);
   // The upload takes a few seconds. Calling the onChange from when it started
   // would write back the note as it was then, wiping a caption typed meanwhile.
@@ -453,7 +455,7 @@ export function DiagramImage({
     setBusy(true);
     setError('');
     try {
-      const res = await uploadDiagram(file, course, week);
+      const res = await uploadDiagram(file, course, week, setPreview);
       if (res.url) {
         latestOnChange.current(res.url);
         setUrlInput('');
@@ -464,6 +466,7 @@ export function DiagramImage({
       setError('Upload failed. Check your connection and try again.');
     } finally {
       setBusy(false);
+      setPreview(null);
     }
   };
 
@@ -475,7 +478,7 @@ export function DiagramImage({
     setBusy(true);
     setError('');
     try {
-      const res = await uploadDiagramFromUrl(u, course, week);
+      const res = await uploadDiagramFromUrl(u, course, week, setPreview);
       if (res.url) {
         latestOnChange.current(res.url);
         setUrlInput('');
@@ -484,6 +487,7 @@ export function DiagramImage({
       }
     } finally {
       setBusy(false);
+      setPreview(null);
     }
   };
   const external = !!imageRef && !isOwnDiagram(imageRef);
@@ -527,6 +531,7 @@ export function DiagramImage({
         </div>
       ) : (
         <>
+          {busy && preview && <img src={preview} alt="Uploading this picture" style={{ display: 'block', width: '100%', aspectRatio: '16 / 9', objectFit: 'contain', background: '#fff', borderRadius: 8, border: '1px solid var(--border)', opacity: 0.6, marginBottom: 6 }} />}
           <label
             style={{ display: 'block', padding: 12, border: '1px dashed var(--border)', borderRadius: 10, textAlign: 'center', fontSize: 13, fontWeight: 700, color: 'var(--text2)', cursor: busy ? 'wait' : 'pointer', opacity: busy ? 0.6 : 1 }}
           >
@@ -1071,7 +1076,6 @@ export function NoteBuilder({ note, onChange, initialStep }: { note: UnifyNote; 
   const delTopics = (topics: Topic[], what: string) => delNote({ ...note, topics }, what);
 
   const mcqCount = note.eoq.questions.filter((q) => q.type === 'mcq').length;
-  const fitbCount = note.eoq.questions.filter((q) => q.type === 'fitb').length;
   const [confirmTopic, setConfirmTopic] = useState<number | null>(null);
   const [active, setActive] = useState(0);
   const at = Math.max(0, Math.min(active, note.topics.length - 1));

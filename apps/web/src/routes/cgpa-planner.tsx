@@ -16,7 +16,6 @@ import {
   cleanCgpaInput
 } from '../lib/cgpa'
 import { BoxBoy } from '../components/redesign/brand'
-import Loading from '../components/Loading'
 import '@/styles/redesign/index.css'
 
 type Step = 'enter' | 'courses' | 'target' | 'plan'
@@ -51,7 +50,6 @@ export default function CGPAPlannerRoute() {
   
   // User data
   const [profile, setProfile] = useState<Profile | null>(null)
-  const [enrolledCourses, setEnrolledCourses] = useState<string[]>([])
   
   // S15: Enter CGPA. The CGPA covers every semester so far, so the math also
   // needs the units already completed and the degree total (estimates are fine).
@@ -113,7 +111,6 @@ export default function CGPAPlannerRoute() {
       const yrs = data.degreeYears ?? guessDegreeYears(me.profile.faculty, me.profile.department)
       setYears(yrs)
       setDegreeUnits(String(data.unitsTotal ?? yrs * 40))
-      setEnrolledCourses(data.courses.map(c => c.code))
       setCourses(data.courses.map(c => ({
         code: c.code,
         title: c.title,
@@ -465,7 +462,6 @@ function CourseStatus({
     }))
   }
   
-  const done = courses.filter(c => c.status === 'done').length
   const priority = courses.filter(c => c.status === 'priority').length
   const unitsDone = courses.filter(c => c.status === 'done').reduce((sum, c) => sum + c.units, 0)
   const unitsRemaining = courses.filter(c => c.status !== 'done').reduce((sum, c) => sum + c.units, 0)

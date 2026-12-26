@@ -3,7 +3,7 @@ import { appPath, OPEN_FROM_PUSH } from '../lib/openLink';
 import type { GuideKind } from '../lib/pushHelp';
 import { useEffect, useState } from 'react';
 import { Outlet, Link, useLocation, useNavigate } from 'react-router-dom';
-import { LayoutDashboard, CalendarDays, ClipboardCheck, Search, User, PenTool, Bell, Shield, BookOpen, Users, Menu } from 'lucide-react';
+import { LayoutDashboard, CalendarDays, ClipboardCheck, User, PenTool, Bell, Users, Menu } from 'lucide-react';
 import { supabaseBrowser } from '../lib/supabase';
 import { pushSupported, enablePush, syncPush } from '../lib/push';
 import ConfirmModal from '../components/ConfirmModal';

@@ -1,5 +1,5 @@
 import { api } from './api';
-import { PAUSE, phrases, speakPhrases, voiceScore, type Seg } from './speech';
+import { PAUSE, speakPhrases, voiceScore, type Seg } from './speech';
 
 // Spoken welcome: "Good morning, Tunde. Welcome back to Unify Learn. You have
 // two new notifications, one from your class rep." Off unless the student

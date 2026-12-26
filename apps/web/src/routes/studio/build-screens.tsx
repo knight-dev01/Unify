@@ -129,6 +129,7 @@ export function DiagramsScreen({
   onCopy,
   onAddImage,
   busyKey,
+  busyPreview,
   onContinue,
 }: {
   course: string;
@@ -138,6 +139,8 @@ export function DiagramsScreen({
   onCopy: () => void;
   onAddImage: (key: string, file: File) => void;
   busyKey: string | null;
+  /** The prepared picture for the diagram being uploaded. */
+  busyPreview?: string | null;
   onContinue: () => void;
 }) {
   const added = figs.filter((f) => f.hasFigure).length;
@@ -168,7 +171,7 @@ export function DiagramsScreen({
           <div key={f.key} className="sh-card" style={{ gap: 12 }}>
             <b style={{ fontSize: 16, lineHeight: '24px' }}>Fig {f.n} · <MathPlain text={name} inline /></b>
             {f.desc && <p className="sh-body12" style={{ color: 'var(--text2)', margin: 0 }}><MathPlain text={f.desc} inline /></p>}
-            {f.imageUrl && <img src={f.imageUrl} alt={name} style={{ maxWidth: '100%', borderRadius: 12, border: '1px solid var(--border)' }} />}
+            {busyKey === f.key && busyPreview ? <img src={busyPreview} alt="Uploading this picture" style={{ maxWidth: '100%', borderRadius: 12, border: '1px solid var(--border)', opacity: 0.6 }} /> : f.imageUrl && <img src={f.imageUrl} alt={name} style={{ maxWidth: '100%', borderRadius: 12, border: '1px solid var(--border)' }} />}
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
               {f.hasFigure ? <span className="sh-countpill good">✓ Added</span> : <span className="sh-countpill">Needs image</span>}
               <label className="sh-btn sh-btn--white" style={{ width: 'auto', minHeight: 56, padding: '0 20px', opacity: busyKey === f.key ? 0.6 : 1, cursor: busyKey ? 'default' : 'pointer' }}>

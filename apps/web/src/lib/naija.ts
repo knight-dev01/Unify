@@ -36,13 +36,6 @@ const GREETINGS: Record<Daypart, Greet[]> = {
 /** Welcome in the three big languages, then English. */
 export const WELCOME_LINE = 'Ẹ káàbọ̀ · Nnọọ · Barka da zuwa';
 
-/** "Well done on your work" the way each language says it. */
-export const WELL_DONE: Greet[] = [
-  { text: 'Ẹ kú iṣẹ́', lang: 'Yoruba', english: 'Well done on your work' },
-  { text: 'Sannu da aiki', lang: 'Hausa', english: 'Well done on your work' },
-  { text: 'You try!', lang: 'Pidgin', english: 'Well done' },
-];
-
 export function daypartOf(h = new Date().getHours()): Daypart {
   if (h < 12) return 'morning';
   if (h < 17) return 'afternoon';

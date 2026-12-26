@@ -1,10 +1,9 @@
-import { toastError } from '../lib/toast';
 import { prefetchDaily } from '../lib/dailyword';
 import { CGPA_TARGET } from '../lib/features';
 import { useEffect, useMemo, useState } from 'react';
 import { ProgressBar } from '../components/redesign/ui';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
-import { BookOpen, ChevronRight, Trash2, RotateCcw } from 'lucide-react';
+import { BookOpen, ChevronRight, RotateCcw } from 'lucide-react';
 import { hasNewNotes } from '../lib/courseSeen';
 import { TermTiles } from '../components/GameIcons';
 import DailyGoal from '../components/DailyGoal';
@@ -18,8 +17,6 @@ import { DashboardSkeleton, LecturerHomeSkeleton } from '../components/Skeletons
 import ErrorState from '../components/ErrorState';
 import { BoxBoy, PERSONAS } from '../components/redesign/brand';
 import { resolvePicture } from '../lib/picture';
-import Typewriter from '../components/Typewriter';
-import Flash from '../components/Flash';
 import ConfirmModal from '../components/ConfirmModal';
 import { HomeHero } from '../components/redesign/HomeHero';
 import { useClassListReady } from '../lib/classListReady';
@@ -33,7 +30,6 @@ import LiveWire from '../components/LiveWire';
 import ClassRepHome from '../components/ClassRepHome';
 import StreakScreen from '../components/StreakScreen';
 import { useNeedsMatric } from '../components/CoursePageParts';
-import Loading from '../components/Loading';
 
 type CourseStat = { course: string; topics: number };
 
@@ -192,60 +188,6 @@ function CourseCard({ index, course, title, staff, priority }: {
   );
 }
 
-// C01 for authors: the next week to write in each course (with the lecturer's
-// materials for it, when they've shared some) and open student reports.
-function AuthorNextUp({ courses, reportsOnly = false }: { courses: string[]; reportsOnly?: boolean }) {
-  const [rows, setRows] = useState<{ course: string; next: number; material: string }[]>([]);
-  const [reports, setReports] = useState<{ course: string; week: number; topic: string; text: string; reason: string }[]>([]);
-  useEffect(() => {
-    let gone = false;
-    (async () => {
-      const out: { course: string; next: number; material: string }[] = [];
-      for (const c of reportsOnly ? [] : courses.slice(0, 4)) {
-        try {
-          const [w, m] = await Promise.all([api.courseWeeks(c), api.materials(c).catch(() => ({ materials: [] as { week: number; title: string }[] }))]);
-          const have = new Set(w.weeks.map((x) => x.week));
-          const next = Array.from({ length: 15 }, (_, i) => i + 1).find((n) => !have.has(n));
-          if (next) out.push({ course: c, next, material: m.materials.find((x) => x.week === next)?.title || '' });
-        } catch {
-          // a course that fails just doesn't show
-        }
-      }
-      if (!gone) setRows(out);
-      api.contentReports().then((r) => { if (!gone) setReports(r.reports.filter((x) => x.status === 'open')); }).catch(() => {});
-    })();
-    return () => { gone = true; };
-  }, [courses.join('|')]);
-  if (!rows.length && !reports.length) return null;
-  return (
-    <div style={{ margin: '16px 16px 0', display: 'flex', flexDirection: 'column', gap: 8 }}>
-      {!reportsOnly && <h2 style={{ fontFamily: 'var(--fd)', fontWeight: 800 }}>Next up</h2>}
-      {rows.map((r) => (
-        <Link key={r.course} to={`/studio?course=${encodeURIComponent(r.course)}&week=${r.next}`} style={{ padding: 12, background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 12, display: 'flex', gap: 10, alignItems: 'center', textDecoration: 'none', color: 'var(--text)' }}>
-          <span style={{ flex: 1, minWidth: 0 }}>
-            <span style={{ display: 'block', fontWeight: 800, fontSize: 14 }}>{r.course} · Week {r.next}</span>
-            <span style={{ display: 'block', fontSize: 12, color: 'var(--text2)' }}>{r.material ? `Lecturer's material ready: ${r.material}` : 'Waiting for the lecturer’s materials, or start from your own notes'}</span>
-          </span>
-          <ChevronRight size={16} color="var(--u-good)" />
-        </Link>
-      ))}
-      {reports.length > 0 && (
-        <Link to="/content-reports" style={{ minWidth: 0, padding: 12, background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 12, display: 'flex', gap: 10, alignItems: 'center', textDecoration: 'none', color: 'var(--text)' }}>
-          <span style={{ flex: 1, minWidth: 0 }}>
-            <span style={{ display: 'block', fontWeight: 800, fontSize: 14 }}>Student reports</span>
-            <span style={{ display: 'block', fontSize: 12, color: 'var(--text2)' }}>{reports.length} to look at</span>
-            {/* C01: quote an open report so the fix is clear without opening it. */}
-            <span style={{ display: 'block', fontSize: 12, marginTop: 4, color: 'var(--text)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-              {reports[0].course} · Week {reports[0].week}{reports[0].topic ? `, ${reports[0].topic}` : ''}: “{(reports[0].text || reports[0].reason || '').slice(0, 90)}”
-            </span>
-          </span>
-          <ChevronRight size={16} color="var(--u-good)" />
-        </Link>
-      )}
-    </div>
-  );
-}
-
 function OversightCard({ platform, activity, mainAdmin }: { platform: Platform; activity: Activity | null; mainAdmin: boolean }) {
   return (
     <div style={{ margin: '12px 16px 0', background: '#111827', borderRadius: 12, padding: 16, color: '#fff' }}>
@@ -311,7 +253,6 @@ export default function HomeRoute() {
   const [enrolled, setEnrolled] = useState<string[]>([]);
   const [signInPhoto, setSignInPhoto] = useState('');
   const gaps = profileGaps(profile, signInPhoto);
-  const [isRep, setIsRep] = useState(false);
   const [liveUpdates, setLiveUpdates] = useState<HomeUpdate[]>([]);
   // My pass is only offered once the student's class list is up.
   const passReady = useClassListReady();
@@ -336,17 +277,11 @@ export default function HomeRoute() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
   const [isAdmin, setIsAdmin] = useState(false);
-  const [astats, setAstats] = useState<{ courses: number; topics: number; versions: number; students: number; completions: number; quizzesTaken: number; quizAvg: number } | null>(null);
   const [platform, setPlatform] = useState<{ users: number; weeks: number; topics: number; courses: number; xpTotal: number } | null>(null);
   const [activity, setActivity] = useState<{
     recentUsers: { first_name: string; email: string; role: string; created_at: string }[];
     recentNotes: { course: string; week: number; topic: number; version: number; title: string; created_at: string }[];
   } | null>(null);
-  const [notes, setNotes] = useState<{ id: string; course: string; week: number; topic: number; lecture: number; version: number; title: string }[]>([]);
-  const [deleting, setDeleting] = useState<string | null>(null);
-  const [noteError, setNoteErrorState] = useState('');
-  // Toast mirror: every failure surfaces globally AND stays readable inline.
-  const setNoteError = (m: string) => { setNoteErrorState(m); if (m) toastError(m); };
   // BUG-012: catalog meta for course cards (title, weeks, lecturers) +
   // elective removal target. Hooks stay above every early return (#310).
   const [catalog, setCatalog] = useState<Record<string, { title: string; weeks: number; lecturers: string[]; levels?: string[]; staff: { name: string; avatar: string; persona?: string }[] }>>({});
@@ -357,9 +292,6 @@ export default function HomeRoute() {
     try { return localStorage.getItem('unify.role.v1') || 'student'; } catch { return 'student'; }
   });
   const skelAuthor = skelRole === 'lecturer' || skelRole === 'contributor' || skelRole === 'admin';
-  // Teaching courses: lecturers always get My Classes; contributors with
-  // assigned teaching courses do too (backend gates the page either way).
-  const [teaching, setTeaching] = useState<string[]>([]);
   // Unread lecturer/contributor messages (contributor dashboard).
   const [unreadMsgs, setUnreadMsgs] = useState(0);
   const [openReports, setOpenReports] = useState(0);
@@ -386,10 +318,6 @@ export default function HomeRoute() {
       setCancellingReq(false);
     }
   };
-  // Delete-confirm target. Declared with the other hooks: a useState placed
-  // after an early return changes the hook count between renders (#310).
-  const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
-
   useEffect(() => {
     const sb = supabaseBrowser();
     if (!sb) {
@@ -482,15 +410,12 @@ export default function HomeRoute() {
         const panels: Promise<unknown>[] = [roleReq];
         if (me.profile?.role === 'lecturer' || me.profile?.role === 'contributor') {
           panels.push(
-            api.authored().then((a) => setNotes(a.notes)).catch(() => {}),
-            api.teaching().then((t) => setTeaching(t.courses || [])).catch(() => {}),
             api.contributions().then((c) => {
               setMyContribs(c.courses || []);
               // Newly assigned (or new courses): the short contributor onboarding first.
               const assigned = (c.courses || []).filter((x) => x.assigned).map((x) => x.course);
               if (me.profile?.role === 'contributor' && contributorNeedsWelcome(me.profile.id, assigned)) navigate(ROUTES.contributorWelcome);
             }).catch(() => {}),
-            api.authorStats().then(setAstats).catch(() => {}),
             api.courseChatThreads().then((r) => setUnreadMsgs(r.threads.reduce((n, t) => n + t.unread, 0))).catch(() => {}),
             api.contentReports().then((r) => setOpenReports(r.reports.filter((x) => x.status === 'open').length)).catch(() => {}),
           );
@@ -530,7 +455,6 @@ export default function HomeRoute() {
     ? cleanEnrolled.map((course) => ({ course }))
     : courses.map((c) => ({ course: c.course }));
   const isAuthor = profile?.role === 'lecturer' || profile?.role === 'contributor';
-  const roleLabel = profile?.role ? profile.role.charAt(0).toUpperCase() + profile.role.slice(1) : '';
 
   // BUG-012: electives leave with one tap (compulsory courses are
   // re-added by repairEnrollments on next Explore visit if removed).
@@ -543,19 +467,6 @@ export default function HomeRoute() {
       // card stays; retry from the course page
     } finally {
       setUnenrolling(false);
-    }
-  };
-  // Delete one published topic version (own notes; admins can remove any).
-  const deleteNote = async (id: string) => {
-    setDeleting(id);
-    setNoteError('');
-    try {
-      await api.noteDelete(id);
-      setNotes((prev) => prev.filter((n) => n.id !== id));
-    } catch {
-      setNoteError("Couldn't delete that note. Check your connection and retry.");
-    } finally {
-      setDeleting(null);
     }
   };
   // Review 4: signed up from the lecturer link, approval still pending.
@@ -680,7 +591,7 @@ export default function HomeRoute() {
 
       {/* Review 3 (C7): class reps get a quiet tools row and Confirm today
           instead of the big "Send a live wire" button and the countdown. */}
-      {profile?.role === 'student' && <ClassRepHome onRep={setIsRep} />}
+      {profile?.role === 'student' && <ClassRepHome />}
       {/* Live wire: urgent messages only; hidden when nothing is live. */}
       {/* Review 3: no countdown for anyone; the card says it's for emergencies. */}
       <LiveWire allowSend={false} countdown={false} />

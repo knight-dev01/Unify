@@ -10,6 +10,7 @@ import { courseLock, semesterEnded } from "../lib/courseLock";
 import { cachedWeek } from "../lib/weekCache";
 import { courseKinds, syncClassCourses } from "../lib/classCourses";
 import { calcStreak, longestRun, streakDetail } from "../lib/streak";
+import { xpSummary } from "../lib/xpSummary";
 import { sendWelcomeEmail } from "../lib/welcomeEmail";
 import { supabaseAdmin } from "../lib/supabase";
 import { inChunks, pageAll, takersOf } from "../lib/paging";
@@ -2200,15 +2201,9 @@ router.post("/progress", requireAuth, async (req: Request, res: Response) => {
       }),
     ]);
     if (upErr) throw upErr;
-    const { data: xpRows } = await sb
-      .from("xp_events")
-      .select("amount,created_at")
-      .eq("user_id", userId)
-      .order("created_at", { ascending: false })
-      .limit(120);
-    const rows = (xpRows ?? []) as { amount: number; created_at: string }[];
-    const xp = rows.reduce((s, r) => s + (r.amount || 0), 0);
-    res.json({ ok: true, xp, streak: calcStreak(rows.map((r) => r.created_at)) });
+    // Same totals as Home (the newest 120 rows used to stand in for them).
+    const xp = await xpSummary(userId);
+    res.json({ ok: true, xp: xp.total, streak: calcStreak(xp.days.map((d) => d.day)) });
   } catch (e) {
     res.status(500).json(dbError(e));
   }
@@ -2488,21 +2483,22 @@ router.get("/stats", requireAuth, async (req: Request, res: Response) => {
   const userId = (req as AuthedRequest).userId as string;
   try {
     const sb = supabaseAdmin();
-    // Three independent reads: run together.
-    const [{ data: xpRows }, { data: progRows }, { data: quizRows }] = await Promise.all([
-      sb.from("xp_events").select("amount,created_at").eq("user_id", userId).order("created_at", { ascending: false }).limit(200),
-      sb.from("topic_progress").select("course").eq("user_id", userId),
-      sb.from("quiz_attempts").select("score,total").eq("user_id", userId).limit(200),
+    // Three independent reads: run together. XP is counted in the database
+    // (the newest 200 rows used to stand in for the total); progress and
+    // quizzes are paged so nothing past 1,000 rows is dropped.
+    const [xp, progRows, quizRows] = await Promise.all([
+      xpSummary(userId),
+      pageAll<{ course: string }>((from, to) => sb.from("topic_progress").select("course").eq("user_id", userId).order("course").order("week").order("topic").order("lecture_no").range(from, to)),
+      pageAll<{ score: number; total: number }>((from, to) => sb.from("quiz_attempts").select("score,total").eq("user_id", userId).order("id").range(from, to)),
     ]);
-    const rows = (xpRows ?? []) as { amount: number; created_at: string }[];
     const counts: Record<string, number> = {};
-    for (const r of ((progRows ?? []) as { course: string }[])) {
+    for (const r of progRows) {
       counts[r.course] = (counts[r.course] || 0) + 1;
     }
-    const qa = ((quizRows ?? []) as { score: number; total: number }[]).filter((r) => r.total > 0);
+    const qa = quizRows.filter((r) => r.total > 0);
     res.json({
-      xp: rows.reduce((s, r) => s + (r.amount || 0), 0),
-      streak: calcStreak(rows.map((r) => r.created_at)),
+      xp: xp.total,
+      streak: calcStreak(xp.days.map((d) => d.day)),
       courses: Object.entries(counts).map(([course, topics]) => ({ course, topics })),
       quizzesTaken: qa.length,
       quizAvg: qa.length ? Math.round((qa.reduce((s, r) => s + r.score / r.total, 0) / qa.length) * 100) : 0,
@@ -2712,17 +2708,17 @@ router.get("/learn/activity", requireAuth, async (req: Request, res: Response) =
   const userId = (req as AuthedRequest).userId as string;
   const days = Math.min(Math.max(Number(req.query.days) || 35, 7), 120);
   try {
-    const since = new Date(Date.now() - days * 86400000).toISOString();
-    const { data } = await supabaseAdmin().from("xp_events").select("amount,created_at").eq("user_id", userId).gt("created_at", since).limit(2000);
-    const rows = (data ?? []) as { amount: number; created_at: string }[];
-    const byDay: Record<string, number> = {};
-    for (const r of rows) byDay[r.created_at.slice(0, 10)] = (byDay[r.created_at.slice(0, 10)] || 0) + (r.amount || 0);
+    // Days are counted in the database. The window shown is `days`; the
+    // streak looks further back (same window as Home), so both agree.
+    const sinceDay = new Date(Date.now() - days * 86400000).toISOString().slice(0, 10);
+    const all = (await xpSummary(userId)).days;
+    const shown = all.filter((d) => d.day > sinceDay);
     // Longest run (same rules as the streak). Any activity counts, including
     // the daily check-in (amount 0), so `active` lists those days. `frozen`:
     // the weekdays a streak freeze covered, for the streak screen.
-    const active = new Set(rows.map((r) => r.created_at.slice(0, 10)));
-    const { streak, frozen } = streakDetail(rows.map((r) => r.created_at));
-    res.json({ days: Object.entries(byDay).map(([date, xp]) => ({ date, xp })), active: [...active].sort(), streak, frozen, longest: Math.max(longestRun(active, days), streak) });
+    const active = new Set(shown.map((d) => d.day));
+    const { streak, frozen } = streakDetail(all.map((d) => d.day));
+    res.json({ days: shown.map((d) => ({ date: d.day, xp: d.xp })), active: [...active].sort(), streak, frozen, longest: Math.max(longestRun(active, days), streak) });
   } catch (e) {
     res.status(500).json(dbError(e));
   }
@@ -2778,57 +2774,6 @@ router.get("/learn/revision", requireAuth, async (req: Request, res: Response) =
   }
 });
 
-// Authed author: impact stats for the author dashboard (topics published,
-// students enrolled, completions and quizzes on own courses).
-// Courses = union of teaching enrollments + authored topic rows.
-router.get("/author/stats", requireAuth, requireAuthor, async (req: Request, res: Response) => {
-  const userId = (req as AuthedRequest).userId as string;
-  try {
-    const sb = supabaseAdmin();
-    const [teaching, authored, mine] = await Promise.all([
-      sb.from("enrollments").select("course").eq("user_id", userId).eq("kind", "teaching"),
-      sb.from("topic_notes").select("course").eq("author_id", userId),
-      sb.from("topic_notes").select("course,week,topic,lecture_no,version").eq("author_id", userId),
-    ]);
-    const courses = [
-      ...new Set([
-        ...(((teaching.data ?? []) as { course: string }[]).map((r) => r.course)),
-        ...(((authored.data ?? []) as { course: string }[]).map((r) => r.course)),
-      ]),
-    ];
-    const rows = ((mine.data ?? []) as { course: string; week: number; topic: number; lecture_no?: number; version: number }[]);
-    const topics = new Set(rows.map((r) => `${r.course}|${r.week}|${r.lecture_no || 1}|${r.topic}`)).size;
-    let students = 0;
-    let completions = 0;
-    let quizzesTaken = 0;
-    let quizAvg = 0;
-    if (courses.length) {
-      const [enr, prog, qa] = await Promise.all([
-        sb.from("enrollments").select("user_id").eq("kind", "taking").in("course", courses).limit(2000),
-        sb.from("topic_progress").select("course").in("course", courses).limit(2000),
-        sb.from("quiz_attempts").select("score,total").in("course", courses).limit(1000),
-      ]);
-      students = new Set((((enr.data ?? []) as { user_id: string }[]).map((r) => r.user_id))).size;
-      completions = ((prog.data ?? []) as unknown[]).length;
-      const attempts = ((qa.data ?? []) as { score: number; total: number }[]).filter((r) => r.total > 0);
-      quizzesTaken = attempts.length;
-      quizAvg = attempts.length
-        ? Math.round((attempts.reduce((s, r) => s + r.score / r.total, 0) / attempts.length) * 100)
-        : 0;
-    }
-    res.json({
-      courses: courses.length,
-      topics,
-      versions: rows.length,
-      students,
-      completions,
-      quizzesTaken,
-      quizAvg,
-    });
-  } catch (e) {
-    res.status(500).json(dbError(e));
-  }
-});
 // Authed: topic versions this user published (author dashboard lists own
 // notes with version numbers + delete).
 router.get("/authored", requireAuth, async (req: Request, res: Response) => {
@@ -3449,27 +3394,27 @@ router.get("/admin/stats", requireAuth, async (req: Request, res: Response) => {
   if (!adminId) return;
   try {
     const sb = supabaseAdmin();
-    const [users, weeks, topics, courses, xp] = await Promise.all([
-      sb.from("profiles").select("id,role", { count: "exact" }),
-      sb.from("weeks").select("course", { count: "exact" }),
+    // Every profile is paged for the role counts and XP is summed in the
+    // database: one request stops at 1,000 rows, so both used to stop growing.
+    const [rows, weeks, topics, courses, xp] = await Promise.all([
+      pageAll<{ id: string; role?: string }>((from, to) => sb.from("profiles").select("id,role").order("id").range(from, to)),
+      sb.from("weeks").select("course", { count: "exact", head: true }),
       sb.from("topic_notes").select("id", { count: "exact", head: true }),
       sb.from("courses").select("code", { count: "exact", head: true }),
-      sb.from("xp_events").select("amount"),
+      xpSummary(null, 1),
     ]);
-    const rows = ((users.data ?? []) as { role?: string }[]);
     const byRole: Record<string, number> = {};
     for (const r of rows) {
       const k = r.role || "unknown";
       byRole[k] = (byRole[k] || 0) + 1;
     }
-    const xpRows = ((xp.data ?? []) as { amount: number }[]);
     res.json({
-      users: users.count ?? rows.length,
+      users: rows.length,
       byRole,
       weeks: weeks.count ?? 0,
       topics: topics.count ?? 0,
       courses: courses.count ?? 0,
-      xpTotal: xpRows.reduce((s, r) => s + (r.amount || 0), 0),
+      xpTotal: xp.total,
     });
   } catch (e) {
     res.status(500).json(dbError(e));
@@ -4479,8 +4424,7 @@ router.post("/xp/left", requireAuth, async (req: Request, res: Response) => {
       const { error } = await sb.from("xp_events").insert({ user_id: userId, amount: -LEAVE_COST, reason: `left_midway:${d.kind}:${cleanCode(d.course) || d.course}:w${d.week}:${d.what}`.slice(0, 200) });
       if (error) throw error;
     }
-    const { data: rows } = await sb.from("xp_events").select("amount").eq("user_id", userId).limit(5000);
-    res.json({ ok: true, xp: ((rows ?? []) as { amount: number }[]).reduce((s, r) => s + (r.amount || 0), 0), charged: LEAVE_COST });
+    res.json({ ok: true, xp: (await xpSummary(userId, 1)).total, charged: LEAVE_COST });
   } catch (e) {
     res.status(500).json(dbError(e));
   }
@@ -4508,10 +4452,8 @@ router.post("/ping", requireAuth, async (req: Request, res: Response) => {
       if (error) throw error;
     }
     // The streak screens (C5/C13/C14) show on the day's first open.
-    const since = new Date(Date.now() - 120 * 86400000).toISOString();
-    const { data: recent } = await sb.from("xp_events").select("created_at").eq("user_id", userId).gt("created_at", since).order("created_at", { ascending: false }).limit(1000);
-    const dates = ((recent ?? []) as { created_at: string }[]).map((r) => r.created_at);
-    res.json({ ok: true, first, streak: calcStreak(dates) });
+    // Same count as Home and the streak screen.
+    res.json({ ok: true, first, streak: calcStreak((await xpSummary(userId)).days.map((d) => d.day)) });
   } catch (e) {
     res.status(500).json(dbError(e));
   }

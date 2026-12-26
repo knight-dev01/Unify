@@ -5,6 +5,27 @@ All notable changes to Unify Learn.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.59.0] - 2026-12-26
+
+### Added
+- Every picture upload shows the picture while it uploads: Studio diagrams (review, diagrams list, note editor and pasted links), past-paper question pictures and profile photos. It's the prepared picture (already cropped and shrunk), so it's exactly what gets saved.
+- Course outline photos show as thumbnails, each marked "Reading…", "Weeks added" or "Nothing new".
+- Send a PDF shows the first page, the page count and the size before it sends.
+
+### Fixed
+- XP, badges and streaks: Home, the streak screen, the daily streak pop-up and finishing a topic now use one count made in the database (migration 0070, `xp_summary`). Before, Home added up only a student's newest 200 XP events, finishing a topic used the newest 120, and other screens stopped at 1,000. Active students saw too little XP, missed badges, and could see a different streak on each screen.
+- Home quiz count and per-course topic counts no longer stop at 200 and 1,000 rows.
+- Admin overview: the user count by role and the platform XP total no longer stop at 1,000 rows.
+- Studio: when part of a long week fails to convert, the "Part of the week is missing" card with **Retry part** is back (v2.58.0 had dropped it, so the missing part could not be retried).
+- Studio page photos (Upload photos and course outline) are prepared the same way as every other picture: rotation fixed, iPhone HEIC photos open, and each page stays under 500 KB.
+
+### Changed
+- Faster pages: the week reader no longer fetches XP it never used on every open and every return to the tab, and Home no longer loads three author panels (`/authored`, `/teaching`, `/author/stats`) whose results it no longer shows.
+
+### Removed
+- Replaced code: the old Studio check screens (Check what we found, Diagrams needed, Ready to publish) left over from before the v2.58.0 review flow; the old author dashboard pieces on Home; unused components, helpers and about 60 unused imports; five unused files.
+- API: the legacy `/api/render`, `/api/sample`, `/api/save`, `/api/notes`, `/api/upload` and `/api/models` routes (no caller since the web Studio replaced the old playground), the old HTML note renderer, the server's local `uploads/` and `storage/` folders, `multer`, and `/v1/author/stats`.
+
 ## [2.58.2] - 2026-12-25
 
 ### Fixed

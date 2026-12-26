@@ -7,12 +7,10 @@ import Drop from '../components/Drop';
 import { ClassesSkeleton } from '../components/Skeletons';
 import ErrorState from '../components/ErrorState';
 import { BoxBoy } from '../components/redesign/brand';
-import Flash from '../components/Flash';
 import ConfirmModal from '../components/ConfirmModal';
 import { supabaseBrowser } from '../lib/supabase';
 import { api, type ClassSlot, type Material, type RosterStudent } from '../lib/api';
 import { describeError, errorToast } from '../lib/errors';
-import Loading from '../components/Loading';
 
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
@@ -30,9 +28,8 @@ export default function MyClassesRoute() {
   const [roster, setRoster] = useState<RosterStudent[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [error, setErrorState] = useState('');
-  // Toast mirror: every failure surfaces globally AND stays readable inline.
-  const setError = (m: string) => { setErrorState(m); if (m) toastError(m); };
+  // Failures show as a toast.
+  const setError = (m: string) => { if (m) toastError(m); };
   const [day, setDay] = useState(1);
   const [start, setStart] = useState('10:00');
   const [end, setEnd] = useState('12:00');

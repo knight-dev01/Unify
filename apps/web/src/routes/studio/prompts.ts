@@ -66,8 +66,6 @@ Week N: title
 - subtopic, subtopic, subtopic
 Keep the lecturer’s words. If a week is missing or unclear, write “Week N: unclear”.`;
 
-export const PAST_PAPER_PROMPT = `Copy every question exactly, with its part letters and marks. Mark where a diagram appears as [DIAGRAM: what it shows].`;
-
 /** The image-tool prompt from "How every diagram looks" (Part 7). */
 export function diagramImagePrompt(kind: string, keyPart: string, labels: string, layout: string): string {
   return `Draw a clean, flat 2D engineering ${kind || '[type]'} on a white background. Lines #0A0A0A 2px. Highlight ${keyPart || '[the key part]'} in #4ADE80. Labels in a simple sans-serif, 13px, with units. Standard IEC symbols. No 3D, no gradients, no shadows, no decoration. Exactly these labels: ${labels || '[labels]'}. Layout: ${layout || '[description]'}.`;

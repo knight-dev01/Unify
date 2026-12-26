@@ -100,9 +100,11 @@ export default function LecturerWelcomeRoute() {
   const uploadPhoto = async (file: File | null) => {
     if (!file) return;
     setBusy(true);
+    const before = photo;
     try {
-      setPhoto(await saveProfilePhoto(file));
-    } catch (e) { errorToast(e, 'upload that photo'); }
+      // The prepared photo shows in the circle while it uploads.
+      setPhoto(await saveProfilePhoto(file, setPhoto));
+    } catch (e) { setPhoto(before); errorToast(e, 'upload that photo'); }
     finally { setBusy(false); }
   };
 

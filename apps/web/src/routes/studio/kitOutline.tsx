@@ -26,6 +26,8 @@ export default function KitOutlineRoute() {
   const [noteWeeks, setNoteWeeks] = useState<Set<number>>(new Set());
   const [saving, setSaving] = useState(false);
   const [reading, setReading] = useState(false);
+  // Each photo added, as the prepared page that is sent, and what it gave.
+  const [shots, setShots] = useState<{ src: string; state: 'reading' | 'found' | 'nothing' }[]>([]);
   const [error, setErrorState] = useState('');
   const setError = (m: string) => { setErrorState(m); if (m) toastError(m); };
   const photoInput = useRef<HTMLInputElement>(null);
@@ -103,19 +105,25 @@ export default function KitOutlineRoute() {
     try {
       for (const f of Array.from(files).slice(0, 6)) {
         const img = await pageToJpeg(f);
+        const src = `data:${img.mime};base64,${img.data}`;
+        setShots((s) => [...s, { src, state: 'reading' }]);
+        const mark = (state: 'found' | 'nothing') => setShots((s) => s.map((x) => (x.src === src ? { ...x, state } : x)));
         const res = await api.transcribePhotos([img]);
-        if (res.readable === false || !res.text?.trim()) continue;
+        if (res.readable === false || !res.text?.trim()) { mark('nothing'); continue; }
         const byWeek = new Map(weeksRef.current.map((w) => [w.week, w]));
+        const before = found;
         for (const r of parseOutlineWeeks(res.text)) {
           const cur = byWeek.get(r.week);
           if (!cur || !cur.title.trim()) { byWeek.set(r.week, r); found++; }
         }
+        mark(found > before ? 'found' : 'nothing');
         const next = [...byWeek.values()].sort((a, b) => a.week - b.week);
         weeksRef.current = next;
         setWeeks(next);
       }
       if (!found) setError('No new weeks found in that photo. Try a clearer photo, or type the weeks in.');
     } catch (e) {
+      setShots((s) => s.map((x) => (x.state === 'reading' ? { ...x, state: 'nothing' } : x)));
       setError(describeError(e, 'read that photo'));
     } finally {
       setReading(false);
@@ -274,6 +282,16 @@ export default function KitOutlineRoute() {
                 <button type="button" className="kit-chip" onClick={() => addEmpty(missing)}>Type week{missing.length === 1 ? '' : 's'} {weekRange(missing)}</button>
               </div>
               <input ref={photoInput} type="file" accept="image/*" multiple hidden onChange={(e) => void addPhotos(e.target.files)} />
+            </div>
+          )}
+          {shots.length > 0 && (
+            <div className="kit-chiprow" aria-label="Photos added">
+              {shots.map((p, i) => (
+                <figure key={i} style={{ margin: 0, width: 72, textAlign: 'center' }}>
+                  <img src={p.src} alt={`Photo ${i + 1}`} style={{ width: 72, height: 96, objectFit: 'cover', borderRadius: 8, border: '1px solid var(--border)', opacity: p.state === 'reading' ? 0.6 : 1 }} />
+                  <figcaption style={{ fontSize: 12, lineHeight: '16px', color: p.state === 'found' ? 'var(--u-good)' : 'var(--text2)', marginTop: 2 }}>{p.state === 'reading' ? 'Reading…' : p.state === 'found' ? 'Weeks added' : 'Nothing new'}</figcaption>
+                </figure>
+              ))}
             </div>
           )}
           <button type="button" className="kit-btn" disabled={saving || reading} onClick={publish}>{saving ? 'Publishing…' : 'Publish outline'}</button>

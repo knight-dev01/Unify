@@ -3,14 +3,12 @@ import { toastError } from '../lib/toast';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ROUTES } from '../lib/routes';
-import { Shield, Trash2, PenTool, BookOpen, ChevronDown, ChevronRight, BarChart3, UserCheck, Users, LibraryBig, Cpu, Building2, CalendarDays, Megaphone, AlertTriangle, Scale, LayoutGrid, GraduationCap, Menu, X } from 'lucide-react';
+import { Shield, Trash2, PenTool, ChevronDown, ChevronRight, X } from 'lucide-react';
 import { supabaseBrowser } from '../lib/supabase';
 import { api, type AdminUser } from '../lib/api';
-import Loading from '../components/Loading';
 import Flash from '../components/Flash';
 import ConfirmModal from '../components/ConfirmModal';
 import { Bars, Donut, Spark } from '../components/Charts';
-import BackButton from '../components/BackButton';
 import Drop from '../components/Drop';
 import { describeError } from '../lib/errors';
 import { withOverCapReason } from '../lib/overCap';
@@ -45,9 +43,8 @@ function Module({ id, openId, children }: { id: string; openId: string; children
 export default function AdminRoute() {
   const navigate = useNavigate();
   const [loading, setLoading] = useState(true);
-  const [error, setErrorState] = useState('');
-  // Toast mirror: every failure surfaces globally AND stays readable inline.
-  const setError = (m: string) => { setErrorState(m); if (m) toastError(m); };
+  // Failures show as a toast.
+  const setError = (m: string) => { if (m) toastError(m); };
   const [success, setSuccess] = useState('');
   const [stats, setStats] = useState<Stats | null>(null);
   const [users, setUsers] = useState<AdminUser[]>([]);

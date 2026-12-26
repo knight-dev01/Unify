@@ -12,7 +12,9 @@ export const DIAGRAM_ASPECT = 16 / 9;
 export const DIAGRAM_WIDTH = 1280;
 // Author diagram upload (BUG-003): image file -> Supabase Storage public
 // URL, stored as the diagram block's imageRef. Validated client-side.
-export async function uploadDiagram(file: File, course: string, week: number): Promise<{ url?: string; error?: string }> {
+// onPreview gets the prepared picture (already cropped and shrunk, exactly
+// what is saved) as soon as it is ready, so it shows while it uploads.
+export async function uploadDiagram(file: File, course: string, week: number, onPreview?: (dataUrl: string) => void): Promise<{ url?: string; error?: string }> {
   if (file.type && !file.type.startsWith('image/')) return { error: 'Only image files (PNG/JPG/SVG) can be uploaded.' };
   if (file.size > MAX_BYTES) return { error: 'Image must be under 20 MB.' };
   let blob: Blob;
@@ -22,6 +24,7 @@ export async function uploadDiagram(file: File, course: string, week: number): P
   } catch {
     return { error: "Couldn't open that file as a picture. Try a PNG or JPG." };
   }
+  onPreview?.(dataUrl);
   // Straight to Storage first (no load on the API). Storage only lets in
   // profiles it counts as authors (migration 0033), which is narrower than who
   // can open the Studio, so a refusal goes through the API instead.
@@ -62,7 +65,7 @@ export function isOwnDiagram(url: string | null | undefined): boolean {
 // or refuse other sites, so a note that kept the link showed a broken picture
 // once published. The picture is fetched now and saved as our own copy, the
 // same way (and the same 16:9 shape) as an upload.
-export async function uploadDiagramFromUrl(raw: string, course: string, week: number): Promise<{ url?: string; error?: string }> {
+export async function uploadDiagramFromUrl(raw: string, course: string, week: number, onPreview?: (dataUrl: string) => void): Promise<{ url?: string; error?: string }> {
   const url = raw.trim();
   if (isOwnDiagram(url)) return { url };
   let blob: Blob | undefined;
@@ -85,7 +88,7 @@ export async function uploadDiagramFromUrl(raw: string, course: string, week: nu
       return 'linked-diagram';
     }
   })();
-  return uploadDiagram(new File([blob], name, { type: blob.type || 'image/png' }), course, week);
+  return uploadDiagram(new File([blob], name, { type: blob.type || 'image/png' }), course, week, onPreview);
 }
 
 // Profile pictures, the same way as diagrams: straight from the browser to

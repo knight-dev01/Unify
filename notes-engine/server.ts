@@ -1,13 +1,11 @@
 // @ts-nocheck — legacy JS-style server; new app code lives in typed src/ modules.
 const express = require("express");
 const cors = require("cors");
-const multer = require("multer");
 const fs = require("fs");
 const path = require("path");
 require("dotenv").config();
 
 const { validateUnifyNote } = require("./src/schema");
-const { renderUnifyNote } = require("./src/renderer");
 const { requestLogger, logger } = require("./src/middleware/logger");
 
 // Sentry (free tier): crash + 500 visibility. Env-gated — no SENTRY_DSN,
@@ -49,30 +47,10 @@ app.use(express.json({ limit: "12mb" }));
     next();
   });
 }
-// NOTE: the legacy public/ playground was removed; authoring lives in the
-// web Studio now. /uploads stays (authored figure images).
-app.use("/uploads", express.static("uploads"));
 app.use(requestLogger);
 const { metricsMiddleware, startSampling } = require("./src/lib/metrics");
 const alerts = require("./src/lib/alert");
 app.use(metricsMiddleware);
-
-// Storage directories
-const STORAGE_DIR = path.join(__dirname, "storage/notes");
-const UPLOADS_DIR = path.join(__dirname, "uploads");
-if (!fs.existsSync(STORAGE_DIR)) fs.mkdirSync(STORAGE_DIR, { recursive: true });
-if (!fs.existsSync(UPLOADS_DIR)) fs.mkdirSync(UPLOADS_DIR, { recursive: true });
-
-// Multer storage for uploaded figure images
-const uploadStorage = multer.diskStorage({
-  destination: (req, file, cb) => cb(null, UPLOADS_DIR),
-  filename: (req, file, cb) => {
-    const ext = path.extname(file.originalname);
-    const basename = path.basename(file.originalname, ext).replace(/[^a-z0-9_-]/gi, "_");
-    cb(null, `${basename}_${Date.now()}${ext}`);
-  }
-});
-const upload = multer({ storage: uploadStorage });
 
 // Load system prompt rules files safely
 // dist/ copy first (production), then the repo's docs/ folder (local dev,
@@ -288,16 +266,12 @@ const studioTabs = require("./src/routes/studio");
 app.use("/v1", studioTabs.default || studioTabs);
 
 // Authoring guard: lecturers/contributors only (students get 403).
-// convert costs Claude money; save/upload cost disk. validate/render/sample
-// stay public (pure functions, no secrets, no side effects).
+// convert costs AI money. format/validate stay public (pure functions, no
+// secrets, no side effects).
 const { requireAuth } = require("./src/middleware/requireAuth");
 const { requireAuthor } = require("./src/middleware/requireAuthor");
-const authorWriteLimit = require("express-rate-limit")({ windowMs: 60 * 60 * 1000, max: 60, standardHeaders: true, legacyHeaders: false });
 const convertLimit = require("express-rate-limit")({ windowMs: 60 * 60 * 1000, max: 30, standardHeaders: true, legacyHeaders: false });
 app.use("/api/convert", requireAuth, requireAuthor, convertLimit);
-app.use("/api/save", requireAuth, requireAuthor, authorWriteLimit);
-app.use("/api/upload", requireAuth, requireAuthor, authorWriteLimit);
-app.use("/api/notes", requireAuth, requireAuthor);
 
 // Studio helpers (v2.55): rewrite one question, and read page photos into text.
 // Author-only, on the same hourly AI budget as /api/convert. Both return plain
@@ -477,47 +451,10 @@ Reply with JSON only: {"text":"...","readable":true,"reason":""}`;
   }
 });
 
-// Author-only: live Gemini models supporting generateContent (picker/debug).
-app.get("/api/models", requireAuth, requireAuthor, async (req, res) => {
-  try {
-    const { listLiveModels } = require("./src/lib/ai");
-    const provider = (process.env.AI_PROVIDER || "gemini").toLowerCase();
-    if (provider !== "gemini") {
-      return res.json({
-        provider,
-        default: process.env.CLAUDE_MODEL || "claude-3-7-sonnet-20250219",
-        models: [],
-      });
-    }
-    const apiKey = process.env.GEMINI_API_KEY || "";
-    if (!apiKey) return res.status(400).json({ error: "Set GEMINI_API_KEY first." });
-    if (req.query.refresh) {
-      const { syncModelsOnce } = require("./src/lib/ai");
-      await syncModelsOnce();
-    }
-    const models = await listLiveModels(apiKey);
-    res.json({ provider, default: process.env.GEMINI_MODEL || "gemini-3.6-flash", models });
-  } catch (err) {
-    res.status(500).json({ error: "Failed to list models", message: err.message });
-  }
-});
-
-// API Routes
-
-// 1. Get preloaded hand-authored sample note
-app.get("/api/sample", (req, res) => {
-  const samplePath = path.join(__dirname, "samples/hand_authored_note.json");
-  if (fs.existsSync(samplePath)) {
-    const data = JSON.parse(fs.readFileSync(samplePath, "utf-8"));
-    return res.json(data);
-  }
-  res.status(404).json({ error: "Sample note not found." });
-});
-
-// 1b. Copy-paste prompt pack for EXTERNAL AI (lecturer's own ChatGPT /
+// Copy-paste prompt pack for EXTERNAL AI (lecturer's own ChatGPT /
 // Claude / Gemini app). Same schema + hard rules as the built-in converter,
 // so pasted-back JSON imports identically while spending zero server AI
-// tokens. Public like /api/sample (no secrets, no side effects).
+// tokens. Public (no secrets, no side effects).
 const FORMAT_PACK = `You turn messy lecture notes into Unify study JSON.
 
 HOW TO USE
@@ -604,73 +541,13 @@ app.get("/api/format", (req, res) => {
   res.json({ prompt: FORMAT_PACK });
 });
 
-// 2. Validate JSON note
+// Validate JSON note
 app.post("/api/validate", (req, res) => {
   const result = validateUnifyNote(req.body);
   res.json(result);
 });
 
-// 3. Render JSON note to HTML
-app.post("/api/render", (req, res) => {
-  try {
-    const validation = validateUnifyNote(req.body);
-    if (!validation.valid) {
-      return res.status(400).json({ error: "Schema Validation Failed", details: validation.errors });
-    }
-    const html = renderUnifyNote(req.body);
-    res.type("text/html").send(html);
-  } catch (err) {
-    res.status(500).json({ error: "Rendering Error", message: err.message });
-  }
-});
-
-// 4. Image Upload Route
-app.post("/api/upload", upload.single("figureImage"), (req, res) => {
-  if (!req.file) {
-    return res.status(400).json({ error: "No image file uploaded." });
-  }
-  const fileUrl = `/uploads/${req.file.filename}`;
-  res.json({
-    id: req.body.figureId || req.file.filename,
-    url: fileUrl,
-    filename: req.file.filename
-  });
-});
-
-// 5. Save Note Route
-app.post("/api/save", (req, res) => {
-  try {
-    const note = req.body;
-    const filename = `${(note.course || "NOTE").toLowerCase().replace(/[^a-z0-9]/gi, "_")}_week${note.week || 1}_${Date.now()}.json`;
-    const filePath = path.join(STORAGE_DIR, filename);
-    fs.writeFileSync(filePath, JSON.stringify(note, null, 2), "utf-8");
-    res.json({ success: true, filename, path: filePath });
-  } catch (err) {
-    res.status(500).json({ error: "Failed to save note", message: err.message });
-  }
-});
-
-// 6. List Saved Notes
-app.get("/api/notes", (req, res) => {
-  try {
-    const files = fs.readdirSync(STORAGE_DIR).filter(f => f.endsWith(".json"));
-    const notes = files.map(f => {
-      const content = JSON.parse(fs.readFileSync(path.join(STORAGE_DIR, f), "utf-8"));
-      return {
-        filename: f,
-        course: content.course,
-        week: content.week,
-        title: content.title,
-        updatedAt: fs.statSync(path.join(STORAGE_DIR, f)).mtime
-      };
-    });
-    res.json(notes);
-  } catch (err) {
-    res.status(500).json({ error: "Failed to list notes", message: err.message });
-  }
-});
-
-// 7. Claude API Conversion Endpoint
+// AI conversion endpoint
 app.post("/api/convert", async (req, res) => {
   const headerKey = req.headers["x-api-key"];
 

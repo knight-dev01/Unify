@@ -2,7 +2,7 @@ import { ReaderSkeleton } from '../../components/Skeletons';
 import { useEffect, useRef, useState } from 'react';
 import { markCourseSeen } from '../../lib/courseSeen';
 import { Link, useParams, useNavigate, Navigate, useSearchParams } from 'react-router-dom';
-import { ChevronLeft, ChevronRight, Check, Download, ArrowUp, Share2, Lock, Flag, Clock, BadgeCheck } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Check, Download, ArrowUp, Share2, Flag, Clock, BadgeCheck } from 'lucide-react';
 import ReportSheet from '../../components/ReportSheet';
 import { api, type TopicMeta } from '../../lib/api';
 import { log } from '../../lib/log';
@@ -12,14 +12,12 @@ import { MathPlain } from '../../components/MathText';
 import EoqQuiz from '../../components/EoqQuiz';
 import { ReadAloud } from '../../components/ReadAloud';
 import { ShareModal } from '../../components/ShareModal';
-import { XP_GATES, meetsXpGate } from '../../lib/xp';
 import { goBack } from '../../lib/navHistory';
 import PracticeGames from '../../components/PracticeGames';
 import { saveWeekOffline, isWeekSaved } from '../../lib/offline';
 import { useProgress } from '../../hooks/useProgress';
 import { BoxBoy } from '../../components/redesign/brand';
 import ErrorState from '../../components/ErrorState';
-import Loading from '../../components/Loading';
 import { useNotesQuit } from '../../lib/notesQuit';
 
 export default function LearnPage() {
@@ -66,39 +64,6 @@ export default function LearnPage() {
     const c = Number(new URLSearchParams(window.location.search).get('c')) || 1;
     return Math.min(Math.max(c, 1), 3);
   });
-  // Lifetime XP drives XP-gated perks (PDF unlocks at 300 XP). Null =
-  // unknown (never 0-by-default — a failed fetch must not fake-lock).
-  // Retries + refocus refetch keep it truthful; XP only grows.
-  const [myXp, setMyXp] = useState<number | null>(null);
-  // Focus + zoom are retained per device (localStorage stores) — switching
-  // notes keeps both exactly as the reader left them. The layout only
-  // hides the chrome bars on reader routes, so neither ever leaks onto
-  // dashboard/studio/etc.
-  useEffect(() => {
-    let cancelled = false;
-    let tries = 0;
-    const load = () => {
-      api
-        .stats()
-        .then((s) => {
-          if (!cancelled) setMyXp(s.xp || 0);
-        })
-        .catch(() => {
-          tries += 1;
-          if (!cancelled && tries < 4) window.setTimeout(() => !cancelled && load(), 2500 * tries);
-        });
-    };
-    load();
-    const onFocus = () => {
-      tries = 0;
-      load();
-    };
-    window.addEventListener('focus', onFocus);
-    return () => {
-      cancelled = true;
-      window.removeEventListener('focus', onFocus);
-    };
-  }, []);
   // Next / a topic tab / return-to-top land on the topic head: the Topic 1 ·
   // Topic 2 tabs with the topic's title right under them (not the week's big
   // hero above). With a single topic there are no tabs: the topic itself.

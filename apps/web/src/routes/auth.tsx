@@ -37,7 +37,6 @@ function GoogleG() {
 export default function AuthRoute() {
   const navigate = useNavigate();
   const sb = supabaseBrowser();
-  const [showSplash, setShowSplash] = useState(true);
   // "Welcome back, Tunde": the first name of the last person who signed in on this device.
   const [lastName, setLastName] = useState(lastSignedInName);
   const [joinAs, setJoinAs] = useState<JoinRole | null>(() => getJoinIntent());
@@ -346,7 +345,7 @@ export default function AuthRoute() {
 
   return (
     <>
-      <BoxBoySplash onDone={() => setShowSplash(false)} />
+      <BoxBoySplash />
       <div className="auth-page">
       <style>{`.auth-page{min-height:100vh;background-color:var(--u-page)}.auth-side{display:none}.auth-card{maxWidth:480px;margin:0 auto}@media(min-width:900px){.auth-page{display:flex;flex-direction:row;background-color:var(--surface2)}.auth-side{display:flex;flex:1;flex-direction:column;justify-content:center;gap:18px;background:#0a0a0a;background-image:radial-gradient(circle at 85% 15%,color-mix(in srgb,var(--u-green) 14%,transparent),transparent 45%),radial-gradient(circle at 10% 90%,rgba(16,185,129,.1),transparent 40%);color:#f5f4f0;padding:64px;min-height:100vh}.auth-main{flex:1.2;display:flex;align-items:center;justify-content:center;padding:48px 32px;background-color:var(--u-page)}.auth-card{width:100%;max-width:440px;background:var(--surface);border:1px solid var(--border);border-radius:20px;padding:32px;box-shadow:0 12px 32px rgba(6,95,70,.12);margin:0}.auth-hero-mobile{border-radius:16px !important}.auth-tagline-m{display:none}}`}</style>
       <aside className="auth-side african-dark">
