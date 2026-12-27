@@ -29,7 +29,7 @@
 
 /* Clue card */
 .g-clue { background: var(--u-card); border: 2px solid var(--u-border); border-radius: 18px; box-shadow: 0 4px 0 var(--g-edge); padding: 12px 14px; }
-.g-clue-tag { font-size: 11px; font-weight: 900; letter-spacing: 1px; text-transform: uppercase; color: var(--u-good); }
+.g-clue-tag { font-size: max(11px, calc(10px / var(--ui-scale, 1))); font-weight: 900; letter-spacing: 1px; text-transform: uppercase; color: var(--u-good); }
 .g-clue-text { font-size: 15px; margin-top: 3px; line-height: 1.45; }
 .g-clue--dark { background: var(--u-black); color: #f5f4f0; border-color: var(--u-black); box-shadow: 0 4px 0 #2e2e2e; min-height: 70px; }
 .g-clue--dark .g-clue-tag { color: var(--u-green); }
@@ -197,7 +197,7 @@
   font-size: 12px; font-weight: 700; transition: transform .08s, box-shadow .08s; -webkit-tap-highlight-color: transparent;
 }
 .g-time-opt b { font-family: var(--fd); font-size: 24px; font-weight: 900; line-height: 1; }
-.g-time-opt span { font-size: 10px; font-weight: 900; letter-spacing: .5px; text-transform: uppercase; color: var(--u-good); }
+.g-time-opt span { font-size: max(10px, calc(10px / var(--ui-scale, 1))); font-weight: 900; letter-spacing: .5px; text-transform: uppercase; color: var(--u-good); }
 .g-time-opt.on { border-color: var(--g-green-edge); background: var(--g-soft); box-shadow: 0 4px 0 var(--g-green-edge); }
 .g-time-opt:active { transform: translateY(4px); box-shadow: none; }
 

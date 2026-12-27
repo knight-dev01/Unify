@@ -5,6 +5,22 @@ All notable changes to Unify Learn.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.61.1] - 2026-12-27
+
+Fixes from the live check of 2.61.0 at 360px wide.
+
+### Fixed
+- No text shows below 10px after the small-phone shrink. Before, these came out at 8.75–9.6px on a 360px phone:
+  - bottom bar labels
+  - the week kicker ("CVE 214 · Week 10 of 12")
+  - Studio and review labels
+  - the "Edit" chips
+  - small notes on Me
+  Every 9–11px size, in the stylesheets and in the screens, keeps its own size but never shows below 10px.
+- Note text on the notes pages is Inter Medium in the handoff's grey, at 1.5 line height. Before, plain paragraphs missed the style and showed in black at a tighter line height.
+- Typed-answer boxes in the Section check are 35px tall on a 360px phone, the same height as the Check button (they were 38.5px).
+- A course with every week live says "All weeks written" instead of "Write Week 13", and its card opens Studio without picking a week past the semester.
+
 ## [2.61.0] - 2026-12-27
 
 Fixes from the contributor app bug handoff (26 Dec 2026).

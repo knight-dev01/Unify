@@ -136,16 +136,18 @@ function Hero({ profile, firstName, courses, weeksLive }: { profile: Profile; fi
 // rows line up across the two cards in a row (subgrid on the cards' grid).
 function CourseCard({ c, meta, next, semesterWeeks }: { c: ContribCourse; meta?: CourseMeta; next?: Next; semesterWeeks: number }) {
   const live = c.weeksLive || 0;
-  const total = courseTotalWeeks(semesterWeeks, live, next?.next ? next.next - 1 : 0);
+  const total = courseTotalWeeks(semesterWeeks, live);
+  // Past the last week (every week written) there is nothing to write: no "Write Week 13".
+  const nextWeek = next?.next && next.next <= total ? next.next : 0;
   const lead = meta?.staff?.[0];
   const pic = lead ? resolvePicture({ avatar_url: lead.avatar, box_boy_persona: lead.persona }) : null;
   const to = c.assigned
-    ? `/studio?course=${encodeURIComponent(c.course)}${next?.next ? `&week=${next.next}` : ''}`
+    ? `/studio?course=${encodeURIComponent(c.course)}${nextWeek ? `&week=${nextWeek}` : ''}`
     : `/courses/${encodeURIComponent(c.course)}?preview=1`;
   return (
     <Link
       to={to}
-      aria-label={c.assigned && next?.next ? `${c.course}: write week ${next.next} in Studio` : c.assigned ? `${c.course}: open in Studio` : c.course}
+      aria-label={c.assigned && nextWeek ? `${c.course}: write week ${nextWeek} in Studio` : c.assigned ? `${c.course}: open in Studio` : c.course}
       style={{ ...card, minWidth: 0, padding: 12, display: 'grid', gridRow: 'span 5', gridTemplateRows: 'subgrid', rowGap: 12, alignContent: 'start', textDecoration: 'none', color: 'var(--text)' }}
     >
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, minWidth: 0 }}>
@@ -171,15 +173,15 @@ function CourseCard({ c, meta, next, semesterWeeks }: { c: ContribCourse; meta?:
         <div style={{ height: 8, width: `${Math.max(live > 0 ? 9 : 0, Math.min(100, (live / total) * 100))}%`, borderRadius: 4, background: 'var(--u-green)' }} />
       </div>
       <div style={{ alignSelf: 'end', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', fontSize: 12, lineHeight: '16px' }}>
-        {c.assigned && next?.next ? (
+        {c.assigned && nextWeek ? (
           <span style={{ fontWeight: 800, color: 'var(--u-gold)' }}>
-            Write Week {next.next}
+            Write Week {nextWeek}
           </span>
         ) : (
-          <span style={{ fontWeight: 800, color: 'var(--u-good)' }}>{next && !next.next ? 'All weeks written' : ''}</span>
+          <span style={{ fontWeight: 800, color: 'var(--u-good)' }}>{next && !nextWeek ? 'All weeks written' : ''}</span>
         )}
-        {c.assigned && next?.next != null && (
-          <span style={{ fontWeight: 600, color: 'var(--text2)' }}>{next.material ? 'Materials in' : 'Waiting'}</span>
+        {c.assigned && nextWeek > 0 && (
+          <span style={{ fontWeight: 600, color: 'var(--text2)' }}>{next?.material ? 'Materials in' : 'Waiting'}</span>
         )}
       </div>
     </Link>

@@ -90,7 +90,7 @@ html[data-rail="1"] .nb-undo { bottom: 72px; }
 /* ---------- Studio Review: tap any block to edit it ---------- */
 .tap-edit { position: relative; cursor: pointer; border-radius: 10px; outline: 1.5px dashed transparent; outline-offset: 3px; transition: outline-color .15s; }
 .tap-edit:hover, .tap-edit:focus-visible { outline-color: var(--u-good); }
-.tap-edit-pen { position: absolute; top: 4px; right: 4px; display: inline-flex; gap: 3px; align-items: center; padding: 2px 8px; border-radius: 9999px; background: var(--surface); border: 1px solid var(--border); font-size: 11px; font-weight: 800; color: var(--u-good); opacity: .85; pointer-events: none; }
+.tap-edit-pen { position: absolute; top: 4px; right: 4px; display: inline-flex; gap: 3px; align-items: center; padding: 2px 8px; border-radius: 9999px; background: var(--surface); border: 1px solid var(--border); font-size: max(11px, calc(10px / var(--ui-scale, 1))); font-weight: 800; color: var(--u-good); opacity: .85; pointer-events: none; }
 .studio-sheet-layer { position: fixed; inset: 0; z-index: 80; background: rgba(10,10,10,.45); display: flex; align-items: flex-end; justify-content: center; }
 .studio-sheet { width: 100%; max-width: 560px; max-height: calc(88vh / var(--ui-scale, 1)); overflow-y: auto; background: var(--bg, #f5f4f0); border-radius: 20px 20px 0 0; padding: 14px 16px calc(20px + env(safe-area-inset-bottom)); animation: rise-in var(--dur-3, .24s) var(--ease-out, ease-out) backwards; }
 @keyframes studio-spin { to { transform: rotate(360deg); } }

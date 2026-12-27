@@ -73,7 +73,7 @@
 
 /* Section labels and option cards */
 .sh-h2 { font-size: 16px; line-height: 24px; font-weight: 800; margin: 0; color: var(--text); }
-.sh-kicker { font-size: 11px; line-height: 14px; font-weight: 700; letter-spacing: 1px; color: var(--u-good-2); text-transform: uppercase; }
+.sh-kicker { font-size: max(11px, calc(10px / var(--ui-scale, 1))); line-height: 14px; font-weight: 700; letter-spacing: 1px; color: var(--u-good-2); text-transform: uppercase; }
 .sh-option {
   display: flex;
   align-items: center;
@@ -119,7 +119,7 @@
 }
 .sh-link:disabled { opacity: 0.5; cursor: default; }
 .sh-note { font-size: 12px; line-height: 1.45; color: var(--text3); text-align: left; }
-.sh-card .sh-chip { font-size: 11px; line-height: 1.45; padding: 4px 12px; }
+.sh-card .sh-chip { font-size: max(11px, calc(10px / var(--ui-scale, 1))); line-height: 1.45; padding: 4px 12px; }
 .sh-empty { font-size: 13px; line-height: 1.45; color: var(--text2); }
 
 /* Buttons */
@@ -223,7 +223,7 @@
 .sh-page { position: relative; border-radius: 14px; background: var(--u-card-2); padding: 8px; display: flex; flex-direction: column; gap: 6px; height: 140px; box-sizing: border-box; touch-action: none; user-select: none; }
 .sh-page.is-bad { box-shadow: inset 0 0 0 1.5px var(--u-red); }
 .sh-page img { width: 100%; flex: 1; min-height: 0; object-fit: cover; display: block; border-radius: 8px; background: var(--surface); }
-.sh-page-label { align-self: flex-start; font-size: 11px; font-weight: 800; padding: 3px 8px; border-radius: 999px; background: var(--surface); color: var(--text2); border: none; font-family: inherit; line-height: 13px; white-space: nowrap; }
+.sh-page-label { align-self: flex-start; font-size: max(11px, calc(10px / var(--ui-scale, 1))); font-weight: 800; padding: 3px 8px; border-radius: 999px; background: var(--surface); color: var(--text2); border: none; font-family: inherit; line-height: 13px; white-space: nowrap; }
 .sh-page-label.ok { background: var(--u-good-tint); color: var(--u-good-2); }
 .sh-page-label.bad { background: var(--u-bad-tint); color: var(--u-red); cursor: pointer; }
 .sh-page.is-drag { opacity: 0.5; }
