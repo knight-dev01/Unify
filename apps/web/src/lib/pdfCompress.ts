@@ -52,4 +52,27 @@ export async function compressPdf(file: File, onProgress?: (done: number, total:
   return { file: new File([blob], name, { type: 'application/pdf' }), before, after: blob.size, compressed: true, pages };
 }
 
+/** A small picture of page 1 and the page count, so the lecturer sees what they picked. */
+export async function pdfPreview(file: File, width = 240): Promise<{ src: string; pages: number }> {
+  const [pdfjs, workerUrl] = await Promise.all([import('pdfjs-dist'), import('pdfjs-dist/build/pdf.worker.min.mjs?url')]);
+  pdfjs.GlobalWorkerOptions.workerSrc = (workerUrl as { default: string }).default;
+  const doc = await pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
+  try {
+    const page = await doc.getPage(1);
+    const base = page.getViewport({ scale: 1 });
+    const view = page.getViewport({ scale: width / base.width });
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.ceil(view.width);
+    canvas.height = Math.ceil(view.height);
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('no canvas');
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    await page.render({ canvasContext: ctx, viewport: view }).promise;
+    return { src: canvas.toDataURL('image/jpeg', 0.8), pages: doc.numPages };
+  } finally {
+    void doc.destroy();
+  }
+}
+
 export const sizeText = (bytes: number) => (bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`);

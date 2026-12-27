@@ -54,6 +54,8 @@ export default function KitPaperRoute() {
   const [showAll, setShowAll] = useState(false);
   const [editing, setEditing] = useState<number | null>(null);
   const [uploading, setUploading] = useState<number | null>(null);
+  // The prepared picture, shown on its question while it uploads.
+  const [preview, setPreview] = useState<string | null>(null);
   const [makePack, setMakePack] = useState(true);
   const [outlineWeeks, setOutlineWeeks] = useState<KitWeek[]>([]);
   const [pack, setPack] = useState<KitPack | null>(null);
@@ -113,11 +115,12 @@ export default function KitPaperRoute() {
     if (!file || i === null) return;
     setUploading(i);
     try {
-      const r = await uploadDiagram(file, course, questions[i]?.week || 0);
+      const r = await uploadDiagram(file, course, questions[i]?.week || 0, setPreview);
       if (r.url) setQ(i, { diagramUrl: r.url, diagramNeeded: true });
       else setError(r.error || 'That picture did not upload. Try again.');
     } finally {
       setUploading(null);
+      setPreview(null);
       if (picInput.current) picInput.current.value = '';
     }
   };
@@ -306,7 +309,7 @@ export default function KitPaperRoute() {
               ) : (
                 <>
                   <p className="kit-qtext">{q.text}</p>
-                  {q.diagramUrl && <img className="kit-qimg" src={q.diagramUrl} alt={`Diagram for question ${i + 1}`} />}
+                  {uploading === i && preview ? <img className="kit-qimg" src={preview} alt="Uploading this picture" style={{ opacity: 0.6 }} /> : q.diagramUrl && <img className="kit-qimg" src={q.diagramUrl} alt={`Diagram for question ${i + 1}`} />}
                   <div className="kit-chiprow" style={{ alignItems: 'center' }}>
                     {q.week ? <span className="kit-pill good">Week {q.week}</span> : <button type="button" className="kit-pill muted" onClick={() => setEditing(i)}>No week</button>}
                     {q.diagramNeeded && (

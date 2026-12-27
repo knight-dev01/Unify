@@ -29,7 +29,10 @@ export function ReviewOverview({
   onOpenAssessment,
   onClassic,
   onOpenSections,
+  missingParts,
 }: {
+  /** Headings from the paste the built note seems to have lost. */
+  missingParts?: string[];
   note: UnifyNote;
   sections: SectionInfo[];
   ready: boolean[];
@@ -43,6 +46,16 @@ export function ReviewOverview({
   const qs = note.eoq.questions.length;
   return (
     <div>
+      {/* Bug handoff (26 Dec): never shorten a note without telling the contributor. */}
+      {missingParts && missingParts.length > 0 && (
+        <div role="status" style={{ marginTop: 14, padding: 12, borderRadius: 12, background: 'var(--u-warn-tint)', color: 'var(--u-warn-ink)', fontSize: 12, lineHeight: '18px' }}>
+          <b style={{ display: 'block', marginBottom: 4 }}>{missingParts.length === 1 ? 'One part of your notes isn’t in this week' : `${missingParts.length} parts of your notes aren’t in this week`}</b>
+          <ul style={{ margin: '0 0 6px', paddingLeft: 18 }}>
+            {missingParts.map((h) => <li key={h}><MathPlain text={h} inline /></li>)}
+          </ul>
+          Add them back before you publish: hold a block and add one, or go back and paste that part again.
+        </div>
+      )}
       <div className="rv-eyebrow" style={{ margin: '18px 0 10px' }}>
         This week · {n} section{n === 1 ? '' : 's'} + assessment
       </div>

@@ -6,6 +6,7 @@ import { supabaseAdmin } from "../lib/supabase";
 import { requireAuth, type AuthedRequest } from "../middleware/requireAuth";
 import { sendPushToUsers } from "../lib/push";
 import { DEFAULT_INSTITUTION, ENTRY_COLS, type EntryRow, type ListRow, LIST_COLS } from "../lib/classlist";
+import { inChunks, pageAll } from "../lib/paging";
 
 // Scoped roles and what they unlock (mounted at /v1):
 //  - level_admin: answers class rep requests for one department + level;
@@ -232,9 +233,9 @@ router.get("/reports/attendance", requireAuth, async (req: Request, res: Respons
     if (!admin) {
       const set = new Set(hod);
       if (dean.length) {
-        const { data } = await sb.from("profiles").select("department").in("faculty", dean).not("department", "is", null).limit(5000);
         // Courses carry no faculty: a faculty's departments are the ones its students are in.
-        for (const p of (data ?? []) as { department: string }[]) set.add(p.department);
+        const people = await pageAll<{ department: string }>((from, to) => sb.from("profiles").select("department").in("faculty", dean).not("department", "is", null).order("id").range(from, to));
+        for (const p of people) set.add(p.department);
       }
       departments = [...set];
     }
@@ -256,17 +257,15 @@ router.get("/reports/attendance", requireAuth, async (req: Request, res: Respons
     for (const l of lists) {
       const entries: EntryRow[] = [];
       for (let from = 0; ; from += 1000) {
-        const { data } = await sb.from("class_list_entries").select(ENTRY_COLS).eq("list_id", l.id).is("removed_at", null).range(from, from + 999);
+        const { data } = await sb.from("class_list_entries").select(ENTRY_COLS).eq("list_id", l.id).is("removed_at", null).order("id").range(from, from + 999);
         const rows = (data ?? []) as EntryRow[];
         entries.push(...rows);
         if (rows.length < 1000) break;
       }
       const ids = entries.map((e) => e.id);
       const marks = new Map<string, number>();
-      for (let i = 0; i < ids.length; i += 300) {
-        const { data } = await sb.from("attendance_records").select("course_code").in("entry_id", ids.slice(i, i + 300)).limit(50000);
-        for (const r of (data ?? []) as { course_code: string }[]) marks.set(r.course_code, (marks.get(r.course_code) || 0) + 1);
-      }
+      const records = await inChunks<{ course_code: string }>(ids, (c, from, to) => sb.from("attendance_records").select("course_code").in("entry_id", c).order("id").range(from, to));
+      for (const r of records) marks.set(r.course_code, (marks.get(r.course_code) || 0) + 1);
       const courses = [];
       for (const [course, present] of [...marks].sort((a, b) => a[0].localeCompare(b[0]))) {
         const h = await held(course);
@@ -343,7 +342,7 @@ router.get("/admin/overview", requireAuth, async (req: Request, res: Response) =
       count(sb.from("game_scores").select("id", head).gt("updated_at", weekAgo)),
       sb.from("school_guides").select("updated_at,published").eq("institution", "LASU").maybeSingle(),
       sb.from("live_wires").select("id,message,author_name,author_role,scope,course,department,level,ends_at").is("cancelled_at", null).gt("ends_at", new Date().toISOString()).order("ends_at", { ascending: true }).limit(20),
-      sb.from("game_scores").select("user_id").gt("updated_at", weekAgo).limit(5000),
+      pageAll<{ user_id: string }>((from, to) => sb.from("game_scores").select("user_id").gt("updated_at", weekAgo).order("id").range(from, to)),
     ]);
     const cal: Record<string, string> = {};
     for (const r of ((calendar as { data: unknown }).data ?? []) as { key: string; value: string }[]) cal[r.key] = r.value;
@@ -360,7 +359,7 @@ router.get("/admin/overview", requireAuth, async (req: Request, res: Response) =
         { key: "timetable", label: "Timetable (last 7 days)", lines: [`${changesWeek} class${changesWeek === 1 ? "" : "es"} cancelled, moved or unconfirmed`] },
         { key: "lecturers", label: "Lecturer posts (last 7 days)", lines: [`${postsWeek} post${postsWeek === 1 ? "" : "s"} to students`] },
         { key: "livewire", label: "Live wire", lines: [`${wiresLive} running now`, `${wiresWeek} sent in the last 7 days`] },
-        { key: "games", label: "Games (last 7 days)", lines: [`${gamePlays} week games finished`, `${new Set(((gameRows as { data: unknown }).data as { user_id: string }[] | null ?? []).map((r) => r.user_id)).size} students playing`] },
+        { key: "games", label: "Games (last 7 days)", lines: [`${gamePlays} week games finished`, `${new Set((gameRows as { user_id: string }[]).map((r) => r.user_id)).size} students playing`] },
         { key: "guide", label: "Student guide", lines: [(guideRow as { data: { updated_at?: string; published?: boolean } | null }).data?.updated_at ? `Updated ${new Date((guideRow as { data: { updated_at: string } }).data.updated_at).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}${(guideRow as { data: { published?: boolean } }).data.published === false ? " · draft" : ""}` : "Not set up"], to: "module:guide" },
         { key: "roles", label: "Roles", lines: [`${hocs} class reps`, `${levelAdmins} level admins · ${hods} HODs · ${deans} deans`], to: "/admin-roles" },
       ],

@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import { MathText, MathPlain } from '../../../components/MathText';
 import type { EOQ, MiniCheckQuestion } from '../../../types/note';
 import { Sheet, UndoLink } from './Sheet';
 
@@ -287,11 +286,4 @@ export function QuestionSheet({
       </div>
     </Sheet>
   );
-}
-
-// Read-only correct-answer line for review display (shared copy).
-export function RightAnswer({ q }: { q: MiniCheckQuestion }) {
-  if (q.type === 'mcq') return <MathPlain text={q.options[q.correctIndex] || '—'} inline />;
-  if (q.type === 'fitb') return <>{(q.acceptedAnswers || []).filter(Boolean).join(' / ') || '—'}</>;
-  return <MathText html={q.answer || '—'} />;
 }

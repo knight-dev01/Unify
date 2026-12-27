@@ -7,8 +7,10 @@ import { APP_VERSION } from './version';
 // square 320px JPEG made on the phone, uploaded straight to Storage (the same
 // way Studio uploads diagrams), then the URL saved on the profile. If the
 // direct upload is refused, the picture goes through the API instead.
-export async function saveProfilePhoto(file: File): Promise<string> {
+// onPreview gets the prepared square picture while it uploads.
+export async function saveProfilePhoto(file: File, onPreview?: (dataUrl: string) => void): Promise<string> {
   const { blob, dataUrl } = await preparePhoto(file, { size: 320, maxBytes: 60 * 1024 });
+  onPreview?.(dataUrl);
   const up = await uploadAvatarFile(blob);
   if (!up.url) {
     // Record why the direct route failed (shows under admin's recent app

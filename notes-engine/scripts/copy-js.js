@@ -1,4 +1,4 @@
-// Copies plain .js sources (schema.js, renderer.js) into dist/ so the tsc
+// Copies plain .js sources (schema.js) into dist/ so the tsc
 // build output stays runnable on Render. Cross-platform (no shell cp).
 const fs = require("fs");
 const path = require("path");
@@ -23,11 +23,10 @@ copyJs(srcDir, "");
 console.log("copied src js -> dist/src");
 
 // Runtime data the server reads from disk (tsc never emits these, so copy
-// them or /api/sample + AI convert run rule-less in production).
+// them or AI convert runs rule-less in production).
 // Each entry lists where the file may live (the foundation docs moved to the
 // repo's docs/ folder on 2026-11-02; the old folder is kept as a fallback).
 const runtimeFiles = [
-  [["samples/hand_authored_note.json"], "samples/hand_authored_note.json"],
   [["../docs/notes-engine-foundation/UNIFY_RULES.md", "foundation for Unify notes Engine/UNIFY_RULES.md"], "UNIFY_RULES.md"],
   [["../docs/UNIFY_MATHJAX_RULE.md", "../docs/notes-engine-foundation/UNIFY_MATHJAX_RULE.md", "foundation for Unify notes Engine/UNIFY_MATHJAX_RULE.md"], "UNIFY_MATHJAX_RULE.md"],
 ];

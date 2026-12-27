@@ -5,7 +5,7 @@ import { type PersonaKey } from '../components/redesign/brand'
 import { api } from '../lib/api'
 import { errorToast } from '../lib/errors'
 import { announcePicture } from '../lib/picture'
-import { toastError, toastSuccess } from '../lib/toast'
+import { toastSuccess } from '../lib/toast'
 import '@/styles/redesign/index.css'
 
 /**

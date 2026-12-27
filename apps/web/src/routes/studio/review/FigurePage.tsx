@@ -35,6 +35,8 @@ export function FigurePage({
   const [caption, setCaption] = useState(startCaption);
   const [url, setUrl] = useState<string | null>(startUrl);
   const [busy, setBusy] = useState(false);
+  // The prepared picture, shown while it uploads.
+  const [preview, setPreview] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState('');
   const [checks, setChecks] = useState([false, false, false]);
@@ -42,8 +44,10 @@ export function FigurePage({
   const prompt = diagramImagePrompt(
     caption.replace(/^fig\s*[\d.]+\s*[—–-]\s*/i, '').trim() || 'diagram',
     'the main idea',
-    desc.match(/Labels?:\s*([^\n]+)/i)?.[1]?.trim() || 'the labels named in the description',
-    desc.trim() || caption,
+    // Bug handoff (26 Dec): the picture is redrawn from a screenshot, so its
+    // labels come from the screenshot, not from a long description.
+    desc.match(/Labels?:\s*([^\n]+)/i)?.[1]?.trim() || 'every label in the screenshot',
+    desc.match(/Shows:\s*([^\n]+)/i)?.[1]?.trim() || 'as in the screenshot',
   ) + ' Use Unify Learn colours: black lines, one green highlight.';
 
   const copy = async () => {
@@ -55,13 +59,14 @@ export function FigurePage({
     setError('');
     setBusy(true);
     try {
-      const r = await uploadDiagram(file, course, week);
+      const r = await uploadDiagram(file, course, week, setPreview);
       if (r.error || !r.url) setError(r.error || 'Upload failed. Try a smaller image.');
       else setUrl(r.url);
     } catch {
       setError('Upload failed. Check your connection and try again.');
     } finally {
       setBusy(false);
+      setPreview(null);
     }
   };
   const items = ['Labels are readable on a phone', 'It matches the lecturer’s diagram', 'No spelling mistakes in the labels'];
@@ -104,7 +109,7 @@ export function FigurePage({
           <span className="ed-step-n">3</span>
           <div><h3>Add the image</h3></div>
         </div>
-        {url && <img src={url} alt={caption || figLabel} className="ed-figimg" />}
+        {busy && preview ? <img src={preview} alt="Uploading this picture" className="ed-figimg" style={{ opacity: 0.6 }} /> : url && <img src={url} alt={caption || figLabel} className="ed-figimg" />}
         <label className={`ed-pillbtn${url ? ' good' : ''}`} style={{ alignSelf: 'flex-start', opacity: busy ? 0.6 : 1 }}>
           {busy ? 'Uploading…' : url ? '✓ Image added · Replace' : 'Choose image'}
           <input type="file" accept="image/*" disabled={busy} style={{ display: 'none' }} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void addFile(f); }} />

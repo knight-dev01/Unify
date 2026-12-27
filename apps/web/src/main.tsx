@@ -13,9 +13,11 @@ import './styles/redesign/games.css';
 import './styles/note-page.css';
 import { warmupApi } from './lib/api';
 import { bootTheme } from './hooks/useTheme';
+import { startUiScale } from './lib/uiScale';
 import { log } from './lib/log';
 
 bootTheme();
+startUiScale();
 
 // Sentry (free tier): render-crash + failed-request visibility. Env-gated
 // (VITE_SENTRY_DSN) — unset means local-only console logging. Loaded from

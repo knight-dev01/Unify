@@ -7,6 +7,35 @@ import { SketchView } from './Sketch';
 // Mermaid is large; it loads only when a note actually has a code diagram.
 const MermaidDiagram = lazy(() => import('./MermaidDiagram'));
 
+const sameLabel = (a: string, b: string) => a.replace(/[^a-z]/gi, '').toLowerCase() === b.replace(/[^a-z]/gi, '').toLowerCase();
+
+/** Drops a leading "Definition:" / "<strong>DEFINITION</strong>" that repeats the box's label. */
+function stripLeadLabel(html: string, label: string): string {
+  const word = label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+');
+  const re = new RegExp(`^\\s*(?:<(strong|b)>\\s*)?${word}(?![a-z])\\s*(?:<\\/(?:strong|b)>)?\\s*(?::|—|–|-|<br>)?\\s*`, 'i');
+  const out = html.replace(re, '');
+  return out.trim() ? out : html;
+}
+
+/** Bolds the first place the text names the term; if it never does, leads with it. */
+function boldTerm(html: string, term: string): string {
+  const at = html.toLowerCase().indexOf(term.toLowerCase());
+  if (at < 0) return `<strong>${term}</strong>: ${html}`;
+  const before = html.slice(0, at);
+  if (/<(strong|b)>[^<]*$/i.test(before)) return html; // already bold
+  return `${before}<strong>${html.slice(at, at + term.length)}</strong>${html.slice(at + term.length)}`;
+}
+
+/** One short caption line: notes pasted with the old prompt keep only the title (bug handoff, 26 Dec). */
+export function shortCaption(caption: string | undefined): string {
+  const c = (caption || '').replace(/\s+/g, ' ').trim();
+  if (c.length <= 80) return c;
+  const first = c.split(/(?<=[.;:])\s|\s[—–]\s/)[0];
+  if (first.length <= 80) return first.replace(/[.;:]$/, '');
+  const cut = c.slice(0, 78);
+  return `${cut.slice(0, Math.max(cut.lastIndexOf(' '), 40))}…`;
+}
+
 // A diagram picture that can't load (an expired link from an AI image tool, or
 // no connection) used to leave the browser's broken-image icon. Now the box
 // says so, with one retry, and the caption and description below still read.
@@ -92,21 +121,29 @@ export function ContentBlockView({ block, fig }: { block: ContentBlock; fig?: nu
         .replace(/&lt;br\s*\/?&gt;/gi, '<br>')
         .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
       const label = block.kind === 'definition' ? 'Definition' : block.kind === 'note' ? block.label?.trim() || 'Take note' : 'Key Insight';
+      // Bug handoff (26 Dec): the label prints once. A leading "Definition:"
+      // (or "Key insight:") in the text goes, and a definition's term is
+      // bolded where the text names it instead of sitting on its own line.
+      let body = stripLeadLabel(safe, label);
+      const term = block.kind === 'definition' ? (block.label || '').trim() : '';
+      if (term && !sameLabel(term, label)) body = boldTerm(body, escHtml(term));
       return (
         <div className={block.kind === 'note' ? 'insight-box note-box' : block.kind === 'definition' ? 'insight-box def-box' : 'insight-box'}>
           <div className="i-label">{label}</div>
-          {block.kind === 'definition' && block.label?.trim() ? <div className="def-term"><MathPlain text={block.label} inline /></div> : null}
           <p>
-            <MathText html={safe} inline />
+            <MathText html={body} inline />
           </p>
         </div>
       );
     }
     case 'table': {
       const cell = (t: string) => <MathPlain text={t} inline />;
+      // Three columns or fewer always fit the screen (words wrap, no sideways scroll).
+      const cols = Math.max(block.headers.length, ...block.rows.map((r) => r.length));
+      const fit = cols <= 3;
       return (
-        <figure className="table-wrap" style={{ margin: 0 }}>
-          <div style={{ overflowX: 'auto', border: '1px solid var(--border)', borderRadius: 12, background: 'var(--surface)' }}>
+        <figure className={`table-wrap${fit ? ' table-wrap--fit' : ''}`} style={{ margin: 0 }}>
+          <div className="table-scroll" style={{ overflowX: fit ? 'visible' : 'auto', border: '1px solid var(--border)', borderRadius: 12, background: 'var(--surface)' }}>
             <table className="note-table">
               {block.headers.some((h) => h.trim()) && (
                 <thead>
@@ -120,7 +157,7 @@ export function ContentBlockView({ block, fig }: { block: ContentBlock; fig?: nu
               </tbody>
             </table>
           </div>
-          {block.caption?.trim() && <figcaption className="d-caption" style={{ marginTop: 6 }}>{block.caption}</figcaption>}
+          {block.caption?.trim() && <figcaption className="d-caption" style={{ marginTop: 6 }}>{shortCaption(block.caption)}</figcaption>}
         </figure>
       );
     }
@@ -204,18 +241,15 @@ export function ContentBlockView({ block, fig }: { block: ContentBlock; fig?: nu
                 fontWeight: 700,
               }}
             >
-              Illustration{fig ? ` ${fig}` : ''} — see description below
+              Picture coming soon
             </div>
           )}
+          {/* Bug handoff (26 Dec): one short caption. The AI's notes on how to
+              draw it (description) never print on the page. */}
           <figcaption>
             <div className="d-caption">
-              {fig ? `Fig ${fig} — ` : ''}{block.caption}
+              {fig ? `Fig ${fig} — ` : ''}{shortCaption(block.caption)}
             </div>
-            {block.description && (
-              <div style={{ fontSize: 12, color: 'var(--text2)', marginTop: 4 }}>
-                <MathPlain text={block.description} />
-              </div>
-            )}
           </figcaption>
         </figure>
       );

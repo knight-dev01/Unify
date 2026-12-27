@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { ROUTES } from '../lib/routes';
 import { api, type PracticeLevel } from '../lib/api';
@@ -100,15 +100,6 @@ export default function PracticeHomeRoute() {
     if (qi + 1 >= level.steps.length) setPhase({ name: 'done', level });
     else setPhase({ name: 'run', level, qi: qi + 1 });
   };
-
-  const locked = useMemo(() => {
-    if (!levels) return new Set<string>();
-    const s = new Set<string>();
-    levels.forEach((l, i) => {
-      if (i > 0 && !progress[levels[i - 1].key]?.done) s.add(l.key);
-    });
-    return s;
-  }, [levels, progress]);
 
   if (!levels) return <div style={shell}><p className="t-13 muted">Loading…</p></div>;
 

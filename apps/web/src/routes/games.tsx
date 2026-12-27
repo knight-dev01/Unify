@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react';
-import { LEADERBOARD } from '../lib/features';
 import { Link, useSearchParams } from 'react-router-dom';
 import { CrosswordIcon, GapFillIcon, KeywordsIcon, MatchIcon, TermTiles, TrueFalseIcon } from '../components/GameIcons';
 import { api } from '../lib/api';
@@ -8,11 +7,9 @@ import BackButton from '../components/BackButton';
 import { SectionSkeleton } from '../components/Skeletons';
 import { BoxBoy } from '../components/redesign/brand';
 import { Card, Chip, Chips, Display, Label } from '../components/redesign/ui';
-import GameLeaderboard from '../components/GameLeaderboard';
 
 // Practice games: one place to pick a course and a week and jump into
-// Keywords or Crossword, and to see the leaderboards (the whole course, or
-// one week). Announcements on Home can point here, since a game on its own
+// any of the course games. Announcements on Home can point here, since a game on its own
 // needs a course and a week. ?course=CODE opens on that course.
 type Week = { week: number; title: string; topics: number; done: number };
 
@@ -23,8 +20,6 @@ export default function GamesRoute() {
   const [err, setErr] = useState('');
   const [params] = useSearchParams();
   const wanted = (params.get('course') || '').toUpperCase().trim();
-  // Which leaderboard: the whole course, or one week.
-  const [boardWeek, setBoardWeek] = useState<number | null>(null);
 
   useEffect(() => {
     (async () => {
@@ -44,7 +39,6 @@ export default function GamesRoute() {
   useEffect(() => {
     if (!course) return;
     setWeeks(null);
-    setBoardWeek(null);
     api.myCourseProgress(course)
       .then((r) => setWeeks(r.weeks || []))
       .catch(() => setWeeks([]));
@@ -86,19 +80,6 @@ export default function GamesRoute() {
           <Chips>
             {courses.map((c) => <Chip key={c.code} on={c.code === course} onClick={() => setCourse(c.code)}>{c.code}</Chip>)}
           </Chips>
-        </div>
-      )}
-
-      {LEADERBOARD && course && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 16 }}>
-          <div className="t-13 w-7" style={{ color: 'var(--text2)', letterSpacing: 1 }}>LEADERBOARD</div>
-          {weeks && weeks.length > 0 && (
-            <Chips>
-              <Chip small on={boardWeek == null} onClick={() => setBoardWeek(null)}>Whole course</Chip>
-              {weeks.map((w) => <Chip key={w.week} small on={boardWeek === w.week} onClick={() => setBoardWeek(w.week)}>Week {w.week}</Chip>)}
-            </Chips>
-          )}
-          <GameLeaderboard course={course} week={boardWeek ?? undefined} title={boardWeek ? `${course} · Week ${boardWeek}` : `${course} · whole course`} />
         </div>
       )}
 

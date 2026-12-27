@@ -28,7 +28,7 @@ src/lib/classlistParse.ts reads CSV, .xlsx, .docx, PDF (unpdf) and pasted text i
 src/routes/ops.ts         /admin/metrics, /admin/alerts/test, /metrics/vitals
 src/routes/courseLecturers.ts  course intro and lecturers with their weeks (class rep sets them)
 src/routes/classRep.ts    Confirm today, class rules (confirm reminders, lecturer cancel cut-off), the confirm tick
-src/routes/games.ts       game scores, leaderboards (held in the app), Term of the Day results
+src/routes/games.ts       game scores, Term of the Day results
 src/routes/livewire.ts    live wires: send, end, fan-out (bell, push, email backup)
 src/routes/lecturers.ts   lecturer claims, class rep checks, everyone's own timetable entries
 src/routes/reminders.ts   my reminder times, late-night opt-in, admin reminders for everyone

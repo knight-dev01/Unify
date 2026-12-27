@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { MiniCheckQuestion } from '../types/note';
 import { MathText, MathPlain } from './MathText';
 import { sameWords } from '../lib/mathAnswer';
+import { stripCheckLabel } from './MiniCheck';
 
 // Student screens (docs/Unify_student screens, 5.1s): every section ends in a
 // "Section check": numbered questions answered first, then marked together with
@@ -11,6 +12,8 @@ export function SectionCheck({ questions, idBase }: { questions: MiniCheckQuesti
   const [typed, setTyped] = useState<Record<number, string>>({});
   const [revealed, setRevealed] = useState<Record<number, boolean>>({});
   const [checked, setChecked] = useState(false);
+  // Bug handoff (26 Dec): a typed answer has its own Check button beside the box.
+  const [typedChecked, setTypedChecked] = useState<Record<number, boolean>>({});
 
   const scored = questions.map((q, i) => ({ q, i })).filter(({ q }) => q.type !== 'reveal');
   const isRight = (q: MiniCheckQuestion, i: number): boolean => {
@@ -30,6 +33,7 @@ export function SectionCheck({ questions, idBase }: { questions: MiniCheckQuesti
   const retry = () => {
     setPicks((p) => { const n = { ...p }; missed.forEach((i) => delete n[i]); return n; });
     setTyped((t) => { const n = { ...t }; missed.forEach((i) => delete n[i]); return n; });
+    setTypedChecked((t) => { const n = { ...t }; missed.forEach((i) => delete n[i]); return n; });
     setChecked(false);
   };
   const retryLabel = missed.length === 1 ? `Try question ${missed[0] + 1} again` : `Try the ${missed.length} you missed again`;
@@ -51,11 +55,12 @@ export function SectionCheck({ questions, idBase }: { questions: MiniCheckQuesti
       </p>
       {questions.map((q, i) => {
         const id = `${idBase}-${i}`;
-        const ok = checked && q.type !== 'reveal' ? isRight(q, i) : null;
+        const marked = checked || (q.type === 'fitb' && !!typedChecked[i]);
+        const ok = marked && q.type !== 'reveal' ? isRight(q, i) : null;
         return (
           <div key={id} className="sc-q">
             <div className="sc-q-text">
-              {i + 1}. <MathPlain text={q.question} inline />
+              {i + 1}. <MathPlain text={stripCheckLabel(q.question)} inline />
             </div>
             {q.type === 'mcq' && (
               <div className="sc-opts" role="radiogroup" aria-label={`Question ${i + 1}`}>
@@ -82,15 +87,27 @@ export function SectionCheck({ questions, idBase }: { questions: MiniCheckQuesti
             )}
             {q.type === 'fitb' && (
               <>
-                <input
-                  className={`mc-fitb-input sc-input${checked ? (ok ? ' sc-input--ok' : ' sc-input--bad') : ''}`}
-                  aria-label={`Answer to question ${i + 1}`}
-                  placeholder="Your answer"
-                  value={typed[i] || ''}
-                  disabled={checked}
-                  onChange={(e) => setTyped((t) => ({ ...t, [i]: e.target.value }))}
-                />
-                {checked && !ok && (
+                <div className="sc-fitb-row">
+                  <input
+                    className={`mc-fitb-input sc-input${marked ? (ok ? ' sc-input--ok' : ' sc-input--bad') : ''}`}
+                    aria-label={`Answer to question ${i + 1}`}
+                    placeholder="Your answer"
+                    value={typed[i] || ''}
+                    disabled={checked}
+                    onChange={(e) => { const v = e.target.value; setTyped((t) => ({ ...t, [i]: v })); setTypedChecked((t) => ({ ...t, [i]: false })); }}
+                    onKeyDown={(e) => { if (e.key === 'Enter' && (typed[i] || '').trim()) setTypedChecked((t) => ({ ...t, [i]: true })); }}
+                  />
+                  <button
+                    type="button"
+                    className="sc-fitb-check"
+                    disabled={checked || !(typed[i] || '').trim()}
+                    onClick={() => setTypedChecked((t) => ({ ...t, [i]: true }))}
+                  >
+                    Check
+                  </button>
+                </div>
+                {marked && ok && <div className="sc-fb" style={{ color: 'var(--u-good)' }}>Correct</div>}
+                {marked && !ok && (
                   <div className="sc-fb sc-fb--bad">
                     <MathPlain text={`Accepted: ${q.acceptedAnswers.join(' OR ')}`} inline />
                   </div>

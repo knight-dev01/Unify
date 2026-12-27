@@ -4,11 +4,9 @@ import { BookOpen, ChevronDown, Lock, Search } from 'lucide-react';
 import BackButton from '../components/BackButton';
 import { SearchListSkeleton } from '../components/Skeletons';
 import { BoxBoy } from '../components/redesign/brand';
-import Flash from '../components/Flash';
 import { supabaseBrowser } from '../lib/supabase';
 import { api } from '../lib/api';
 import { describeError } from '../lib/errors';
-import Loading from '../components/Loading';
 
 type CatalogCourse = { code: string; title: string; weeks: number; levels: string[]; semesters: string[]; matchedAlias: string | null };
 
@@ -120,7 +118,6 @@ export default function ClassRoute() {
   const addedFirst = (list: CatalogCourse[]) => [...list].sort((a, b) => Number(firstMine.has(b.code.toUpperCase())) - Number(firstMine.has(a.code.toUpperCase())));
   const shown = addedFirst(results !== null ? results : []);
   const opened = openLevel ?? (mine && inLevel(mine).length ? mine : null);
-  const short = (l: string) => l.replace(/ Level$/, 'L');
   const addedIn = (list: CatalogCourse[]) => list.filter((c) => enrolledSet.has(c.code.toUpperCase())).length;
   // Locks (same rule as the server, lib/courseLock): lower levels open for
   // carryovers; higher levels wait for promotion; in your own level the next

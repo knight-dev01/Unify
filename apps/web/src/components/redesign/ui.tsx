@@ -1,5 +1,4 @@
 import type { CSSProperties, ReactNode } from 'react';
-import { Check } from 'lucide-react';
 
 type Div = { children?: ReactNode; className?: string; style?: CSSProperties; onClick?: () => void };
 
@@ -82,18 +81,6 @@ export function Chips({ children, gap = 8 }: { children: ReactNode; gap?: number
 }
 
 /* ---------- Controls ---------- */
-export function Toggle({ on, onChange }: { on: boolean; onChange?: (v: boolean) => void }) {
-  return (
-    <button
-      role="switch"
-      aria-checked={on}
-      onClick={() => onChange?.(!on)}
-      style={{ width: 46, height: 28, borderRadius: 14, background: on ? 'var(--u-green)' : '#d6d4ce', position: 'relative', flexShrink: 0 }}
-    >
-      <span style={{ position: 'absolute', top: 3, left: on ? 21 : 3, width: 22, height: 22, borderRadius: 11, background: on ? 'var(--u-black)' : '#fff', transition: 'left .15s' }} />
-    </button>
-  );
-}
 
 /** Segmented control: one of several options, e.g. Week | Day. */
 export function Segmented<T extends string>({ options, value, onChange, dark }: {
@@ -122,32 +109,6 @@ export function Segmented<T extends string>({ options, value, onChange, dark }: 
         );
       })}
     </div>
-  );
-}
-
-export function Checkbox({ checked }: { checked: boolean }) {
-  return (
-    <span style={{ width: 24, height: 24, borderRadius: 7, display: 'grid', placeItems: 'center', flexShrink: 0, background: checked ? 'var(--u-black)' : '#fff', border: checked ? 0 : '1.5px solid var(--u-border)' }}>
-      {checked && <Check size={15} color="#50ff90" strokeWidth={3} />}
-    </span>
-  );
-}
-
-export function Field({ label, value, type = 'text', hint, placeholder, select }: {
-  label: string; value?: string; type?: string; hint?: string; placeholder?: string; select?: boolean;
-}) {
-  return (
-    <label className="stack" style={{ gap: 0 }}>
-      <span className="field-label">{label}</span>
-      {select ? (
-        <select className="input" defaultValue={value} style={{ appearance: 'none', backgroundImage: 'linear-gradient(45deg,transparent 50%,#0a0a0a 50%),linear-gradient(135deg,#0a0a0a 50%,transparent 50%)', backgroundPosition: 'calc(100% - 22px) 24px, calc(100% - 16px) 24px', backgroundSize: '6px 6px', backgroundRepeat: 'no-repeat' }}>
-          <option>{value}</option>
-        </select>
-      ) : (
-        <input className="input" type={type} defaultValue={value} placeholder={placeholder} />
-      )}
-      {hint && <span className="t-12 faint" style={{ marginTop: 6 }}>{hint}</span>}
-    </label>
   );
 }
 
@@ -198,10 +159,6 @@ export function Banner({ tone = 'good', title, children, icon }: { tone?: 'good'
       {children && <div className="t-13" style={{ color: ink, lineHeight: 1.45 }}>{children}</div>}
     </div>
   );
-}
-
-export function Spacer({ h = 8 }: { h?: number }) {
-  return <div style={{ height: h, flexShrink: 0 }} />;
 }
 
 // Review 3 (C12): the main button stays on screen in a bar at the bottom,

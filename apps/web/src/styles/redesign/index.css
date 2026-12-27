@@ -120,7 +120,7 @@
   :root { --shell: 1040px; --rail: 80px; --rail-open: 232px; }
   .side-pills { position: relative; flex-shrink: 0; width: var(--rail); align-self: stretch; z-index: 40; }
   .side-rail {
-    position: fixed; top: 0; left: 0; height: 100vh; width: var(--rail);
+    position: fixed; top: 0; left: 0; height: calc(100vh / var(--ui-scale, 1)); width: var(--rail);
     display: flex; flex-direction: column; gap: 6px; padding: 18px 12px;
     background: var(--u-card); border-right: 1px solid var(--u-border); overflow: hidden;
     transition: width var(--dur-3) var(--ease-out), box-shadow var(--dur-3) var(--ease-out);

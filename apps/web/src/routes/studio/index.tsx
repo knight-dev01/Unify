@@ -1,11 +1,10 @@
 import { toastError } from '../../lib/toast';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { dropBlankQuestions, dropBlankTopicQuestions } from '../../lib/blankQuestions';
 import { ProgressBar } from '../../components/redesign/ui';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { ROUTES } from '../../lib/routes';
-import { ArrowRight, Check, X, ChevronDown, FileText, ExternalLink, AlertTriangle, Sparkles, PenLine, Bot, Clock, Eye } from 'lucide-react';
-import BackButton from '../../components/BackButton';
+import { ArrowRight, Check, X, ChevronDown, AlertTriangle, Clock, Eye } from 'lucide-react';
 import Drop from '../../components/Drop';
 import Flash from '../../components/Flash';
 import { BoxBoy } from '../../components/redesign/brand';
@@ -15,15 +14,10 @@ import EoqQuiz from '../../components/EoqQuiz';
 import { NoteBuilder, normalizeNote, extractJsonPayload, blankNote, renumberTopics, type BuilderFocus } from './NoteBuilder';
 import type { FailedPartState } from './CheckSteps';
 import { placeMarkers } from '../../lib/markers';
-import { ReviewShell } from './review/ReviewShell';
-import { ReviewOverview } from './review/Overview';
-import { ReviewSection } from './review/SectionPage';
-import { ReviewStudentSection } from './review/StudentSection';
-import { ReviewAssessment } from './review/Assessment';
 import { PagedReview, type ReviewPage } from './review/PagedReview';
 import { PublishGate } from './review/Gate';
 import { TextSheet } from './review/TextSheet';
-import { FormulaSheet, type SymbolRow } from './review/FormulaSheet';
+import { FormulaSheet } from './review/FormulaSheet';
 import { QuestionSheet, draftFromCheck, draftFromEoq, checkFromDraft, eoqFromDraft, eoqAsCheck, checkIntoEoq, type RegenDirection } from './review/QuestionSheet';
 import { AddBlockSheet, type AddKind } from './review/AddBlockSheet';
 import { SectionsPage } from './review/SectionsPage';
@@ -33,8 +27,7 @@ import { BlockOptionsSheet, type BlockAction } from './review/BlockOptionsSheet'
 import { useUndo, UndoBar } from './review/Sheet';
 import type { SourceDoc } from './review/source';
 import {
-  blankBlock, blockPosition, deleteCheckQuestion, getBlock, insertBlock,
-  moveSubtopic, addTopic as addSectionTopic, renameTopic,
+  blankBlock, deleteCheckQuestion, getBlock, insertBlock,
   setBlock, setCheckQuestion, setFormulaWithSymbols, symbolsAfter,
   getCheckQuestion, addCheckQuestion, moveBlock, duplicateBlock, removeBlock,
   moveBlockToSection, BLOCK_LABEL, blockName,
@@ -47,13 +40,14 @@ import type { StudioDraft, StudioDraftStatus } from '../../lib/api';
 import { isOwnDiagram } from '../../lib/storage';
 import { hasFigure } from '../../lib/noteGaps';
 import { api } from '../../lib/api';
-import { localGreeting } from '../../lib/naija';
 import { pageToJpeg } from '../../lib/photoPages';
 import { PromptScreen, PasteScreen, PhotosScreen, ProblemScreen, pageList, MAX_PAGES, type PhotoPage } from './compose';
 import { contributorPrompt } from './prompts';
 import { BuildingScreen, FoundScreen, DiagramsScreen } from './build-screens';
 import type { ContentBlock as ContentBlockT, MiniCheckQuestion, UnifyNote } from '../../types/note';
 import { describeError } from '../../lib/errors';
+import { courseTotalWeeks, schoolLineOf } from '../../lib/courseWeeks';
+import { missingHeadings } from '../../lib/coverage';
 
 // C02: how raw notes split into topics, shown as a visible choice (it used
 // to hide in Advanced, so nearly everyone kept the default).
@@ -82,7 +76,7 @@ export default function StudioRoute() {
   const [title, setTitle] = useState('');
   const [subtitle, setSubtitle] = useState('');
   const [tags, setTags] = useState('');
-  const [mode, setMode] = useState(MODES[0].id);
+  const [mode] = useState(MODES[0].id);
   const [raw, setRaw] = useState('');
   const [note, setNote] = useState<UnifyNote | null>(null);
   const [meta, setMeta] = useState<Meta | null>(null);
@@ -156,7 +150,7 @@ export default function StudioRoute() {
   // Wall-clock start of the current convert, for a live elapsed timer.
   const [workStart, setWorkStart] = useState(0);
   // Bumped once a second while working so the elapsed clock re-renders.
-  const [elapsedTick, setElapsedTick] = useState(0);
+  const [, setElapsedTick] = useState(0);
   // Observed pace of conversion (ms per part) + when the last part
   // completed — together they project the in-flight part's share.
   const partPace = useRef(0);
@@ -168,7 +162,12 @@ export default function StudioRoute() {
   // (expand for the full preview). Long generations stop being a scroll.
   const [expandedTopic, setExpandedTopic] = useState<string | null>(null);
   const [showQuizPreview, setShowQuizPreview] = useState(false);
-  const [catalog, setCatalog] = useState<{ code: string; title: string; staff: { name: string; avatar: string }[]; weeks: number }[]>([]);
+  const [catalog, setCatalog] = useState<{ code: string; title: string; staff: { name: string; avatar: string }[] }[]>([]);
+  // Weeks in the semester (profile, default 12). The catalog's own "weeks"
+  // counts weeks already written, so it is never used as the total.
+  const [semWeeks, setSemWeeks] = useState(12);
+  // "LASU Engineering" for the week header (bug handoff, 26 Dec).
+  const [schoolLine, setSchoolLine] = useState('');
   // Minimal compose flow (set A): select → paste → building → found → diagrams.
   const [sub, setSub] = useState<'select' | 'prompt' | 'paste' | 'photos' | 'building' | 'found' | 'diagrams' | 'manual' | 'problem'>('select');
   // Upload photos (handoff 3b): each page is read on its own as soon as it is
@@ -185,8 +184,19 @@ export default function StudioRoute() {
   const [failedParts, setFailedParts] = useState<FailedPartState[]>([]);
   const [retryingPart, setRetryingPart] = useState<number | null>(null);
   const [courseInfo, setCourseInfo] = useState<Record<string, { liveWeeks: number[]; matWeeks: number[]; matsIn: boolean }>>({});
+  // Bug handoff (26 Dec): "0/1 live" counted weeks already written; a course
+  // has the semester's weeks, and the week being written always fits.
+  // Bug handoff (26 Dec): headings from the paste that the built note lost.
+  const lostParts = useMemo(() => missingHeadings(raw, note), [raw, note]);
+  const totalWeeksFor = (code: string) => {
+    const k = code.trim().toUpperCase();
+    const sel = k === course.trim().toUpperCase() ? Number(week) || 0 : 0;
+    return courseTotalWeeks(semWeeks, ...(courseInfo[k]?.liveWeeks ?? []), sel);
+  };
   const [fixing, setFixing] = useState(false);
   const [figBusy, setFigBusy] = useState<string | null>(null);
+  // The prepared picture for the diagram being uploaded, shown meanwhile.
+  const [figPreview, setFigPreview] = useState<string | null>(null);
   const [copiedPrompt, setCopiedPrompt] = useState(false);
   const [method, setMethod] = useState<'ai' | 'manual' | 'external'>('ai');
   const [editing, setEditing] = useState(false);
@@ -372,12 +382,17 @@ export default function StudioRoute() {
         const [list, me] = await Promise.all([api.courses(), api.me().catch(() => null)]);
         if (cancelled) return;
         const role = me?.profile?.role;
-        const isContrib = role === 'contributor' && !me?.isAdmin;
         const assigned = new Set((me?.courses || []).map((c) => (c || '').toUpperCase().trim()));
+        // Bug handoff (26 Dec): a contributor sees only the courses an admin
+        // assigned to them, also when their account has admin rights (an
+        // admin contributor with nothing assigned still sees everything).
+        const isContrib = role === 'contributor' && (!me?.isAdmin || assigned.size > 0);
+        if (me?.profile?.semester_weeks) setSemWeeks(me.profile.semester_weeks);
+        setSchoolLine(schoolLineOf(me?.profile?.university, me?.profile?.faculty));
         const scoped = isContrib
           ? list.filter((c) => assigned.has((c.code || '').toUpperCase().trim()))
           : list;
-        setCatalog(scoped.map((c) => ({ code: c.code, title: c.title, staff: c.staff || [], weeks: c.weeks || 12 })));
+        setCatalog(scoped.map((c) => ({ code: c.code, title: c.title, staff: c.staff || [] })));
         // Design 2: the first course is picked when nothing else is.
         if (scoped.length) setCourse((prev) => prev || scoped[0].code);
       } catch {
@@ -482,24 +497,11 @@ export default function StudioRoute() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [catalog, course]);
 
-  const pickCourse = async (code: string) => {
-    setCourse(code);
-    setError('');
-    setWeeks([]);
-    try {
-      const res = await api.courseWeeks(code);
-      setWeeks(res.weeks);
-      const max = res.weeks.reduce((m, w) => Math.max(m, w.week), 0);
-      setWeek(String(max + 1));
-    } catch (err) {
-      setError(describeError(err, 'load weeks'));
-    }
-  };
-
   // Shared poller for text conversion jobs: POST returns instantly, the
   // client polls for real part progress. Returns the finished payload.
   const pollConvertJob = async (jobId: string, total: number) => {
-    const deadline = Date.now() + 10 * 60000;
+    // Smaller parts mean more of them (up to 14 after splits): allow 20 minutes.
+    const deadline = Date.now() + 20 * 60000;
     setConvertProg({ done: 0, total, model: '' });
     const pollStart = Date.now();
     let seenDone = 0;
@@ -587,7 +589,8 @@ export default function StudioRoute() {
         setError('That paste is too long for raw notes (60,000 chars) and is not AI JSON — split it or paste the JSON your AI returned.');
         return;
       }
-      const estParts = Math.min(3, Math.max(1, Math.ceil(text.length / 20000)));
+      // Matches the server: 9,000-character parts (notes-engine/src/lib/ai.ts).
+      const estParts = Math.min(7, Math.max(1, Math.ceil(text.length / 9000)));
       if (estParts > 1) {
         setConvertHint(`Large input (~${text.length.toLocaleString()} chars) — converting in ~${estParts} parts. Stay on this page.`);
       }
@@ -875,7 +878,7 @@ export default function StudioRoute() {
     setFigBusy(key);
     setError('');
     try {
-      const up = await uploadDiagram(file, note.course || meta.course, note.week || meta.week);
+      const up = await uploadDiagram(file, note.course || meta.course, note.week || meta.week, setFigPreview);
       if (!up.url) {
         setError(up.error || 'Upload failed.');
         return;
@@ -902,6 +905,7 @@ export default function StudioRoute() {
       setError('Upload failed. Check your connection and try again.');
     } finally {
       setFigBusy(null);
+      setFigPreview(null);
     }
   };
 
@@ -1270,24 +1274,13 @@ export default function StudioRoute() {
     );
   }
 
-  const input = {
-    width: '100%',
-    padding: 12,
-    marginTop: 6,
-    border: '1px solid var(--border)',
-    borderRadius: 12,
-    display: 'block',
-    fontSize: 14,
-  } as const;
-  const label = { fontSize: 12, fontWeight: 700 } as const;
-
   return (
     <div style={{ maxWidth: 'var(--shell, 480px)', margin: '0 auto', padding: '20px 16px 100px' }}>
       {(tab !== 'compose' || (step === 0 && sub === 'select')) && (
         <div className="sh" style={{ marginBottom: 16 }}>
           <StudioTop tab={tab} onTab={(t) => { setError(''); setTab(t); }} />
           <CoursePicker
-            courses={catalog.map((c) => ({ code: c.code, live: (courseInfo[c.code]?.liveWeeks ?? []).length, total: c.weeks || 12 }))}
+            courses={catalog.map((c) => ({ code: c.code, live: (courseInfo[c.code]?.liveWeeks ?? []).length, total: totalWeeksFor(c.code) }))}
             value={course}
             onPick={(code) => { setCourse(code); weekTouched.current = false; setError(''); }}
           />
@@ -1300,7 +1293,7 @@ export default function StudioRoute() {
           {tab === 'live' && (
             <LiveTab
               course={course}
-              totalWeeks={catalog.find((c) => c.code.toUpperCase() === course.trim().toUpperCase())?.weeks || 12}
+              totalWeeks={totalWeeksFor(course)}
               onEditLive={(w) => editLiveWeek(course.trim().toUpperCase(), w)}
               onChanged={() => setCourseInfo((prev) => { const n = { ...prev }; delete n[course.trim().toUpperCase()]; return n; })}
             />
@@ -1359,7 +1352,7 @@ export default function StudioRoute() {
           {sub === 'select' && (
             <div className="sh">
               <WeekPicker
-                total={catalog.find((c) => c.code.toUpperCase() === course.trim().toUpperCase())?.weeks || 12}
+                total={totalWeeksFor(course)}
                 live={new Set(courseInfo[course.trim().toUpperCase()]?.liveWeeks ?? weeks.map((w) => w.week))}
                 value={week}
                 onChange={(w) => { weekTouched.current = true; setWeek(w); }}
@@ -1506,6 +1499,22 @@ export default function StudioRoute() {
             />
           )}
 
+          {sub === 'found' && note && meta && failedParts.some((f) => f.added === undefined) && (
+            // A long week is built in parts; one that failed even after the
+            // automatic second try is listed here so it can be retried alone.
+            <div className="sh-card" role="alert" style={{ gap: 8, borderColor: 'var(--u-warn-ink)', marginBottom: 12 }}>
+              <b style={{ fontSize: 16, lineHeight: '24px' }}>Part of the week is missing</b>
+              <p className="sh-body12" style={{ margin: 0, color: 'var(--text2)' }}>
+                {failedParts.filter((f) => f.added === undefined).length === 1 ? 'One part' : 'Some parts'} of your notes didn't convert, even after a second try. The rest is here. Retry just the missing part and its topics go back in place.
+              </p>
+              {failedParts.filter((f) => f.added === undefined).map((f) => (
+                <button key={f.index} type="button" className="sh-btn sh-btn--white" style={{ minHeight: 48, justifyContent: 'space-between', gap: 8, padding: '0 16px' }} disabled={retryingPart !== null} onClick={() => void retryPart(f)}>
+                  <span>Part {f.index} of {f.total}{f.reason ? ` · ${f.reason}` : ''}</span>
+                  <span>{retryingPart === f.index ? 'Converting…' : `Retry part ${f.index}`}</span>
+                </button>
+              ))}
+            </div>
+          )}
           {sub === 'found' && note && meta && (
             <FoundScreen
               course={meta.course}
@@ -1528,6 +1537,7 @@ export default function StudioRoute() {
               onCopy={() => void copyDiagramPrompt()}
               onAddImage={(key, file) => void addDiagramImage(key, file)}
               busyKey={figBusy}
+              busyPreview={figPreview}
               onContinue={() => void goReview()}
             />
           )}
@@ -1568,6 +1578,9 @@ export default function StudioRoute() {
         <div>
           <PagedReview
             note={{ ...note, course: note.course || meta.course, week: note.week || meta.week }}
+            weekOf={totalWeeksFor(meta.course)}
+            school={schoolLine}
+            missingParts={lostParts}
             page={review.page}
             onPage={(p: ReviewPage) => setReview({ page: p })}
             onTimer={(m) => setNote((n) => n && { ...n, eoq: { ...n.eoq, timerMinutes: m } })}

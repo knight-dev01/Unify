@@ -56,7 +56,7 @@ export default function WelcomeRoute() {
   };
 
   return (
-    <div style={{ minHeight: '100dvh', display: 'flex', flexDirection: 'column', maxWidth: 'var(--shell, 480px)', margin: '0 auto', background: 'var(--u-page)' }}>
+    <div style={{ minHeight: 'calc(100dvh / var(--ui-scale, 1))', display: 'flex', flexDirection: 'column', maxWidth: 'var(--shell, 480px)', margin: '0 auto', background: 'var(--u-page)' }}>
       <div className="african-band" style={{ background: dark ? 'var(--u-black)' : 'var(--u-green)', color: dark ? '#fff' : 'var(--u-black)', borderRadius: '0 0 32px 32px', padding: '18px 20px 0', minHeight: 360, display: 'flex', flexDirection: 'column', transition: 'background .3s' }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
           {i > 0 ? (

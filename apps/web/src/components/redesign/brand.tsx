@@ -1,5 +1,4 @@
-import type { CSSProperties, ReactNode } from 'react';
-import { Flame } from 'lucide-react';
+import type { CSSProperties } from 'react';
 
 /* ---------- Box Boy ---------- */
 export const POSES = {
@@ -69,21 +68,6 @@ export function BoxBoy({ pose, width, style, full = false, calm = false }: { pos
   );
 }
 
-/** Fades the bottom of a Box Boy cut-out into the background. Never leave a hard crop line. */
-export function FadedBoxBoy({ pose, width, bg = 'var(--u-green)', fade = 120, style }: { pose: Pose; width: number; bg?: string; fade?: number; style?: CSSProperties }) {
-  return (
-    <div style={{ position: 'relative', width, ...style }}>
-      <BoxBoy pose={pose} width={width} full />
-      <div style={{ position: 'absolute', left: -40, right: -40, bottom: 0, height: fade, background: `linear-gradient(to bottom, ${hexA(bg, 0)} 0%, ${hexA(bg, 0.75)} 55%, ${bg} 85%)` }} />
-    </div>
-  );
-}
-function hexA(hex: string, a: number) {
-  const h = hex.replace('#', '');
-  const n = parseInt(h.length === 3 ? h.split('').map((c) => c + c).join('') : h, 16);
-  return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
-}
-
 /* ---------- Avatars: 5 round Box Boys, students pick one. No photos, no letters. ----------
    New art (Review 3, 17 Nov): each persona is a different person at a glance
    (own pose, outfit and circle colour), in this order. The keys are what's
@@ -116,23 +100,6 @@ export function Wordmark({ size = 16, color }: { size?: number; color?: string }
     <span className="wordmark" style={{ fontSize: size, color, fontWeight: 900, whiteSpace: 'nowrap' }}>
       Unify Learn
     </span>
-  );
-}
-
-export function AppIcon({ size = 120 }: { size?: number }) {
-  return (
-    <div style={{ width: size, height: size, borderRadius: size * 0.22, background: '#0a0a0a', display: 'grid', placeItems: 'center' }}>
-      <span style={{ fontFamily: 'var(--font-body)', fontWeight: 900, fontSize: size * 0.56, lineHeight: 1, color: 'var(--u-green)' }}>U</span>
-    </div>
-  )
-}
-
-/* ---------- Speech bubble ---------- */
-export function Bubble({ children, style }: { children: ReactNode; style?: CSSProperties }) {
-  return (
-    <div style={{ position: 'absolute', background: 'var(--u-card)', color: 'var(--u-text)', borderRadius: 18, padding: '10px 14px', fontWeight: 600, fontSize: 16, boxShadow: '0 2px 0 #0a0a0a', border: '2px solid #0a0a0a', ...style }}>
-      {children}
-    </div>
   );
 }
 
@@ -193,35 +160,6 @@ export function SemesterWeek({ week, total = 12 }: { week: number; total?: numbe
         })}
       </span>
     </div>
-  );
-}
-
-/* ---------- Countdown ring ---------- */
-export function CountdownRing({ value, fraction, size = 200, stroke = 14, color = '#50ff90', track = '#2a2a2a', label, textColor = '#fff', fontSize }: {
-  value: ReactNode; fraction: number; size?: number; stroke?: number; color?: string; track?: string; label?: ReactNode; textColor?: string; fontSize?: number;
-}) {
-  const r = (size - stroke) / 2;
-  const c = 2 * Math.PI * r;
-  return (
-    <div style={{ position: 'relative', width: size, height: size }}>
-      <svg width={size} height={size} style={{ transform: 'rotate(-90deg)' }}>
-        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={track} strokeWidth={stroke} />
-        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={color} strokeWidth={stroke} strokeLinecap="round" strokeDasharray={c} strokeDashoffset={c * (1 - fraction)} />
-      </svg>
-      <div className="stack" style={{ position: 'absolute', inset: 0, alignItems: 'center', justifyContent: 'center' }}>
-        <span className="display" style={{ fontSize: fontSize ?? size * 0.26, color: textColor }}>{value}</span>
-        {label && <span className="t-13" style={{ color: '#aaa' }}>{label}</span>}
-      </div>
-    </div>
-  );
-}
-
-/* ---------- Streak pill ---------- */
-export function StreakPill({ days, dark }: { days: number; dark?: boolean }) {
-  return (
-    <span className="row" style={{ gap: 6, padding: '7px 12px', borderRadius: 18, background: dark ? '#0a0a0a' : '#fbbf24', color: dark ? '#fbbf24' : '#0a0a0a', fontWeight: 700, fontSize: 14 }}>
-      <Flame size={16} fill={dark ? '#fbbf24' : '#fff'} color={dark ? '#fbbf24' : '#0a0a0a'} /> {days}-day streak
-    </span>
   );
 }
 

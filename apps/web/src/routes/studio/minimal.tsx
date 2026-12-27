@@ -1,6 +1,8 @@
 import { ChevronLeft } from 'lucide-react';
 import type { ContentBlock, UnifyNote } from '../../types/note';
 import { hasFigure } from '../../lib/noteGaps';
+import { contributorDiagramNote } from '../../lib/markers';
+import { DIAGRAM_PROMPT_START } from './prompts';
 
 // Derived views over a built note for the minimal found/diagrams screens.
 export type SectionItem = { key: string; num: string; title: string };
@@ -59,7 +61,8 @@ export function deriveDiagrams(note: UnifyNote): FigItem[] {
           n: out.length + 1,
           topicLabel: `Topic ${t.number}`,
           caption: b.caption || `Figure ${out.length + 1}`,
-          desc: b.description || '',
+          // Bug handoff (26 Dec): only "Find it / Shows"; old long drawing notes stay hidden.
+          desc: contributorDiagramNote(b.description),
           hasFigure: hasFigure(b),
           imageUrl: diagramImage(b),
           ti: ti,
@@ -74,12 +77,15 @@ export function deriveDiagrams(note: UnifyNote): FigItem[] {
 
 export function buildDiagramPrompt(note: UnifyNote): string {
   const figs = deriveDiagrams(note).filter((f) => !f.hasFigure);
-  const lines = figs.map((f) => `Fig ${f.n} - ${f.caption}: ${f.desc}`.trim());
+  const lines = figs.map((f) => `Fig ${f.n} — ${f.caption}${f.desc ? ` (${f.desc.replace(/\n/g, '; ')})` : ''}`);
+  // Bug handoff (26 Dec): the prompt starts with the screenshot lines; the
+  // style rules follow.
   return (
-    `Draw ${figs.length || 'each'} diagram(s) for a study note, one per figure, in a plain minimal style (thin dark lines on white, Unify Learn colours). ` +
-    `Keep every label readable.\n` +
+    `${DIAGRAM_PROMPT_START}\n\n` +
+    `Style: a plain, minimal drawing (thin dark lines on white, Unify Learn colours). Keep every label readable.\n\n` +
+    `Diagrams for this week, one screenshot and one image each:\n` +
     (lines.length ? lines.join('\n') : 'No diagrams missing.') +
-    `\nSave each drawing as an image, then add them back here one by one.`
+    `\n\nIf a diagram is not in the notes, there is nothing to screenshot: draw it from its title and what it shows.`
   );
 }
 

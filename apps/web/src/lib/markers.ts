@@ -1,4 +1,5 @@
 import type { ContentBlock, MiniCheckQuestion, UnifyNote } from '../types/note';
+import { isOwnDiagram } from './storage';
 
 // Deterministic [BRACKET] markers (design rule 6): contributors mark raw
 // notes with [DIAGRAM: ...], [EQUATION: ...] and [QUESTION: ...] lines.
@@ -9,7 +10,9 @@ import type { ContentBlock, MiniCheckQuestion, UnifyNote } from '../types/note';
 // Short marks: [DIAGRAM: …], [DIAGRAM 1: …], [EQUATION: …], [QUESTION: …].
 const MARKER = /^\s*\[(DIAGRAM|EQUATION|QUESTION)(?:\s+\d+)?\s*:\s*(.*?)\s*\]\s*$/i;
 // Long blocks from the full contributor prompt (handoff Part 7):
-// [DIAGRAM] / id: D1 / title: … / description: … / labels: … / [/DIAGRAM]
+// [DIAGRAM] / id: D1 / title: … / find_it: … / shows: … / source: … / [/DIAGRAM]
+// (bug handoff, 26 Dec). Blocks from the older prompt (description, labels)
+// keep only their title: how to draw it never reaches the page.
 const BLOCK_OPEN = /^\s*\[DIAGRAM\]\s*$/i;
 const BLOCK_CLOSE = /^\s*\[\/DIAGRAM\]\s*$/i;
 
@@ -30,8 +33,23 @@ function diagramFromBlock(lines: string[]): Part {
     }
   }
   const title = field.title || field.id || 'Figure';
-  const desc = [field.description, field.labels ? `Labels: ${field.labels}` : '', field.purpose ? `Purpose: ${field.purpose}` : ''].filter(Boolean).join('\n');
-  return { kind: 'DIAGRAM', body: title, desc };
+  return { kind: 'DIAGRAM', body: title, desc: diagramWhere(field.find_it, field.shows || field.purpose, field.source) };
+}
+
+/** What the contributor sees on "Diagrams you need": where to find it and what it shows. */
+export function diagramWhere(findIt?: string, shows?: string, source?: string): string {
+  const notInNotes = /not\s+in\s+notes|needed/i.test(source || '');
+  return [
+    findIt?.trim() ? `Find it: ${findIt.trim()}` : '',
+    shows?.trim() ? `Shows: ${shows.trim()}` : '',
+    notInNotes ? 'Not in the notes: there is nothing to screenshot, so your AI draws it from the title and what it shows.' : '',
+  ].filter(Boolean).join('\n');
+}
+
+/** Only the new short lines are shown; an old prompt's long drawing notes stay hidden. */
+export function contributorDiagramNote(description: string | undefined): string {
+  const d = (description || '').trim();
+  return /^(find it|shows|not in the notes):/i.test(d) ? d : '';
 }
 
 /** Text and marks in their original order (a mark keeps its exact place). */
@@ -85,6 +103,16 @@ export function placeMarkers(note: UnifyNote): { note: UnifyNote; placed: Placed
       const content: ContentBlock[] = [];
       const checks: MiniCheckQuestion[] = [...(s.miniCheck?.questions || [])];
       for (const b of s.content) {
+        if (b.type === 'diagram') {
+          // Bug handoff (26 Dec): image links and diagram code inside pasted
+          // AI text never count as a picture. Leave them out, so the diagram
+          // stays on "Needs image" until the contributor uploads one.
+          const own = isOwnDiagram(b.imageRef);
+          if (!own || b.mode === 'code' || b.mermaid) {
+            content.push({ ...b, imageRef: own ? b.imageRef : null, mermaid: undefined, mode: b.mode === 'shapes' ? 'shapes' : 'image' } as ContentBlock);
+            continue;
+          }
+        }
         if (b.type !== 'paragraph' && b.type !== 'bullets') {
           content.push(b);
           continue;

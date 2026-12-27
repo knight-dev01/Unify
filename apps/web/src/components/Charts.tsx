@@ -17,7 +17,8 @@ function useWidth(): [React.RefObject<HTMLDivElement>, number] {
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const read = () => setW(Math.max(120, Math.floor(el.getBoundingClientRect().width)));
+    // clientWidth is in the chart's own px (the page may be zoomed: lib/uiScale.ts).
+    const read = () => setW(Math.max(120, Math.floor(el.clientWidth)));
     read();
     if (typeof ResizeObserver === 'undefined') return;
     const ro = new ResizeObserver(read);

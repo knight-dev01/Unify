@@ -1,6 +1,7 @@
 import { Check, Pencil, Plus, RotateCw } from 'lucide-react';
 import { TopicSlice } from '../../../components/TopicSlice';
 import { MathPlain, MathText } from '../../../components/MathText';
+import { stripCheckLabel } from '../../../components/MiniCheck';
 import type { UnifyNote } from '../../../types/note';
 import type { SectionInfo } from './model';
 
@@ -81,11 +82,9 @@ export function ReviewSection({
   const unkept = section.checks.filter((c) => !kept[c.key]).length;
   return (
     <div>
+      {/* Bug handoff (26 Dec): no Edit section button; tapping a block opens its editor. */}
       <div className="rv-sec-tools">
         <span className="rv-hint" style={{ margin: 0 }}>Tap a block to edit it. Hold it for more choices.</span>
-        <button type="button" className="rv-pill" onClick={onEditTopic}>
-          <Pencil size={12} aria-hidden="true" /> Edit section
-        </button>
       </div>
       <TopicSlice
         topic={topic}
@@ -106,7 +105,7 @@ export function ReviewSection({
           return (
             <div key={c.key} className="sc-q">
               {q.question.trim() ? (
-                <div className="sc-q-text"><MathPlain text={`${i + 1}. ${q.question}`} inline /></div>
+                <div className="sc-q-text"><MathPlain text={`${i + 1}. ${stripCheckLabel(q.question)}`} inline /></div>
               ) : (
                 <div className="sc-q-text">{i + 1}. <span className="rv-hint">Empty question. Regenerate or edit it; left empty, it's dropped when you publish.</span></div>
               )}

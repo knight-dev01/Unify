@@ -3,7 +3,7 @@ import { FileText, Send, X } from 'lucide-react';
 import { api } from '../lib/api';
 import { supabaseBrowser } from '../lib/supabase';
 import { describeError } from '../lib/errors';
-import { compressPdf, PDF_MAX_BYTES, sizeText } from '../lib/pdfCompress';
+import { compressPdf, pdfPreview, PDF_MAX_BYTES, sizeText } from '../lib/pdfCompress';
 import Drop from './Drop';
 
 // Send a PDF (lecturer): pick a file, it's compressed on the phone, uploaded
@@ -15,6 +15,8 @@ const field: React.CSSProperties = { width: '100%', padding: 10, borderRadius: 1
 export default function SendPdf({ courses, course: fixed, week: presetWeek, onClose }: { courses?: string[]; course?: string; week?: number; onClose: () => void }) {
   const [course, setCourse] = useState(fixed || courses?.[0] || '');
   const [file, setFile] = useState<File | null>(null);
+  // Page 1 and the page count of the picked PDF (null while it draws or if it can't).
+  const [preview, setPreview] = useState<{ src: string; pages: number } | null>(null);
   const [title, setTitle] = useState('');
   const [message, setMessage] = useState('');
   const [week, setWeek] = useState(presetWeek || 1);
@@ -41,6 +43,8 @@ export default function SendPdf({ courses, course: fixed, week: presetWeek, onCl
     if (f.type !== 'application/pdf' && !/\.pdf$/i.test(f.name)) { setErr('Pick a PDF file.'); return; }
     if (f.size > PDF_MAX_BYTES) { setErr(`That PDF is ${sizeText(f.size)}. The limit is 25 MB.`); return; }
     setFile(f);
+    setPreview(null);
+    void pdfPreview(f).then((p) => setPreview(p)).catch(() => setPreview(null));
     if (!title) setTitle(f.name.replace(/\.pdf$/i, '').replace(/[_-]+/g, ' ').slice(0, 120));
   };
 
@@ -71,7 +75,7 @@ export default function SendPdf({ courses, course: fixed, week: presetWeek, onCl
   const busy = stage === 'compressing' || stage === 'uploading' || stage === 'sending';
   return (
     <div role="dialog" aria-modal="true" aria-label="Send a PDF" style={{ position: 'fixed', inset: 0, zIndex: 70, background: 'rgba(0,0,0,.45)', display: 'flex', alignItems: 'flex-end', justifyContent: 'center' }} onClick={() => { if (!busy) onClose(); }}>
-      <div onClick={(e) => e.stopPropagation()} style={{ width: '100%', maxWidth: 480, maxHeight: '92svh', overflowY: 'auto', background: 'var(--bg)', borderRadius: '22px 22px 0 0', padding: '18px 16px 28px' }}>
+      <div onClick={(e) => e.stopPropagation()} style={{ width: '100%', maxWidth: 480, maxHeight: 'calc(92svh / var(--ui-scale, 1))', overflowY: 'auto', background: 'var(--bg)', borderRadius: '22px 22px 0 0', padding: '18px 16px 28px' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <span style={{ flex: 1, fontFamily: 'var(--fd)', fontWeight: 900, fontSize: 22 }}>Send a PDF</span>
           {!busy && <button aria-label="Close" onClick={onClose} style={{ display: 'flex', background: 'none', border: 'none', color: 'var(--text2)' }}><X size={20} /></button>}
@@ -93,6 +97,12 @@ export default function SendPdf({ courses, course: fixed, week: presetWeek, onCl
             <button className="btn btn--white btn--block" style={{ marginTop: 12 }} disabled={busy} onClick={() => input.current?.click()}>
               <FileText size={16} /> {file ? `${file.name.slice(0, 32)} · ${sizeText(file.size)}` : 'Choose a PDF (up to 25 MB)'}
             </button>
+            {file && preview && (
+              <div style={{ display: 'flex', gap: 12, alignItems: 'center', marginTop: 12 }}>
+                <img src={preview.src} alt="First page of the PDF" style={{ width: 96, height: 'auto', maxHeight: 136, objectFit: 'cover', objectPosition: 'top', borderRadius: 8, border: '1px solid var(--border)', background: '#fff', flexShrink: 0 }} />
+                <div className="t-13 muted">{preview.pages} page{preview.pages === 1 ? '' : 's'} · {sizeText(file.size)}<br />It's shrunk on your phone before it sends.</div>
+              </div>
+            )}
             {file && (
               <>
                 <label className="t-13 w-7" style={{ display: 'block', marginTop: 12 }}>Title

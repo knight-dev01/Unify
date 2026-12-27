@@ -6,6 +6,7 @@ import { supabaseAdmin } from "../lib/supabase";
 import { requireAuth, type AuthedRequest } from "../middleware/requireAuth";
 import { DEFAULT_INSTITUTION, institutionOf } from "../lib/classlist";
 import { currentSemesterWeek } from "../lib/calendar";
+import { inChunks, pageAll } from "../lib/paging";
 
 // School-level pages (mounted at /v1):
 //  - S44 Guide: one step-by-step guide per school, kept by the admins;
@@ -92,23 +93,22 @@ router.get("/hoc/contributors", requireAuth, async (req: Request, res: Response)
     if (!department || !level) return fail(res, 400, "Set your department and level first.");
     const sb = supabaseAdmin();
 
-    const { data: classmates } = await sb.from("profiles").select("id").eq("department", department).eq("level", level).eq("role", "student").limit(2000);
-    const ids = ((classmates ?? []) as { id: string }[]).map((p) => p.id);
+    const classmates = await pageAll<{ id: string }>((from, to) => sb.from("profiles").select("id").eq("department", department).eq("level", level).eq("role", "student").order("id").range(from, to));
+    const ids = classmates.map((p) => p.id);
     const taking: Record<string, number> = {};
-    for (let i = 0; i < ids.length; i += 300) {
-      const { data } = await sb.from("enrollments").select("course").eq("kind", "taking").in("user_id", ids.slice(i, i + 300));
-      for (const r of (data ?? []) as { course: string }[]) taking[r.course] = (taking[r.course] || 0) + 1;
-    }
+    // 200 classmates per request, each paged: a class with 8 courses each has more than 1,000 rows.
+    const enrolled = await inChunks<{ course: string }>(ids, (c, from, to) => sb.from("enrollments").select("course").eq("kind", "taking").in("user_id", c).order("user_id").order("course").range(from, to));
+    for (const r of enrolled) taking[r.course] = (taking[r.course] || 0) + 1;
     const min = ids.length < 4 ? 1 : 2;
     const courses = Object.keys(taking).filter((c) => taking[c] >= min).sort();
     const week = await currentSemesterWeek();
     if (!courses.length) return res.json({ department, level, week, courses: [], contributors: 0, onTrack: 0, behind: 0 });
 
-    const [{ data: teach }, { data: notes }] = await Promise.all([
-      sb.from("enrollments").select("user_id,course").eq("kind", "teaching").in("course", courses),
-      sb.from("topic_notes").select("course,week,created_at,author_id,is_seed").in("course", courses).limit(20000),
+    const [teach, notes] = await Promise.all([
+      pageAll<{ user_id: string; course: string }>((from, to) => sb.from("enrollments").select("user_id,course").eq("kind", "teaching").in("course", courses).order("user_id").order("course").range(from, to)),
+      pageAll<{ course: string; week: number; created_at: string; author_id: string | null; is_seed: boolean | null }>((from, to) => sb.from("topic_notes").select("course,week,created_at,author_id,is_seed").in("course", courses).order("id").range(from, to)),
     ]);
-    const teacherIds = [...new Set(((teach ?? []) as { user_id: string }[]).map((t) => t.user_id))];
+    const teacherIds = [...new Set(teach.map((t) => t.user_id))];
     const { data: people } = teacherIds.length
       ? await sb.from("profiles").select("id,first_name,role").in("id", teacherIds)
       : { data: [] };
@@ -117,7 +117,7 @@ router.get("/hoc/contributors", requireAuth, async (req: Request, res: Response)
     const weeksBy: Record<string, Set<number>> = {};
     const lastBy: Record<string, string> = {};
     const lastByAuthor: Record<string, string> = {};
-    for (const n of (notes ?? []) as { course: string; week: number; created_at: string; author_id: string | null; is_seed: boolean | null }[]) {
+    for (const n of notes) {
       (weeksBy[n.course] ||= new Set()).add(n.week);
       if (!lastBy[n.course] || n.created_at > lastBy[n.course]) lastBy[n.course] = n.created_at;
       if (n.author_id && !n.is_seed && (!lastByAuthor[`${n.author_id}|${n.course}`] || n.created_at > lastByAuthor[`${n.author_id}|${n.course}`])) lastByAuthor[`${n.author_id}|${n.course}`] = n.created_at;
@@ -132,7 +132,7 @@ router.get("/hoc/contributors", requireAuth, async (req: Request, res: Response)
       const status: "on_track" | "behind" | "unknown" = week == null ? "unknown" : latestWeek >= week - 1 ? "on_track" : "behind";
       if (status === "on_track") onTrack += 1;
       if (status === "behind") behind += 1;
-      const people = ((teach ?? []) as { user_id: string; course: string }[])
+      const people = teach
         .filter((t) => t.course === course)
         .map((t) => who.get(t.user_id))
         .filter((p): p is NonNullable<typeof p> => !!p && (p.role === "contributor" || p.role === "lecturer"))

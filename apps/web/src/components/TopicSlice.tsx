@@ -6,6 +6,7 @@ import { MiniCheck } from './MiniCheck';
 import { SectionCheck } from './SectionCheck';
 import { RecallDeck } from './RecallDeck';
 import { MathPlain } from './MathText';
+import { hasFigure } from '../lib/noteGaps';
 
 // Story beat: each block rises in the first time it scrolls into view,
 // so a topic reads like chapters unfolding, not a wall of text.
@@ -155,7 +156,7 @@ export function TopicSlice({ topic, stepped = false, storeKey, onAllShown, onEdi
         <ContentBlockView block={b} fig={figFor(b)} />
         {review && b.type === 'diagram' && (
           <span className="rv-blockstat">
-            {b.imageRef ? <><span className="ok">Image added</span><span>Replace</span></> : <><span className="todo">Diagram needed</span><span>Add image</span></>}
+            {hasFigure(b) ? <><span className="ok">Image added</span><span>Replace</span></> : <><span className="todo">Needs image</span><span>Add image</span></>}
           </span>
         )}
         {review && b.type === 'formula' && b.confirmed && (

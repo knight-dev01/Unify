@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { leaveTo } from '../../lib/navHistory';
 import GameTimer, { TimeChoice, mmss, timeLimit, useGameClock } from '../../components/GameTimer';
 import { useGameRoom } from '../../lib/gameRoom';

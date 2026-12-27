@@ -5,6 +5,105 @@ All notable changes to Unify Learn.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.61.0] - 2026-12-27
+
+Fixes from the contributor app bug handoff (26 Dec 2026).
+
+### Changed
+- The whole app scales down on small phones. A 412px-wide phone is full size, and a 360px phone is 87.5%. Typing boxes stay at 16px, so phones don't zoom in on them.
+- Bottom bar: 56px tall (49px on a 360px phone), 20px icons, 11px labels, and the whole height is tappable.
+- Contributor Home black card: level and department sit on one line, and the two chips sit side by side.
+- Contributor Home course cards:
+  - The full course code always shows; the badge shortens instead.
+  - Weeks count against the semester ("0/12 live", not "0/1").
+  - Rows line up across the two cards, and "No lecturer yet" shows when there isn't one.
+  - The whole card opens Studio on that course at its next unwritten week.
+- Studio lists only the courses a contributor is assigned to, even on an admin account that is also a contributor. Week pickers and live counts use the semester's week count.
+- Note pages (review and student reader):
+  - Figma fonts and sizes: Playfair Display for titles, Inter for the rest.
+  - Plain page background.
+  - Course bar on top with back, "ECE 423 · Week 2" and the Edit / Student view switch; no logo, bell or photo.
+  - Week kicker: "ECE 423 · Week 2 of 12 · LASU Engineering".
+  - Outcome box: rounded on all four corners, with "By the end of this week," in dark ink.
+  - Section tabs: two columns with full names; the black pill is only as wide as its text.
+  - Key terms in bold dark ink.
+  - Bottom: no Home / Studio / Me; Overview and Next sit at the very bottom.
+- Definition boxes and checks print their label once ("DEFINITION", "THINK IT THROUGH").
+- Figure and table captions are one short line in grey, left-aligned. The AI's drawing notes no longer show under a figure.
+- Tables with up to 3 columns fit the screen with no sideways scroll; long words wrap.
+- Section check: typed answers have a black Check button beside them (Enter also checks).
+- The "Edit section" button is gone from the review pages.
+- New AI prompts:
+  - Notes prompt part 3 (Diagrams) asks for a short [DIAGRAM] block: title, find_it, shows, source. It no longer asks for drawing instructions, and forbids drawing the diagram or writing that an image was added.
+  - Diagram prompt starts with the screenshot lines from the handoff, then keeps the style rules.
+  - The title becomes the figure caption. "Find it" and "Shows" appear only on "Diagrams you need". Old-prompt notes keep their title and hide the rest.
+
+### Fixed
+- A week that can't be published now says why:
+  - One line above the button names the first thing left (a diagram picture, unkept questions, missing assessment questions), and tapping it opens that item.
+  - The button never does nothing.
+- Only an uploaded picture counts as an added diagram. Diagram code, or image links in pasted AI text, never count, and the diagram stays on "Needs image".
+- Long notes no longer come back shortened:
+  - The API sends 9,000-character parts (was 20,000), so each AI answer fits its length limit. A paste can still be up to 63,000 characters.
+  - A part whose answer can't be read is split in two and redone.
+  - The conversion prompt says to keep every heading and its content.
+  - The review overview lists any heading from the paste that isn't in the built note, so nothing is dropped without the contributor knowing.
+- The conversion prompt asks for key terms in bold, for labels never repeated in the text, and for check answers matched to the note.
+
+## [2.60.0] - 2026-12-26
+
+### Fixed
+Screens that counted rows in the API no longer stop at 1,000 rows (the most one database request returns). Each one now pages through every row, or has the database do the counting.
+- Lecturer course report: weeks studied, quiz takers, quiz average and the by-class breakdown count every student. Before, a chunk of 300 students with more than 1,000 progress or quiz rows was cut.
+- Lecturer week status and attendance per student: every class held and every mark counts.
+- Lecturer most-missed questions: every recorded attempt counts.
+- Course attendance page: register counts per class are complete. 300 classes of 100 students is 30,000 marks; before, only 1,000 were counted.
+- Dean and HOD attendance report: every department in a faculty and every mark on a class list counts.
+- Admin overview: "students playing" counts everyone who played this week.
+- Admin growth charts (sign-ups, notes, XP over 14 days) are counted in the database (migration 0071, `admin_trends`).
+- Class rep contributors screen: every classmate and every course they take counts. A class whose students take 8 courses each passed 1,000 rows with about 125 students.
+- Games leaderboard and "my games": every score counts.
+- Course roster for lecturers: every student taking the course (it stopped at 500), with complete topic and quiz counts.
+- Progress summary, revision cards, course page quiz history, practice levels and the practice report: a student's or a course's rows are read in full.
+- Course lists, course stats, contributor caps and admin structure counts read every course, teacher and profile, not the first 500 to 5,000.
+- Class lists: paging through a list sorted by name now also sorts by id, so two students with the same name can't be skipped or shown twice across pages. Clearing a list releases every entry, not just the first 5,000.
+- CGPA planner: a student who switches to "I don't have a CGPA yet" no longer keeps the old CGPA on the server, which used to reject their target as "not higher than your current CGPA".
+- CGPA planner: editing a target picked at onboarding (2nd Class Lower 2.40, Third Class 1.50, Pass 1.00) no longer raises it to 2.50. From zero, targets start at 1.0.
+- CGPA planner: the target chosen at onboarding and the one set in the planner stay the same, so onboarding never shows an old target.
+- Course page: the course leaderboard no longer shows. It was not switched off like the other boards.
+
+### Added
+- CGPA planner: **Remove my target** (keeps your CGPA, units and courses) and **Start over** (tap twice; clears your CGPA, units, course marks and target).
+
+### Changed
+- The CGPA target is back on: onboarding, Me ("Set CGPA target" or "Edit CGPA target"), Settings ("CGPA plan") and Home.
+- WhatsApp support: the "Get help on WhatsApp" button on Me needs only `WHATSAPP_SUPPORT_NUMBER`. `WHATSAPP_TOKEN` and `WHATSAPP_PHONE_ID` are no longer used and can be deleted from Render.
+
+### Removed
+- Game leaderboards: the week and course boards, the board after each game and `/v1/games/leaderboard`. Scores are still saved and still count toward key terms mastered.
+- The unused WhatsApp message sender (`sendWhatsApp`). Nothing called it, and the app stores no phone numbers to send to.
+
+## [2.59.0] - 2026-12-26
+
+### Added
+- Every picture upload shows the picture while it uploads: Studio diagrams (review, diagrams list, note editor and pasted links), past-paper question pictures and profile photos. It's the prepared picture (already cropped and shrunk), so it's exactly what gets saved.
+- Course outline photos show as thumbnails, each marked "Reading…", "Weeks added" or "Nothing new".
+- Send a PDF shows the first page, the page count and the size before it sends.
+
+### Fixed
+- XP, badges and streaks: Home, the streak screen, the daily streak pop-up and finishing a topic now use one count made in the database (migration 0070, `xp_summary`). Before, Home added up only a student's newest 200 XP events, finishing a topic used the newest 120, and other screens stopped at 1,000. Active students saw too little XP, missed badges, and could see a different streak on each screen.
+- Home quiz count and per-course topic counts no longer stop at 200 and 1,000 rows.
+- Admin overview: the user count by role and the platform XP total no longer stop at 1,000 rows.
+- Studio: when part of a long week fails to convert, the "Part of the week is missing" card with **Retry part** is back (v2.58.0 had dropped it, so the missing part could not be retried).
+- Studio page photos (Upload photos and course outline) are prepared the same way as every other picture: rotation fixed, iPhone HEIC photos open, and each page stays under 500 KB.
+
+### Changed
+- Faster pages: the week reader no longer fetches XP it never used on every open and every return to the tab, and Home no longer loads three author panels (`/authored`, `/teaching`, `/author/stats`) whose results it no longer shows.
+
+### Removed
+- Replaced code: the old Studio check screens (Check what we found, Diagrams needed, Ready to publish) left over from before the v2.58.0 review flow; the old author dashboard pieces on Home; unused components, helpers and about 60 unused imports; five unused files.
+- API: the legacy `/api/render`, `/api/sample`, `/api/save`, `/api/notes`, `/api/upload` and `/api/models` routes (no caller since the web Studio replaced the old playground), the old HTML note renderer, the server's local `uploads/` and `storage/` folders, `multer`, and `/v1/author/stats`.
+
 ## [2.58.2] - 2026-12-25
 
 ### Fixed

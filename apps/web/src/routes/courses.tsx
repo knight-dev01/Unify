@@ -9,7 +9,6 @@ import Flash from '../components/Flash';
 import { supabaseBrowser } from '../lib/supabase';
 import { api } from '../lib/api';
 import { describeError } from '../lib/errors';
-import Loading from '../components/Loading';
 
 type MyCourse = { code: string; title: string; weeks: number };
 

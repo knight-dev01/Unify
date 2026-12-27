@@ -1,4 +1,4 @@
-# Scalability review (v2.30.0)
+# Scalability review (v2.30.0, updated v2.60.0)
 
 How each part of the API grows with the number of students (S), courses (C) and notes (N), using DSA basics: count the database round trips per request, look for work done per row (loops with a query inside), whole-table reads, and lookups with no index.
 
@@ -25,23 +25,17 @@ How each part of the API grows with the number of students (S), courses (C) and 
 | Class rep confirm reminders (`confirmTick`, every minute) | One query per rule, per class and per rep | Round trips grew as courses × classes × reps | A fixed handful of queries, one upsert for all claims |
 | Live wire, online class, slot changes, lecturer claims | "Everyone taking this course" read with `.limit(2000–5000)`; `.in()` with every taker in one URL | Big shared courses cut off at 1,000 | `takersOf` / `repsAmong` |
 | Course lists, search, studio, contributor stats (`v1.ts`) | `weeks`, `course_levels` and `topic_notes` read whole on every request | Later courses lost their week counts past 1,000 rows; every request read the whole catalogue | Paged, cached 60 s (`lib/catalog.ts`), cleared on note and course writes |
+| XP and streaks (v2.59.0: `/stats`, `/ping`, `/learn/activity`, topic complete, admin overview) | Totals added up from the newest 120–200 rows, or capped at 1,000 | Active students saw too little XP, missed badges and saw different streaks on different screens | Counted in the database (`xp_summary`, migration 0070, `lib/xpSummary.ts`) |
+| Stats screens (v2.60.0): lecturer report, week status, attendance per student, most-missed, dean/HOD report, class rep contributors, game scores, course roster, progress summary, revision, attendance history, class lists, course catalogue reads | `.limit(500–50000)` or one request per chunk of 300 ids | Past 1,000 rows the numbers came out too low (or a list was cut) | `pageAll` / `inChunks` everywhere; admin growth charts counted in the database (`admin_trends`, migration 0071) |
 | Indexes (migration 0055) | No index for lookups by course (`enrollments`, `topic_progress`, `quiz_attempts`), by attendance session, or by department + level | Each lookup read the whole table: O(n) per request | Indexed: O(log n) |
 
-## Still to do (same pattern, lower risk)
-
-These are mostly stats screens. Past 1,000 rows they show numbers that are too low, but nobody misses a notification. Fix them with `pageAll` or `inChunks`, or better, move the counting into a SQL view or RPC so the database returns totals instead of rows.
+## Still to do
 
 | Module | Where | What |
 |---|---|---|
-| Lecturer course stats | `routes/teaching.ts` 269, 270, 326, 483, 486, 501, 579 | Progress, quiz attempts and attendance per course (`.limit(50000)`) |
-| Dean and department stats | `routes/roles.ts` 235, 267, 346 | Departments, attendance per entry, active players |
-| Admin growth charts | `routes/v1.ts` 3080–3082 | Sign-ups, notes, xp in a period |
-| Classmates and course activity | `routes/school.ts` 95, 109 | Classmates in a class, notes per course |
-| Games leaderboard | `routes/games.ts` 83 | All scores for a course (sort and limit in SQL instead) |
-| Course progress | `routes/v1.ts` 2801, 2802, 2373, 2374 | Progress and quiz rows for a class |
-| Attendance history | `lib/classlist.ts` 129, `routes/classroom.ts` 1130 | Sessions a student attended; records per session |
-| Class list | `routes/classlist.ts` 384 | Entries on one list (fine until a list passes 1,000 students) |
 | Seeding | `lib/seed.ts` | Queries in loops; admin-only and run rarely |
+
+When you add a query that must see every row, use `pageAll` or `inChunks` with a stable `.order()` (a unique column last, such as `id`). A single request with `.limit(n)` above 1,000 is always a bug. Paging sorted only by a column that repeats (a name, a date) can skip or repeat rows at page edges, so add `id` as the last sort.
 
 ## Load testing
 

@@ -18,7 +18,6 @@ import { pushSupported, pushState, enablePush, disablePush, type PushState } fro
 import { supabaseBrowser, clearRememberSession } from '../lib/supabase';
 import { forgetLastName } from '../lib/lastName';
 import { api, clearMeCache, type Profile, type University } from '../lib/api';
-import Loading from '../components/Loading';
 import ErrorState from '../components/ErrorState';
 import Flash from '../components/Flash';
 import { BoxBoy } from '../components/redesign/brand';
@@ -229,12 +228,15 @@ export default function MeRoute() {
     // octet-stream). preparePhoto converts whatever it can open (HEIC
     // included) to a small JPEG — the decode is the only real test.
     setUploadingAvatar(true);
+    const before = profile?.avatar_url;
     try {
       // Review 4: same upload as Studio (straight to Storage), see lib/avatar.
-      const url = await saveProfilePhoto(file);
+      // The prepared photo shows straight away; the saved one replaces it.
+      const url = await saveProfilePhoto(file, (dataUrl) => setProfile((prev) => (prev ? { ...prev, avatar_url: dataUrl } : prev)));
       setProfile((prev) => (prev ? { ...prev, avatar_url: url } : prev));
       setAvatarMsg('Picture updated.');
     } catch (e) {
+      setProfile((prev) => (prev ? { ...prev, avatar_url: before } : prev));
       // Surface the server's exact rejection when there is one — generic
       // copy only for local decode/network failures.
       const msg = describeError(e, 'update your picture');
@@ -298,9 +300,8 @@ export default function MeRoute() {
   const [dLinks, setDLinks] = useState('');
   const [saving, setSaving] = useState(false);
   const [saveMsg, setSaveMsg] = useState('');
-  const [saveError, setSaveErrorState] = useState('');
-  // Toast mirror: every failure surfaces globally AND stays readable inline.
-  const setSaveError = (m: string) => { setSaveErrorState(m); if (m) toastError(m); };
+  // Failures show as a toast.
+  const setSaveError = (m: string) => { if (m) toastError(m); };
 
   useEffect(() => {
     const sb = supabaseBrowser();

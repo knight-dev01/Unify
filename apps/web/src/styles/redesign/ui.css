@@ -19,7 +19,7 @@ a { color: inherit; text-decoration: none; }
   position: relative;
   width: 100%;
   max-width: var(--shell);
-  min-height: 100dvh;
+  min-height: calc(100dvh / var(--ui-scale, 1));
   margin: 0 auto;
   background: var(--u-page);
   overflow-x: clip; /* clip, not hidden: hidden would break the sticky bottom actions */

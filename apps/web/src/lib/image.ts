@@ -126,19 +126,3 @@ export async function preparePhoto(file: Blob, opts: PrepOptions = {}): Promise<
     src.close();
   }
 }
-
-/** A still frame from a live camera <video>, prepared the same way. */
-export async function grabFrame(video: HTMLVideoElement, opts: PrepOptions = {}): Promise<{ dataUrl: string; bytes: number; blob: Blob }> {
-  const w = video.videoWidth;
-  const h = video.videoHeight;
-  if (!w || !h) throw new Error('The camera is not ready yet.');
-  const cv = document.createElement('canvas');
-  cv.width = w;
-  cv.height = h;
-  const ctx = cv.getContext('2d');
-  if (!ctx) throw new Error('This browser cannot take the photo.');
-  ctx.drawImage(video, 0, 0, w, h);
-  const blob = await toBlob(cv, 0.92);
-  if (!blob) throw new Error('The photo could not be taken.');
-  return preparePhoto(blob, { size: 480, maxBytes: 70 * 1024, ...opts });
-}

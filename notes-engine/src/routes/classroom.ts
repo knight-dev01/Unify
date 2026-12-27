@@ -128,6 +128,7 @@ router.get("/hoc/members", requireAuth, async (req: Request, res: Response) => {
       .eq("department", department)
       .eq("level", level)
       .eq("role", "student")
+      .order("id")
       .limit(1000);
     if (error) throw error;
     const rows = (data ?? []) as { id: string; first_name: string | null; attendance_full_name: string | null; avatar_url: string | null; box_boy_persona: string | null; is_hoc: boolean | null }[];
@@ -1242,13 +1243,8 @@ router.get("/attendance/course", requireAuth, async (req: Request, res: Response
     const me = await getProfile(uid(req));
     if (!me) return fail(res, 404, "Finish onboarding first.");
     const sb = supabaseAdmin();
-    const { data: sess } = await sb
-      .from("attendance_sessions")
-      .select(SESSION_COLS)
-      .in("course_code", variants(course))
-      .order("opens_at", { ascending: false })
-      .limit(500);
-    const sessions = (sess ?? []) as SessionRow[];
+    const sessions = await pageAll<SessionRow>((from, to) =>
+      sb.from("attendance_sessions").select(SESSION_COLS).in("course_code", variants(course)).order("opens_at", { ascending: false }).order("id").range(from, to));
     const ids = sessions.map((s) => s.id);
 
     // Mine: by account, or by my class-list entry (typed in before I joined).
@@ -1288,10 +1284,9 @@ router.get("/attendance/course", requireAuth, async (req: Request, res: Response
     }
     const { data: slotRows } = await sb.from("class_slots").select("id,day,start_time,end_time,venue").in("course", variants(course)).order("day").order("start_time");
     const counts = new Map<string, number>();
-    for (let i = 0; i < ids.length; i += 300) {
-      const { data } = await sb.from("attendance_records").select("session_id").in("session_id", ids.slice(i, i + 300)).limit(20000);
-      for (const r of (data ?? []) as { session_id: string }[]) counts.set(r.session_id, (counts.get(r.session_id) || 0) + 1);
-    }
+    // 300 classes of 100 students is 30,000 marks: paged, not cut at 1,000.
+    const marks = await inChunks<{ session_id: string }>(ids, (c, from, to) => sb.from("attendance_records").select("session_id").in("session_id", c).order("id").range(from, to));
+    for (const r of marks) counts.set(r.session_id, (counts.get(r.session_id) || 0) + 1);
     const cl = await listsForCourse(course);
     const listed = cl.lists.length ? (await expectedEntries(cl)).length : null;
     res.json({
@@ -1470,8 +1465,11 @@ router.get("/cgpa", requireAuth, async (req: Request, res: Response) => {
 
 const cgpaSchema = z
   .object({
-    cgpaCurrent: cgpaNumber(0).optional(),
-    cgpaTarget: cgpaNumber(0.5).optional(),
+    // null clears the value (first semester: no CGPA yet; or removing the target).
+    cgpaCurrent: cgpaNumber(0).nullable().optional(),
+    cgpaTarget: cgpaNumber(0.5).nullable().optional(),
+    // Start over: clear the CGPA, units, course marks and target.
+    reset: z.boolean().optional(),
     unitsDone: z.number().int().min(0).max(400).optional(),
     unitsTotal: z.number().int().min(1).max(500).optional(),
     degreeYears: z.number().int().min(3).max(7).optional(),
@@ -1500,10 +1498,18 @@ router.put("/cgpa", requireAuth, async (req: Request, res: Response) => {
     if (!me) return;
     const sb = supabaseAdmin();
     const d = parsed.data;
+    if (d.reset) {
+      const { error } = await sb.from("profiles").update({ cgpa_current: null, cgpa_target: null, grad_target: null, cgpa_units_done: null, cgpa_units_total: null, hide_cgpa: false }).eq("id", me.id);
+      if (error) throw error;
+      const { error: e2 } = await sb.from("course_status").delete().eq("user_id", me.id);
+      if (e2) throw e2;
+      return res.json({ ok: true });
+    }
     // A target has to be a step up from where the student is now (unless they are already at 5.00).
     if (d.cgpaTarget != null) {
-      let current = d.cgpaCurrent ?? null;
-      if (current == null) {
+      // cgpaCurrent sent as null means "no CGPA yet": nothing to beat.
+      let current = d.cgpaCurrent === undefined ? null : d.cgpaCurrent;
+      if (d.cgpaCurrent === undefined) {
         const { data: row } = await sb.from("profiles").select("cgpa_current").eq("id", me.id).single();
         const v = (row as { cgpa_current: number | null } | null)?.cgpa_current;
         current = v != null ? Number(v) : null;
@@ -1513,8 +1519,9 @@ router.put("/cgpa", requireAuth, async (req: Request, res: Response) => {
       }
     }
     const patch: Record<string, unknown> = {};
-    if (d.cgpaCurrent != null) patch.cgpa_current = Math.round(d.cgpaCurrent * 100) / 100;
-    if (d.cgpaTarget != null) patch.cgpa_target = Math.round(d.cgpaTarget * 100) / 100;
+    if (d.cgpaCurrent !== undefined) patch.cgpa_current = d.cgpaCurrent == null ? null : Math.round(d.cgpaCurrent * 100) / 100;
+    // grad_target (set at onboarding) follows the planner, so onboarding never shows an old target.
+    if (d.cgpaTarget !== undefined) patch.cgpa_target = patch.grad_target = d.cgpaTarget == null ? null : Math.round(d.cgpaTarget * 100) / 100;
     if (d.unitsDone != null) patch.cgpa_units_done = d.unitsDone;
     if (d.unitsTotal != null) patch.cgpa_units_total = d.unitsTotal;
     if (d.degreeYears != null) patch.degree_years = d.degreeYears;

@@ -71,7 +71,7 @@ export default function OnboardingFinishRoute() {
 
   const titles = ['What are you working towards?', 'When do you read best?', 'Want a little push?', 'Bag that first class.'];
   return (
-    <div style={{ maxWidth: 'min(var(--shell, 480px), 560px)', margin: '0 auto', minHeight: '100vh', background: 'var(--u-page)' }}>
+    <div style={{ maxWidth: 'min(var(--shell, 480px), 560px)', margin: '0 auto', minHeight: 'calc(100vh / var(--ui-scale, 1))', background: 'var(--u-page)' }}>
       <div className="african-band" style={{ background: 'var(--u-green)', color: 'var(--u-black)', padding: '20px 20px 24px', borderRadius: '0 0 32px 32px' }}>
         <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: 12 }}>
           <div style={{ flex: 1, minWidth: 0 }}>

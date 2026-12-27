@@ -1,6 +1,7 @@
 import { Router, type Request, type Response } from "express";
 import { z } from "zod";
 import { supabaseAdmin } from "../lib/supabase";
+import { pageAll } from "../lib/paging";
 import { requireAuth, type AuthedRequest } from "../middleware/requireAuth";
 
 // Faculties and departments (migration 0045), managed in Admin › Faculties &
@@ -62,12 +63,12 @@ router.get("/admin/structure", requireAuth, async (req: Request, res: Response) 
   if (!(await isAdmin(uid(req)))) return fail(res, 403, "Admins only.");
   try {
     // Headcounts so the admin sees what a rename or retire touches.
-    const [data, { data: people }] = await Promise.all([
+    const [data, people] = await Promise.all([
       structure(true),
-      supabaseAdmin().from("profiles").select("department").not("department", "is", null).limit(20000),
+      pageAll<{ department: string }>((from, to) => supabaseAdmin().from("profiles").select("department").not("department", "is", null).order("id").range(from, to)),
     ]);
     const count: Record<string, number> = {};
-    for (const p of (people ?? []) as { department: string }[]) count[p.department] = (count[p.department] || 0) + 1;
+    for (const p of people) count[p.department] = (count[p.department] || 0) + 1;
     res.json({ ...(data as object), people: count });
   } catch (e) {
     dbFail(res, e);

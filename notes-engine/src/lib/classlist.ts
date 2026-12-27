@@ -1,5 +1,6 @@
 import { supabaseAdmin } from "./supabase";
 import { sendPushToUsers } from "./push";
+import { pageAll } from "./paging";
 
 // Class lists: one per class (institution + department + level). The HOC
 // uploads it; each student claims their own entry once; attendance records
@@ -126,8 +127,8 @@ export async function claimEntry(
 
   // Attach attendance both ways. A typed mark and a scanned pass in the same
   // session are the same attendance: keep the scan, drop the typed duplicate.
-  const { data: mine } = await sb.from("attendance_records").select("session_id").eq("student_id", studentId).not("session_id", "is", null).limit(5000);
-  const mySessions = [...new Set(((mine ?? []) as { session_id: string }[]).map((r) => r.session_id))];
+  const mine = await pageAll<{ session_id: string }>((from, to) => sb.from("attendance_records").select("session_id").eq("student_id", studentId).not("session_id", "is", null).order("id").range(from, to));
+  const mySessions = [...new Set(mine.map((r) => r.session_id))];
   for (let i = 0; i < mySessions.length; i += 300) {
     await sb.from("attendance_records").delete().eq("entry_id", entry.id).is("student_id", null).in("session_id", mySessions.slice(i, i + 300));
   }
@@ -229,6 +230,7 @@ export async function expectedEntries(cl: CourseLists): Promise<EntryRow[]> {
       .in("list_id", ids)
       .is("removed_at", null)
       .order("full_name")
+      .order("id")
       .range(from, from + 999);
     const rows = (data ?? []) as EntryRow[];
     out.push(...rows);

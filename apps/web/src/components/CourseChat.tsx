@@ -50,7 +50,7 @@ export default function CourseChat({ course }: { course: string }) {
       <div className="t-13 muted">
         Between the people who teach {course}: {data.team.map((p) => `${p.name}${p.role === 'contributor' ? ' (contributor)' : p.role === 'lecturer' ? ' (lecturer)' : ''}`).join(', ') || 'nobody yet'}. Students never see this.
       </div>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: 12, borderRadius: 16, background: 'var(--surface2)', border: '1px solid var(--border)', maxHeight: '55svh', overflowY: 'auto' }}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: 12, borderRadius: 16, background: 'var(--surface2)', border: '1px solid var(--border)', maxHeight: 'calc(55svh / var(--ui-scale, 1))', overflowY: 'auto' }}>
         {data.messages.length === 0 && <div className="t-13 muted" style={{ textAlign: 'center', padding: 16 }}>No messages yet. Ask about a week, share a correction, or say what's coming next.</div>}
         {data.messages.map((m, i) => {
           const newDay = i === 0 || day(m.at) !== day(data.messages[i - 1].at);

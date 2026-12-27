@@ -1,13 +1,11 @@
 // @ts-nocheck — legacy JS-style server; new app code lives in typed src/ modules.
 const express = require("express");
 const cors = require("cors");
-const multer = require("multer");
 const fs = require("fs");
 const path = require("path");
 require("dotenv").config();
 
 const { validateUnifyNote } = require("./src/schema");
-const { renderUnifyNote } = require("./src/renderer");
 const { requestLogger, logger } = require("./src/middleware/logger");
 
 // Sentry (free tier): crash + 500 visibility. Env-gated — no SENTRY_DSN,
@@ -49,30 +47,10 @@ app.use(express.json({ limit: "12mb" }));
     next();
   });
 }
-// NOTE: the legacy public/ playground was removed; authoring lives in the
-// web Studio now. /uploads stays (authored figure images).
-app.use("/uploads", express.static("uploads"));
 app.use(requestLogger);
 const { metricsMiddleware, startSampling } = require("./src/lib/metrics");
 const alerts = require("./src/lib/alert");
 app.use(metricsMiddleware);
-
-// Storage directories
-const STORAGE_DIR = path.join(__dirname, "storage/notes");
-const UPLOADS_DIR = path.join(__dirname, "uploads");
-if (!fs.existsSync(STORAGE_DIR)) fs.mkdirSync(STORAGE_DIR, { recursive: true });
-if (!fs.existsSync(UPLOADS_DIR)) fs.mkdirSync(UPLOADS_DIR, { recursive: true });
-
-// Multer storage for uploaded figure images
-const uploadStorage = multer.diskStorage({
-  destination: (req, file, cb) => cb(null, UPLOADS_DIR),
-  filename: (req, file, cb) => {
-    const ext = path.extname(file.originalname);
-    const basename = path.basename(file.originalname, ext).replace(/[^a-z0-9_-]/gi, "_");
-    cb(null, `${basename}_${Date.now()}${ext}`);
-  }
-});
-const upload = multer({ storage: uploadStorage });
 
 // Load system prompt rules files safely
 // dist/ copy first (production), then the repo's docs/ folder (local dev,
@@ -200,7 +178,7 @@ ${SCHEMA_SPEC}
 
 Where the rules describe an HTML structure to copy (Mini Check divs, recall-card, pulse-check, eoq-question), instead populate the corresponding JSON fields — the app's template handles all markup and styling.
 
-Where the raw notes contain a figure/diagram reference, and the admin has NOT tagged it with a [FIGURE: id | caption: ...] placeholder, generate a "diagram" content block with your best caption/description from context but leave "imageRef" null. If the admin HAS tagged it, carry the id through as "imageRef" and never invent, describe, or alter the image itself.
+Where the raw notes contain a figure/diagram reference, and the admin has NOT tagged it with a [FIGURE: id | caption: ...] placeholder, generate a "diagram" content block with a short caption (6 words or fewer) and, as "description", one plain sentence on what it shows; leave "imageRef" null. Never describe how to draw it. If the admin HAS tagged it, carry the id through as "imageRef" and never invent, describe, or alter the image itself.
 
 LECTURE SPLITTING (BUG-009 — a week is Lecture 1/2/3, never one long topic list):
 Every topic carries "lecture" (1, 2 or 3). When the raw notes clearly contain separate taught sessions (headings like Lecture 1 / Lecture 2, Part A/B, Day 1/2, or distinct class dates), group the topics under the matching lecture and number topics from 1 within EACH lecture. When the input is a single session with no such split, put every topic in lecture 1. The week EOQ stays one bank for the whole week (it is shown after the final lecture).
@@ -222,10 +200,14 @@ Recall cards ("activeRecall"): not used. Output an empty array.
 Week assessment ("eoq"): EXACTLY 10 questions over the whole week. Mix the types: at least 6 "mcq"; the rest "fitb" (short answer), "number" (numeric "answer", "tolerance" and "unit" where the question has a unit) or "maths" (algebraic answer in "acceptedAnswers", written in plain maths such as "R1*R2/(R1+R2)"), or at most 2 "short" (explain-it question answered in a few sentences, with a full "modelAnswer" the student marks themselves against). Every question has "topicRef" and feedback.
 Markers in the notes tell you exactly where things go:
 - Short marks on their own line: [DIAGRAM: ...] or [DIAGRAM 1: ...], [EQUATION: ...], [QUESTION: ...]. Keep each one, unchanged, as its own paragraph at the same place.
-- Long blocks: [DIAGRAM] ... [/DIAGRAM] with id, title, description, labels. Turn each into a "diagram" content block at that exact place: caption = its title, description = its description followed by "Labels: " and its labels, imageRef = null. Never move diagrams to the end and never drop one.
+- Long blocks: [DIAGRAM] ... [/DIAGRAM] with id, title, find_it, shows, source. Turn each into a "diagram" content block at that exact place: caption = its title only (6 words or fewer), description = "Find it: " + find_it, a new line, "Shows: " + shows (and a third line "Not in the notes" when source is NOT IN NOTES), imageRef = null, no "mermaid". Older blocks may carry description/labels/purpose instead: use only the title as caption and "Shows: " + purpose as description. Never put drawing instructions, labels lists, image links, image code or SVG anywhere in the note. Never move diagrams to the end and never drop one.
 - LaTeX: keep every formula; standalone $$...$$ equations become "formula" blocks.
 - "# Diagram Index" and "# Extraction Notes" sections are notes for the contributor, not content: leave them out of the note.
 - "# Questions from Material": use them for the Section checks and the Week assessment where they fit.
+- Keep EVERY heading and subtopic of the raw notes, in order, with all of its content. Never summarise, shorten or skip a part to save space; if the input is long, keep writing. A Section check or assessment question may only ask about something the note itself explains.
+- Key terms: in every paragraph, bullet list and definition, wrap the 1-3 key terms in <strong>...</strong> so students can scan them.
+- Labels print once: never start a definition's text with "Definition", and never start a question with "THINK IT THROUGH", "Pulse check" or "Section check" (the app prints those labels). A definition's "label" is the term being defined, never the word "Definition".
+- Pulse check and Section check answers must be correct according to the note's own text; check each correctIndex against the subtopic before you output it.
 - Markdown tables become "table" blocks. Key definitions become an "insight" block with "kind": "definition". Short warnings, shortcuts or "where X ends" boxes become an "insight" with "kind": "note" and a short "label". Numbered steps become "bullets" with "ordered": true.
 `;
 
@@ -288,16 +270,12 @@ const studioTabs = require("./src/routes/studio");
 app.use("/v1", studioTabs.default || studioTabs);
 
 // Authoring guard: lecturers/contributors only (students get 403).
-// convert costs Claude money; save/upload cost disk. validate/render/sample
-// stay public (pure functions, no secrets, no side effects).
+// convert costs AI money. format/validate stay public (pure functions, no
+// secrets, no side effects).
 const { requireAuth } = require("./src/middleware/requireAuth");
 const { requireAuthor } = require("./src/middleware/requireAuthor");
-const authorWriteLimit = require("express-rate-limit")({ windowMs: 60 * 60 * 1000, max: 60, standardHeaders: true, legacyHeaders: false });
 const convertLimit = require("express-rate-limit")({ windowMs: 60 * 60 * 1000, max: 30, standardHeaders: true, legacyHeaders: false });
 app.use("/api/convert", requireAuth, requireAuthor, convertLimit);
-app.use("/api/save", requireAuth, requireAuthor, authorWriteLimit);
-app.use("/api/upload", requireAuth, requireAuthor, authorWriteLimit);
-app.use("/api/notes", requireAuth, requireAuthor);
 
 // Studio helpers (v2.55): rewrite one question, and read page photos into text.
 // Author-only, on the same hourly AI budget as /api/convert. Both return plain
@@ -477,47 +455,10 @@ Reply with JSON only: {"text":"...","readable":true,"reason":""}`;
   }
 });
 
-// Author-only: live Gemini models supporting generateContent (picker/debug).
-app.get("/api/models", requireAuth, requireAuthor, async (req, res) => {
-  try {
-    const { listLiveModels } = require("./src/lib/ai");
-    const provider = (process.env.AI_PROVIDER || "gemini").toLowerCase();
-    if (provider !== "gemini") {
-      return res.json({
-        provider,
-        default: process.env.CLAUDE_MODEL || "claude-3-7-sonnet-20250219",
-        models: [],
-      });
-    }
-    const apiKey = process.env.GEMINI_API_KEY || "";
-    if (!apiKey) return res.status(400).json({ error: "Set GEMINI_API_KEY first." });
-    if (req.query.refresh) {
-      const { syncModelsOnce } = require("./src/lib/ai");
-      await syncModelsOnce();
-    }
-    const models = await listLiveModels(apiKey);
-    res.json({ provider, default: process.env.GEMINI_MODEL || "gemini-3.6-flash", models });
-  } catch (err) {
-    res.status(500).json({ error: "Failed to list models", message: err.message });
-  }
-});
-
-// API Routes
-
-// 1. Get preloaded hand-authored sample note
-app.get("/api/sample", (req, res) => {
-  const samplePath = path.join(__dirname, "samples/hand_authored_note.json");
-  if (fs.existsSync(samplePath)) {
-    const data = JSON.parse(fs.readFileSync(samplePath, "utf-8"));
-    return res.json(data);
-  }
-  res.status(404).json({ error: "Sample note not found." });
-});
-
-// 1b. Copy-paste prompt pack for EXTERNAL AI (lecturer's own ChatGPT /
+// Copy-paste prompt pack for EXTERNAL AI (lecturer's own ChatGPT /
 // Claude / Gemini app). Same schema + hard rules as the built-in converter,
 // so pasted-back JSON imports identically while spending zero server AI
-// tokens. Public like /api/sample (no secrets, no side effects).
+// tokens. Public (no secrets, no side effects).
 const FORMAT_PACK = `You turn messy lecture notes into Unify study JSON.
 
 HOW TO USE
@@ -604,73 +545,13 @@ app.get("/api/format", (req, res) => {
   res.json({ prompt: FORMAT_PACK });
 });
 
-// 2. Validate JSON note
+// Validate JSON note
 app.post("/api/validate", (req, res) => {
   const result = validateUnifyNote(req.body);
   res.json(result);
 });
 
-// 3. Render JSON note to HTML
-app.post("/api/render", (req, res) => {
-  try {
-    const validation = validateUnifyNote(req.body);
-    if (!validation.valid) {
-      return res.status(400).json({ error: "Schema Validation Failed", details: validation.errors });
-    }
-    const html = renderUnifyNote(req.body);
-    res.type("text/html").send(html);
-  } catch (err) {
-    res.status(500).json({ error: "Rendering Error", message: err.message });
-  }
-});
-
-// 4. Image Upload Route
-app.post("/api/upload", upload.single("figureImage"), (req, res) => {
-  if (!req.file) {
-    return res.status(400).json({ error: "No image file uploaded." });
-  }
-  const fileUrl = `/uploads/${req.file.filename}`;
-  res.json({
-    id: req.body.figureId || req.file.filename,
-    url: fileUrl,
-    filename: req.file.filename
-  });
-});
-
-// 5. Save Note Route
-app.post("/api/save", (req, res) => {
-  try {
-    const note = req.body;
-    const filename = `${(note.course || "NOTE").toLowerCase().replace(/[^a-z0-9]/gi, "_")}_week${note.week || 1}_${Date.now()}.json`;
-    const filePath = path.join(STORAGE_DIR, filename);
-    fs.writeFileSync(filePath, JSON.stringify(note, null, 2), "utf-8");
-    res.json({ success: true, filename, path: filePath });
-  } catch (err) {
-    res.status(500).json({ error: "Failed to save note", message: err.message });
-  }
-});
-
-// 6. List Saved Notes
-app.get("/api/notes", (req, res) => {
-  try {
-    const files = fs.readdirSync(STORAGE_DIR).filter(f => f.endsWith(".json"));
-    const notes = files.map(f => {
-      const content = JSON.parse(fs.readFileSync(path.join(STORAGE_DIR, f), "utf-8"));
-      return {
-        filename: f,
-        course: content.course,
-        week: content.week,
-        title: content.title,
-        updatedAt: fs.statSync(path.join(STORAGE_DIR, f)).mtime
-      };
-    });
-    res.json(notes);
-  } catch (err) {
-    res.status(500).json({ error: "Failed to list notes", message: err.message });
-  }
-});
-
-// 7. Claude API Conversion Endpoint
+// AI conversion endpoint
 app.post("/api/convert", async (req, res) => {
   const headerKey = req.headers["x-api-key"];
 
@@ -816,9 +697,11 @@ async function runConvertJob(
     meta: { course: string; week: number; title: string; subtitle: string; learningOutcome: string; tags: unknown[] };
   }
 ): Promise<void> {
-  const { convertPart, toConvertError } = require("./src/lib/ai");
+  const { convertPart, toConvertError, halvePart, CONVERT_SPLIT_CAP } = require("./src/lib/ai");
   const { validateUnifyNote } = require("./src/schema");
-  const multi = ctx.parts.length > 1;
+  // A part whose answer is too long to read is split in two and redone
+  // (bug handoff, 26 Dec: long notes came back shortened), so this can grow.
+  let multi = ctx.parts.length > 1;
   const merged = {
     course: ctx.meta.course,
     week: ctx.meta.week,
@@ -849,6 +732,8 @@ async function runConvertJob(
     let model = "";
     let noteJson: Record<string, unknown> | null = null;
     let reason = "";
+    let unreadable = false;
+    const splittable = ctx.parts[pi].length > 3000 && ctx.parts.length < CONVERT_SPLIT_CAP;
     // Two tries per part: convertPart already retries transient errors, and an
     // unreadable answer gets one fresh ask. A part that still fails is set
     // aside (multi-part only) instead of throwing the whole week away.
@@ -867,6 +752,10 @@ async function runConvertJob(
           partReports.push({ index: pi + 1, topics: 0, model, attempts: r.attempts + tryNo - 1 });
         } catch {
           reason = "The AI's answer for this part couldn't be read.";
+          unreadable = true;
+          // Usually the answer ran past the AI's length limit: halve the part
+          // instead of asking for the same too-long answer again.
+          if (splittable) break;
         }
       } catch (e) {
         const mapped = toConvertError(e);
@@ -878,6 +767,17 @@ async function runConvertJob(
         }
         reason = mapped.message;
         break;
+      }
+    }
+    if (!noteJson && unreadable && splittable) {
+      const halves: string[] | null = halvePart(ctx.parts[pi]);
+      if (halves) {
+        ctx.parts.splice(pi, 1, ...halves);
+        multi = true;
+        job.partsTotal = ctx.parts.length;
+        job.updatedAt = Date.now();
+        pi--;
+        continue;
       }
     }
     if (!noteJson) {
