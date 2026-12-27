@@ -275,7 +275,7 @@ function Upload({ hasList, onSaved, onCancel }: { hasList: boolean; onSaved: () 
             {parsed.problems.length > 8 && <div>…and {parsed.problems.length - 8} more</div>}
           </div>
         )}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 6, maxHeight: '55vh', overflowY: 'auto' }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 6, maxHeight: 'calc(55vh / var(--ui-scale, 1))', overflowY: 'auto' }}>
           {rows.map((r) => {
             const bad = r.keep && (r.name.trim().length < 2 || r.matric.trim().length < 4 || dupes.has(r.matric.trim().toUpperCase()));
             const flag = r.keep && dupes.has(r.matric.trim().toUpperCase()) ? ISSUE.duplicate : r.issue && r.issue !== 'duplicate' ? ISSUE[r.issue] : '';

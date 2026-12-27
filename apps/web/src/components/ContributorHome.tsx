@@ -6,6 +6,7 @@ import { ROUTES } from '../lib/routes';
 import { resolvePicture } from '../lib/picture';
 import { BoxBoy } from './redesign/brand';
 import { getCurrentWeek } from './redesign/HomeHero';
+import { courseTotalWeeks } from '../lib/courseWeeks';
 
 // Handoff screen 1 · Home (contributor), Figma 1200:3576. Layout, words and
 // sizes follow the design; colours and fonts are the app's own tokens
@@ -87,7 +88,7 @@ function Hero({ profile, firstName, courses, weeksLive }: { profile: Profile; fi
   const week = getCurrentWeek(profile.semester_start, total);
   const level = (profile.level || '').trim().replace(/^(\d{3})\s*L(evel)?$/i, '$1 Level');
   const where = [level, profile.department].filter(Boolean).join(' · ');
-  const chip: CSSProperties = { display: 'inline-flex', alignItems: 'center', gap: 6, padding: '8px 12px', borderRadius: 9999, background: 'rgba(255,255,255,.1)', border: '1px solid rgba(255,255,255,.14)', fontSize: 12, lineHeight: '16px' };
+  const chip: CSSProperties = { display: 'inline-flex', alignItems: 'center', gap: 6, padding: '8px 12px', borderRadius: 9999, background: 'rgba(255,255,255,.1)', border: '1px solid rgba(255,255,255,.14)', fontSize: 12, lineHeight: '16px', whiteSpace: 'nowrap', flexShrink: 0 };
   return (
     <div className="african-dark" style={{ position: 'relative', overflow: 'hidden', background: 'var(--u-black)', border: '1px solid var(--border)', borderRadius: 24, padding: 20, display: 'flex', flexDirection: 'column', gap: 16, minHeight: 234 }}>
       {/* Box Boy in his ring, anchored bottom right (design: ring 152, figure 104x144). */}
@@ -112,9 +113,11 @@ function Hero({ profile, firstName, courses, weeksLive }: { profile: Profile; fi
         <div style={{ fontFamily: 'var(--fd)', fontSize: 32, lineHeight: '40px', fontWeight: 800, letterSpacing: '-0.02em', color: 'var(--u-on-dark)', overflowWrap: 'anywhere' }}>{firstName}</div>
         <div style={{ fontSize: 12, lineHeight: '16px', color: 'var(--u-on-dark-2)' }}>Course contributor</div>
       </div>
-      <div style={{ position: 'relative', display: 'flex', flexDirection: 'column', gap: 8, maxWidth: 'calc(100% - 100px)' }}>
-        {where && <div style={{ fontSize: 12, lineHeight: '16px', fontWeight: 600, color: 'var(--u-on-dark)', opacity: 0.85 }}>{where}</div>}
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+      {/* Bug handoff (26 Dec): level and department on one line, the two
+          chips side by side 8 px apart (they may pass under the ring). */}
+      <div style={{ position: 'relative', display: 'flex', flexDirection: 'column', gap: 8, maxWidth: 'calc(100% - 56px)' }}>
+        {where && <div style={{ fontSize: 12, lineHeight: '16px', fontWeight: 600, color: 'var(--u-on-dark)', opacity: 0.85, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{where}</div>}
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'nowrap' }}>
           <span style={{ ...chip, color: 'var(--u-on-dark)', fontWeight: 700 }}>
             <span aria-hidden="true" style={{ color: 'var(--u-amber)', fontWeight: 800 }}>▤</span> {courses} course{courses === 1 ? '' : 's'}
           </span>
@@ -127,18 +130,29 @@ function Hero({ profile, firstName, courses, weeksLive }: { profile: Profile; fi
   );
 }
 
-function CourseCard({ c, meta, next }: { c: ContribCourse; meta?: CourseMeta; next?: Next }) {
+// Bug handoff (26 Dec): the whole card is one button into Studio, on this
+// course and its next unwritten week. The full course code always shows (the
+// badge gives way), "x/12 live" counts against the semester's weeks, and the
+// rows line up across the two cards in a row (subgrid on the cards' grid).
+function CourseCard({ c, meta, next, semesterWeeks }: { c: ContribCourse; meta?: CourseMeta; next?: Next; semesterWeeks: number }) {
   const live = c.weeksLive || 0;
-  const total = meta?.weeks || 12;
+  const total = courseTotalWeeks(semesterWeeks, live, next?.next ? next.next - 1 : 0);
   const lead = meta?.staff?.[0];
   const pic = lead ? resolvePicture({ avatar_url: lead.avatar, box_boy_persona: lead.persona }) : null;
+  const to = c.assigned
+    ? `/studio?course=${encodeURIComponent(c.course)}${next?.next ? `&week=${next.next}` : ''}`
+    : `/courses/${encodeURIComponent(c.course)}?preview=1`;
   return (
-    <div style={{ ...card, minWidth: 0, padding: 12, display: 'flex', flexDirection: 'column', gap: 12 }}>
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-        <Link className="hit44" to={`/courses/${encodeURIComponent(c.course)}?preview=1`} style={{ fontSize: 16, lineHeight: '24px', fontWeight: 800, color: 'var(--text)', textDecoration: 'none', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+    <Link
+      to={to}
+      aria-label={c.assigned && next?.next ? `${c.course}: write week ${next.next} in Studio` : c.assigned ? `${c.course}: open in Studio` : c.course}
+      style={{ ...card, minWidth: 0, padding: 12, display: 'grid', gridRow: 'span 5', gridTemplateRows: 'subgrid', rowGap: 12, alignContent: 'start', textDecoration: 'none', color: 'var(--text)' }}
+    >
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, minWidth: 0 }}>
+        <span style={{ fontSize: 16, lineHeight: '24px', fontWeight: 800, color: 'var(--text)', whiteSpace: 'nowrap', flexShrink: 0 }}>
           {c.course}
-        </Link>
-        <span style={{ ...pill, padding: '4px 8px', background: 'var(--u-good-tint)', color: 'var(--u-good-2)' }}>{live}/{total} live</span>
+        </span>
+        <span style={{ ...pill, flexShrink: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', padding: '4px 8px', background: 'var(--u-good-tint)', color: 'var(--u-good-2)' }}>{live}/{total} live</span>
       </div>
       <div style={{ fontSize: 12, lineHeight: '16px', color: 'var(--text2)' }}>{meta?.title || [c.level, (c.semester || '').replace(' Semester', '')].filter(Boolean).join(' · ')}</div>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
@@ -150,17 +164,17 @@ function CourseCard({ c, meta, next }: { c: ContribCourse; meta?: CourseMeta; ne
           </span>
         )}
         <span style={{ fontSize: 12, lineHeight: '16px', fontWeight: 600, minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-          {lead ? lead.name : 'Lecturer not added yet'}
+          {lead ? lead.name : 'No lecturer yet'}
         </span>
       </div>
-      <div role="progressbar" aria-label={`${live} of ${total} weeks live`} aria-valuemin={0} aria-valuemax={total} aria-valuenow={live} style={{ height: 8, borderRadius: 4, background: 'var(--u-chip)', overflow: 'hidden' }}>
+      <div role="progressbar" aria-label={`${live} of ${total} weeks live`} aria-valuemin={0} aria-valuemax={total} aria-valuenow={live} style={{ alignSelf: 'center', height: 8, borderRadius: 4, background: 'var(--u-chip)', overflow: 'hidden' }}>
         <div style={{ height: 8, width: `${Math.max(live > 0 ? 9 : 0, Math.min(100, (live / total) * 100))}%`, borderRadius: 4, background: 'var(--u-green)' }} />
       </div>
-      <div style={{ marginTop: 'auto', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', fontSize: 12, lineHeight: '16px' }}>
+      <div style={{ alignSelf: 'end', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', fontSize: 12, lineHeight: '16px' }}>
         {c.assigned && next?.next ? (
-          <Link className="hit44" to={`/studio?course=${encodeURIComponent(c.course)}&week=${next.next}`} style={{ fontWeight: 800, color: 'var(--u-gold)', textDecoration: 'none' }}>
+          <span style={{ fontWeight: 800, color: 'var(--u-gold)' }}>
             Write Week {next.next}
-          </Link>
+          </span>
         ) : (
           <span style={{ fontWeight: 800, color: 'var(--u-good)' }}>{next && !next.next ? 'All weeks written' : ''}</span>
         )}
@@ -168,7 +182,7 @@ function CourseCard({ c, meta, next }: { c: ContribCourse; meta?: CourseMeta; ne
           <span style={{ fontWeight: 600, color: 'var(--text2)' }}>{next.material ? 'Materials in' : 'Waiting'}</span>
         )}
       </div>
-    </div>
+    </Link>
   );
 }
 
@@ -235,7 +249,7 @@ export default function ContributorHome({
       ) : (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 8, alignItems: 'stretch' }}>
           {courses.map((c) => (
-            <CourseCard key={c.course} c={c} meta={catalog[c.course.toUpperCase().trim()]} next={next[c.course]} />
+            <CourseCard key={c.course} c={c} meta={catalog[c.course.toUpperCase().trim()]} next={next[c.course]} semesterWeeks={profile.semester_weeks || 12} />
           ))}
         </div>
       )}

@@ -1,5 +1,6 @@
 import type { UnifyNote, ContentBlock, MiniCheckQuestion } from '../types/note';
 import { parses } from './mathAnswer';
+import { isOwnDiagram } from './storage';
 
 // What is still missing before a week can go to Review. Review stays greyed out until this
 // list is empty, so nothing half-written reaches the checker or the students. Optional fields
@@ -121,9 +122,13 @@ export function noteGaps(note: UnifyNote | null | undefined, course: string, wee
   return noteChecklist(note, course, week).flatMap((g) => g.missing);
 }
 
-/** True when a diagram block has something to draw: an image, shapes or Mermaid code (whichever its mode shows). */
+/** True when a diagram counts as added (bug handoff, 26 Dec): a picture the
+ *  contributor uploaded to Unify Learn, or shapes they drew in Studio. Diagram
+ *  code or an image link from pasted AI text never counts, so it stays on
+ *  "Needs image". The review, the drafts list and the publish screen all use
+ *  this one rule, so a week can't look ready and then refuse to publish. */
 export function hasFigure(b: Extract<ContentBlock, { type: 'diagram' }>): boolean {
   if (b.mode === 'shapes') return (b.sketch?.shapes.length || 0) > 0;
-  if (b.mode === 'code') return !!b.mermaid?.trim();
-  return !!b.imageRef;
+  if (b.mode === 'code') return false;
+  return isOwnDiagram(b.imageRef);
 }

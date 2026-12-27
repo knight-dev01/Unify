@@ -19,8 +19,11 @@ import { useProgress } from '../../hooks/useProgress';
 import { BoxBoy } from '../../components/redesign/brand';
 import ErrorState from '../../components/ErrorState';
 import { useNotesQuit } from '../../lib/notesQuit';
+import { usePlainNotePage } from '../../lib/immersive';
 
 export default function LearnPage() {
+  // Notes sit on a plain page, no pattern (bug handoff, 26 Dec).
+  usePlainNotePage();
   const { courseCode = '', week: weekParam } = useParams();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();

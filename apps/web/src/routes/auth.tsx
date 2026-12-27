@@ -317,7 +317,7 @@ export default function AuthRoute() {
 
   if (recovery)
     return (
-      <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', maxWidth: 'var(--shell, 480px)', margin: '0 auto', background: 'var(--surface)', padding: 20, justifyContent: 'center' }}>
+      <div style={{ minHeight: 'calc(100vh / var(--ui-scale, 1))', display: 'flex', flexDirection: 'column', maxWidth: 'var(--shell, 480px)', margin: '0 auto', background: 'var(--surface)', padding: 20, justifyContent: 'center' }}>
         <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 12 }}>
           <BoxBoy pose="readingStanding" width={88} />
         </div>
@@ -347,7 +347,7 @@ export default function AuthRoute() {
     <>
       <BoxBoySplash />
       <div className="auth-page">
-      <style>{`.auth-page{min-height:100vh;background-color:var(--u-page)}.auth-side{display:none}.auth-card{maxWidth:480px;margin:0 auto}@media(min-width:900px){.auth-page{display:flex;flex-direction:row;background-color:var(--surface2)}.auth-side{display:flex;flex:1;flex-direction:column;justify-content:center;gap:18px;background:#0a0a0a;background-image:radial-gradient(circle at 85% 15%,color-mix(in srgb,var(--u-green) 14%,transparent),transparent 45%),radial-gradient(circle at 10% 90%,rgba(16,185,129,.1),transparent 40%);color:#f5f4f0;padding:64px;min-height:100vh}.auth-main{flex:1.2;display:flex;align-items:center;justify-content:center;padding:48px 32px;background-color:var(--u-page)}.auth-card{width:100%;max-width:440px;background:var(--surface);border:1px solid var(--border);border-radius:20px;padding:32px;box-shadow:0 12px 32px rgba(6,95,70,.12);margin:0}.auth-hero-mobile{border-radius:16px !important}.auth-tagline-m{display:none}}`}</style>
+      <style>{`.auth-page{min-height:calc(100vh / var(--ui-scale, 1));background-color:var(--u-page)}.auth-side{display:none}.auth-card{maxWidth:480px;margin:0 auto}@media(min-width:900px){.auth-page{display:flex;flex-direction:row;background-color:var(--surface2)}.auth-side{display:flex;flex:1;flex-direction:column;justify-content:center;gap:18px;background:#0a0a0a;background-image:radial-gradient(circle at 85% 15%,color-mix(in srgb,var(--u-green) 14%,transparent),transparent 45%),radial-gradient(circle at 10% 90%,rgba(16,185,129,.1),transparent 40%);color:#f5f4f0;padding:64px;min-height:calc(100vh / var(--ui-scale, 1))}.auth-main{flex:1.2;display:flex;align-items:center;justify-content:center;padding:48px 32px;background-color:var(--u-page)}.auth-card{width:100%;max-width:440px;background:var(--surface);border:1px solid var(--border);border-radius:20px;padding:32px;box-shadow:0 12px 32px rgba(6,95,70,.12);margin:0}.auth-hero-mobile{border-radius:16px !important}.auth-tagline-m{display:none}}`}</style>
       <aside className="auth-side african-dark">
         <Wordmark size={30} light />
         <h1 key={tab} className="quote-fade" style={{ fontFamily: 'var(--fd)', fontWeight: 900, fontSize: 44, lineHeight: 1.08, margin: 0, color: '#f5f4f0' }}>

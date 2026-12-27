@@ -1,4 +1,3 @@
-import { checkMermaid } from '../../components/MermaidDiagram';
 import { isOwnDiagram } from '../../lib/storage';
 import type { FailedPart } from '../../lib/api';
 import type { ContentBlock, UnifyNote } from '../../types/note';
@@ -80,11 +79,8 @@ export async function verifyDiagrams(note: UnifyNote): Promise<DiagramCheck[]> {
       const base = { loc: s.loc, n: s.n, where: s.where, caption: stripTags(b.caption) || 'Untitled diagram' };
       const mode = b.mode || 'image';
       if (mode === 'shapes') return (b.sketch?.shapes.length || 0) > 0 ? { ...base, ok: true } : { ...base, ok: false, empty: true, problem: 'No shapes drawn yet' };
-      if (mode === 'code') {
-        if (!b.mermaid?.trim()) return { ...base, ok: false, empty: true, problem: 'No diagram code yet' };
-        const err = await checkMermaid(b.mermaid);
-        return err ? { ...base, ok: false, problem: `The diagram code has a mistake: ${err}` } : { ...base, ok: true };
-      }
+      // Bug handoff (26 Dec): diagram code never counts as added. Upload a picture.
+      if (mode === 'code') return { ...base, ok: false, empty: !b.mermaid?.trim(), problem: 'Needs image: diagram code doesn’t count. Add a picture of it' };
       if (!b.imageRef) return { ...base, ok: false, empty: true, problem: 'No picture yet' };
       if (!isOwnDiagram(b.imageRef)) return { ...base, ok: false, problem: 'The picture is a link to another site and can stop showing. Save a copy in Unify Learn' };
       return (await imageLoads(b.imageRef)) ? { ...base, ok: true } : { ...base, ok: false, problem: "The picture doesn't load. Upload it again" };

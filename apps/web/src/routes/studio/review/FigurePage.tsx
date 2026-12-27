@@ -44,8 +44,10 @@ export function FigurePage({
   const prompt = diagramImagePrompt(
     caption.replace(/^fig\s*[\d.]+\s*[—–-]\s*/i, '').trim() || 'diagram',
     'the main idea',
-    desc.match(/Labels?:\s*([^\n]+)/i)?.[1]?.trim() || 'the labels named in the description',
-    desc.trim() || caption,
+    // Bug handoff (26 Dec): the picture is redrawn from a screenshot, so its
+    // labels come from the screenshot, not from a long description.
+    desc.match(/Labels?:\s*([^\n]+)/i)?.[1]?.trim() || 'every label in the screenshot',
+    desc.match(/Shows:\s*([^\n]+)/i)?.[1]?.trim() || 'as in the screenshot',
   ) + ' Use Unify Learn colours: black lines, one green highlight.';
 
   const copy = async () => {

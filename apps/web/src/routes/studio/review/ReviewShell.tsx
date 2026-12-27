@@ -1,14 +1,26 @@
 import { Check, ChevronLeft, ChevronRight } from 'lucide-react';
 import { MathPlain } from '../../../components/MathText';
+import { useImmersiveScreen, usePlainNotePage } from '../../../lib/immersive';
 import type { UnifyNote } from '../../../types/note';
 
+// "By the end of this lecture you should…" → lead "By the end of this week,"
+// (black) and the rest (blue ink), as in Figma 5.1s.
+function splitOutcome(text: string): { lead: string; rest: string } | null {
+  const m = /^\s*by the end of (?:this|the) (?:week|lecture|lesson|class|session|topic)\s*,?\s*/i.exec(text || '');
+  if (!m) return null;
+  return { lead: 'By the end of this week,', rest: text.slice(m[0].length) };
+}
+
 export type ShellFooter = {
-  /** Small line above the buttons, e.g. "2 sections still have items to finish". */
+  /** Small line above the buttons: what still stops the week publishing. */
   note?: string;
+  /** Tapping the line opens the item it names. */
+  onNote?: () => void;
   /** Both buttons the same width (overview). */
   even?: boolean;
   back?: { label: string; onClick: () => void; chevron?: boolean };
-  next: { label: string; onClick: () => void; disabled?: boolean; chevron?: boolean; tone?: 'amber' | 'white' };
+  /** muted: grey, still tappable (opens what's missing instead of publishing). */
+  next: { label: string; onClick: () => void; disabled?: boolean; muted?: boolean; chevron?: boolean; tone?: 'amber' | 'white' };
 };
 
 // Paged-review shell (docs/Unify_student screens 5.0–5.4): course · week bar
@@ -28,7 +40,13 @@ export function ReviewShell({
   footer,
   children,
   onExit,
+  weekOf,
+  school,
 }: {
+  /** Weeks in the semester, for "WEEK 2 OF 12". */
+  weekOf?: number;
+  /** e.g. "LASU Engineering". */
+  school?: string;
   note: UnifyNote;
   mode: 'overview' | 'section' | 'assessment';
   studentView: boolean;
@@ -44,8 +62,14 @@ export function ReviewShell({
   onExit?: () => void;
 }) {
   const steps = sections.length + 1;
+  // Bug handoff (26 Dec): notes and assessment pages keep only this course
+  // bar at the top and Overview / Next at the bottom: no app header, no
+  // Home / Studio / Me. And they use the note type (Playfair + Inter).
+  useImmersiveScreen();
+  usePlainNotePage();
+  const outcome = note.learningOutcome ? splitOutcome(note.learningOutcome) : null;
   return (
-    <div className="rv">
+    <div className="rv note-page">
       <div className="rv-top">
         <button
           type="button"
@@ -74,13 +98,16 @@ export function ReviewShell({
         </div>
       ) : (
         <div className="hero rv-hero">
-          <div className="hero-eyebrow">{note.course} · Week {note.week}</div>
+          <div className="hero-eyebrow">{[`${note.course} · Week ${note.week}${weekOf ? ` of ${weekOf}` : ''}`, school].filter(Boolean).join(' · ')}</div>
           <div className="hero-title"><MathPlain text={note.title || 'Untitled week'} inline /></div>
           {note.subtitle ? <div className="hero-subtitle"><MathPlain text={note.subtitle} inline /></div> : null}
           {note.learningOutcome && (
             <div className="hero-outcome" style={{ marginBottom: 0 }}>
-              {/^\s*by the end/i.test(note.learningOutcome) ? null : <strong>Outcome: </strong>}
-              <MathPlain text={note.learningOutcome} inline />
+              {outcome ? (
+                <><span className="ho-lead">{outcome.lead}</span> <MathPlain text={outcome.rest} inline /></>
+              ) : (
+                <><span className="ho-lead">Outcome: </span><MathPlain text={note.learningOutcome} inline /></>
+              )}
             </div>
           )}
         </div>
@@ -111,7 +138,11 @@ export function ReviewShell({
       <div className="rv-body">{children}</div>
 
       <div className="rv-foot">
-        {footer.note && <div className="rv-foot-note">{footer.note}</div>}
+        {footer.note && (footer.onNote ? (
+          <button type="button" className="rv-foot-note rv-foot-note--go" onClick={footer.onNote}>{footer.note} <span aria-hidden="true">›</span></button>
+        ) : (
+          <div className="rv-foot-note">{footer.note}</div>
+        ))}
         <div className={`reader-nav rv-nav${footer.even ? ' rv-nav--even' : ''}`}>
           {footer.back && (
             <button type="button" className="reader-nav-back" onClick={footer.back.onClick}>
@@ -121,9 +152,10 @@ export function ReviewShell({
           )}
           <button
             type="button"
-            className={footer.next.tone === 'white' ? 'reader-nav-back rv-grow' : 'reader-nav-next'}
+            className={footer.next.tone === 'white' ? 'reader-nav-back rv-grow' : `reader-nav-next${footer.next.muted ? ' is-muted' : ''}`}
             onClick={footer.next.onClick}
             disabled={footer.next.disabled}
+            aria-disabled={footer.next.muted || undefined}
           >
             <span className="reader-nav-label">{footer.next.label}</span>
             {footer.next.chevron && <ChevronRight size={16} aria-hidden="true" />}

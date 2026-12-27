@@ -5,6 +5,51 @@ All notable changes to Unify Learn.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.61.0] - 2026-12-27
+
+Fixes from the contributor app bug handoff (26 Dec 2026).
+
+### Changed
+- The whole app scales down on small phones. A 412px-wide phone is full size, and a 360px phone is 87.5%. Typing boxes stay at 16px, so phones don't zoom in on them.
+- Bottom bar: 56px tall (49px on a 360px phone), 20px icons, 11px labels, and the whole height is tappable.
+- Contributor Home black card: level and department sit on one line, and the two chips sit side by side.
+- Contributor Home course cards:
+  - The full course code always shows; the badge shortens instead.
+  - Weeks count against the semester ("0/12 live", not "0/1").
+  - Rows line up across the two cards, and "No lecturer yet" shows when there isn't one.
+  - The whole card opens Studio on that course at its next unwritten week.
+- Studio lists only the courses a contributor is assigned to, even on an admin account that is also a contributor. Week pickers and live counts use the semester's week count.
+- Note pages (review and student reader):
+  - Figma fonts and sizes: Playfair Display for titles, Inter for the rest.
+  - Plain page background.
+  - Course bar on top with back, "ECE 423 · Week 2" and the Edit / Student view switch; no logo, bell or photo.
+  - Week kicker: "ECE 423 · Week 2 of 12 · LASU Engineering".
+  - Outcome box: rounded on all four corners, with "By the end of this week," in dark ink.
+  - Section tabs: two columns with full names; the black pill is only as wide as its text.
+  - Key terms in bold dark ink.
+  - Bottom: no Home / Studio / Me; Overview and Next sit at the very bottom.
+- Definition boxes and checks print their label once ("DEFINITION", "THINK IT THROUGH").
+- Figure and table captions are one short line in grey, left-aligned. The AI's drawing notes no longer show under a figure.
+- Tables with up to 3 columns fit the screen with no sideways scroll; long words wrap.
+- Section check: typed answers have a black Check button beside them (Enter also checks).
+- The "Edit section" button is gone from the review pages.
+- New AI prompts:
+  - Notes prompt part 3 (Diagrams) asks for a short [DIAGRAM] block: title, find_it, shows, source. It no longer asks for drawing instructions, and forbids drawing the diagram or writing that an image was added.
+  - Diagram prompt starts with the screenshot lines from the handoff, then keeps the style rules.
+  - The title becomes the figure caption. "Find it" and "Shows" appear only on "Diagrams you need". Old-prompt notes keep their title and hide the rest.
+
+### Fixed
+- A week that can't be published now says why:
+  - One line above the button names the first thing left (a diagram picture, unkept questions, missing assessment questions), and tapping it opens that item.
+  - The button never does nothing.
+- Only an uploaded picture counts as an added diagram. Diagram code, or image links in pasted AI text, never count, and the diagram stays on "Needs image".
+- Long notes no longer come back shortened:
+  - The API sends 9,000-character parts (was 20,000), so each AI answer fits its length limit. A paste can still be up to 63,000 characters.
+  - A part whose answer can't be read is split in two and redone.
+  - The conversion prompt says to keep every heading and its content.
+  - The review overview lists any heading from the paste that isn't in the built note, so nothing is dropped without the contributor knowing.
+- The conversion prompt asks for key terms in bold, for labels never repeated in the text, and for check answers matched to the note.
+
 ## [2.60.0] - 2026-12-26
 
 ### Fixed

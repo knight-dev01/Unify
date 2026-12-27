@@ -4,7 +4,7 @@ import { ReviewOverview } from './Overview';
 import { ReviewSection } from './SectionPage';
 import { ReviewStudentSection } from './StudentSection';
 import { ReviewAssessment, unkeptEoq } from './Assessment';
-import { deriveReviewSections, eoqKey, isAssessmentReady, isSectionReady } from './model';
+import { deriveReviewSections, eoqKey, firstPublishBlocker, isAssessmentReady, isSectionReady } from './model';
 import type { UnifyNote } from '../../../types/note';
 
 export type ReviewPage = 'overview' | number | 'assessment';
@@ -41,7 +41,15 @@ export function PagedReview({
   addingKey,
   onKeepMany,
   onTimer,
+  weekOf,
+  school,
+  missingParts,
 }: {
+  /** Headings from the paste that aren't in the note (lib/coverage.ts). */
+  missingParts?: string[];
+  /** Weeks in the semester and the school line, for the week header. */
+  weekOf?: number;
+  school?: string;
   note: UnifyNote;
   /** S28: set the assessment's timer (minutes). */
   onTimer?: (minutes: number) => void;
@@ -82,7 +90,6 @@ export function PagedReview({
   const ready = sections.map((s) => isSectionReady(s, kept, reviewedTopics));
   const assessmentReady = isAssessmentReady(note, kept);
   const lastIdx = sections.length - 1;
-  const sectionsLeft = ready.filter((r) => !r).length;
   // First page with something left to do, for "Go to what's left".
   const firstLeft: ReviewPage | null = ready.indexOf(false) >= 0 ? ready.indexOf(false) : !assessmentReady ? 'assessment' : null;
 
@@ -95,8 +102,23 @@ export function PagedReview({
   // Ready. Never stuck: every row has Keep all / Mark reviewed, and a
   // diagram can be added or its block deleted (hold it → Delete block).
   const allReady = sections.length > 0 && ready.every(Boolean) && assessmentReady;
-  const publish = () => { if (!publishing && allReady) onPublish(); };
+  // Bug handoff (26 Dec): when the week can't publish, one line above the
+  // button says why, and tapping it (or the grey button) opens that item.
+  // The button never just does nothing.
+  const blocker = firstPublishBlocker(note, sections, kept, reviewedTopics);
+  const openBlocker = () => {
+    if (!blocker) return;
+    onStudentView(false);
+    onPage(blocker.page);
+    if (blocker.diagram) onTapBlock(blocker.diagram.ti, blocker.diagram.si, blocker.diagram.bi);
+  };
+  const publish = () => {
+    if (publishing) return;
+    if (allReady) onPublish();
+    else openBlocker();
+  };
   const publishLabel = publishing ? 'Publishing…' : 'Publish week';
+  const blockNote = blocker ? blocker.text : sections.length ? 'Everything is ready to publish' : 'Add a section to publish';
 
   // A stored page can outlive the topics (sections deleted in the editor):
   // clamp into range, or fall back to the overview when none remain.
@@ -110,30 +132,23 @@ export function PagedReview({
     onStudentView(true);
   };
   const shell = {
-    note, sections: shellSections, ready, assessmentReady, onJump: jump,
+    note, sections: shellSections, ready, assessmentReady, onJump: jump, weekOf, school,
   };
 
   if (pg === 'overview') {
-    const leftNote =
-      sectionsLeft && !assessmentReady
-        ? `${sectionsLeft} section${sectionsLeft === 1 ? '' : 's'} and the assessment still have items to finish`
-        : sectionsLeft
-          ? `${sectionsLeft} section${sectionsLeft === 1 ? '' : 's'} still ${sectionsLeft === 1 ? 'has' : 'have'} items to finish`
-          : !assessmentReady
-            ? 'The assessment still has items to finish'
-            : 'Everything is ready to publish';
     return (
       <ReviewShell
         {...shell} mode="overview" pageIndex={-1}
         studentView={false} onStudentView={toStudent}
         onExit={onExit}
         footer={{
-          note: leftNote,
+          note: blockNote,
+          onNote: blocker ? openBlocker : undefined,
           even: true,
           back: firstLeft !== null && firstLeft !== 0
             ? { label: typeof firstLeft === 'number' ? `Go to Section ${firstLeft + 1}` : 'Go to assessment', chevron: false, onClick: () => onPage(firstLeft) }
             : { label: sections.length ? 'Start Section 1' : 'Open assessment', chevron: false, onClick: () => onPage(sections.length ? 0 : 'assessment') },
-          next: { label: publishLabel, onClick: publish, disabled: publishing || !allReady },
+          next: { label: publishLabel, onClick: publish, disabled: publishing, muted: !allReady },
         }}
       >
         <ReviewOverview
@@ -142,29 +157,27 @@ export function PagedReview({
           onOpenAssessment={() => onPage('assessment')}
           onClassic={onClassic}
           onOpenSections={onOpenSections}
+          missingParts={missingParts}
         />
       </ReviewShell>
     );
   }
 
   if (pg === 'assessment') {
+    // On this page the assessment's own questions come first; otherwise the
+    // first thing left anywhere in the week.
     const unkept = unkeptEoq(note, kept);
-    const list = unkept.length > 1 ? `${unkept.slice(0, -1).join(', ')} and ${unkept[unkept.length - 1]}` : String(unkept[0] ?? '');
-    const footNote = !note.eoq.questions.length
-      ? 'Add assessment questions to publish'
-      : unkept.length
-        ? `Keep or edit question${unkept.length === 1 ? '' : 's'} ${list} to publish`
-        : sectionsLeft
-          ? `Finish ${sectionsLeft} section${sectionsLeft === 1 ? '' : 's'} to publish`
-          : 'Everything is ready to publish';
+    const here = !note.eoq.questions.length || unkept.length ? firstPublishBlocker({ ...note, topics: [] }, [], kept, []) : null;
+    const b = here || blocker;
     return (
       <ReviewShell
         {...shell} mode="assessment" pageIndex={-2}
         studentView={false} onStudentView={toStudent}
         footer={{
-          note: footNote,
+          note: b ? b.text : blockNote,
+          onNote: b && b !== here ? openBlocker : undefined,
           back: { label: sections.length ? `Section ${sections.length}` : 'Overview', onClick: () => onPage(sections.length ? lastIdx : 'overview') },
-          next: { label: publishLabel, onClick: publish, disabled: publishing || !allReady },
+          next: { label: publishLabel, onClick: here ? () => window.scrollTo({ top: 0, behavior: 'smooth' }) : publish, disabled: publishing, muted: !allReady },
         }}
       >
         <ReviewAssessment

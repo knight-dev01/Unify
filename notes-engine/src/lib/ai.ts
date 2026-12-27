@@ -11,11 +11,34 @@ const MAX_TOKENS = 8192;
 const MAX_FAILURES = 3;
 const CHAIN_CAP = 8;
 
-// BUG-004: large-input handling. ~4 chars per token; a part stays small
-// enough for reliable single-shot generation with headroom for output.
-export const CONVERT_PART_CHARS = 20000;
-export const CONVERT_MAX_PARTS = 3;
+// BUG-004: large-input handling. ~4 chars per token. Bug handoff (26 Dec):
+// the built note (sections, checks, questions) is much longer than the text
+// it comes from, and with 20,000-character parts the answer hit the output
+// limit, so the AI shortened the note and dropped whole subtopics. Parts are
+// now 9,000 characters, still up to the 60,000 a paste may be, and a part
+// whose answer can't be read is halved and redone (server.ts) up to the cap.
+export const CONVERT_PART_CHARS = 9000;
+export const CONVERT_MAX_PARTS = 7;
 export const CONVERT_HARD_CHARS = CONVERT_PART_CHARS * CONVERT_MAX_PARTS;
+export const CONVERT_SPLIT_CAP = 14;
+
+/** Two halves of a part, cut at the heading (else paragraph break) nearest the middle. */
+export function halvePart(text: string): [string, string] | null {
+  if (text.length < 1000) return null;
+  const mid = text.length / 2;
+  const breaks: { at: number; heading: boolean }[] = [];
+  const re = /\n\s*\n/g;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(text))) {
+    const at = m.index + m[0].length;
+    breaks.push({ at, heading: /^#{1,3}\s/.test(text.slice(at, at + 4)) });
+  }
+  const near = (list: { at: number }[]) => list.filter((b) => b.at > text.length * 0.25 && b.at < text.length * 0.75).sort((a, b) => Math.abs(a.at - mid) - Math.abs(b.at - mid))[0];
+  const cut = near(breaks.filter((b) => b.heading)) || near(breaks) || { at: text.lastIndexOf('\n', mid) > 0 ? text.lastIndexOf('\n', mid) + 1 : Math.floor(mid) };
+  const a = text.slice(0, cut.at).trim();
+  const b = text.slice(cut.at).trim();
+  return a && b ? [a, b] : null;
+}
 
 /** A page photo for the Studio's "Upload photos" route (base64, no data: prefix). */
 export type AiImage = { mime: string; data: string };

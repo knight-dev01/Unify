@@ -75,7 +75,7 @@ export default function SendPdf({ courses, course: fixed, week: presetWeek, onCl
   const busy = stage === 'compressing' || stage === 'uploading' || stage === 'sending';
   return (
     <div role="dialog" aria-modal="true" aria-label="Send a PDF" style={{ position: 'fixed', inset: 0, zIndex: 70, background: 'rgba(0,0,0,.45)', display: 'flex', alignItems: 'flex-end', justifyContent: 'center' }} onClick={() => { if (!busy) onClose(); }}>
-      <div onClick={(e) => e.stopPropagation()} style={{ width: '100%', maxWidth: 480, maxHeight: '92svh', overflowY: 'auto', background: 'var(--bg)', borderRadius: '22px 22px 0 0', padding: '18px 16px 28px' }}>
+      <div onClick={(e) => e.stopPropagation()} style={{ width: '100%', maxWidth: 480, maxHeight: 'calc(92svh / var(--ui-scale, 1))', overflowY: 'auto', background: 'var(--bg)', borderRadius: '22px 22px 0 0', padding: '18px 16px 28px' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <span style={{ flex: 1, fontFamily: 'var(--fd)', fontWeight: 900, fontSize: 22 }}>Send a PDF</span>
           {!busy && <button aria-label="Close" onClick={onClose} style={{ display: 'flex', background: 'none', border: 'none', color: 'var(--text2)' }}><X size={20} /></button>}

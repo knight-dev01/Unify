@@ -89,7 +89,7 @@ export function ShareModal({ course, week, title, topics, onClose }: { course: s
 
   return (
     <div className="modal-veil" onClick={onClose} role="dialog" aria-modal="true" aria-label="Share this week">
-      <div className="modal-card" onClick={(e) => e.stopPropagation()} style={{ maxHeight: '85vh', overflowY: 'auto' }}>
+      <div className="modal-card" onClick={(e) => e.stopPropagation()} style={{ maxHeight: 'calc(85vh / var(--ui-scale, 1))', overflowY: 'auto' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <div style={{ display: 'flex', gap: 8, alignItems: 'center', fontWeight: 800, fontSize: 16 }}>
             <Link2 size={18} color="var(--u-good)" /> Share {course} · Week {week}

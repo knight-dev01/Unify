@@ -161,7 +161,7 @@ export default function InstallBar() {
     flexDirection: 'column',
     gap: 8,
     alignItems: 'flex-start',
-    maxWidth: 'min(320px, calc(100vw - 32px))',
+    maxWidth: 'min(320px, calc(calc(100vw / var(--ui-scale, 1)) - 32px))',
   };
   const card: React.CSSProperties = {
     background: 'var(--surface)',

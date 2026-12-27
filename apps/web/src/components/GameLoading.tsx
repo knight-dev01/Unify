@@ -12,7 +12,7 @@ const TILES: [string, string][] = [
 
 export default function GameLoading({ text = 'Dealing your words…' }: { text?: string }) {
   return (
-    <div role="status" aria-live="polite" className="soft-in" style={{ minHeight: '55vh', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 18 }}>
+    <div role="status" aria-live="polite" className="soft-in" style={{ minHeight: 'calc(55vh / var(--ui-scale, 1))', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 18 }}>
       <style>{`
         @keyframes g-deal { 0%, 15% { transform: rotateX(90deg); opacity: .2 } 35%, 80% { transform: rotateX(0); opacity: 1 } 100% { transform: rotateX(0); opacity: 1 } }
         .g-deal { animation: g-deal 2.4s cubic-bezier(.34,1.56,.64,1) infinite; backface-visibility: hidden }

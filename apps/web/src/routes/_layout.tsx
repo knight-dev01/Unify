@@ -16,6 +16,7 @@ import { ROLE_EVENT } from '../lib/joinIntent';
 import { armSpokenWelcome } from '../lib/welcomeVoice';
 import { rememberLastName } from '../lib/lastName';
 import { useFocusMode } from '../lib/focus';
+import { useImmersiveRequested } from '../lib/immersive';
 import OfflineBanner from '../components/OfflineBanner';
 
 type Tab = {
@@ -116,7 +117,9 @@ export default function Layout() {
   // Immersive screens own the whole viewport: no header, no bottom bar on
   // phones, no sidebar on desktop. Today that is the note reader in focus mode
   // and any chat screen.
-  const immersive = focusOnReader || /^\/chat(\/|$)/.test(pathname);
+  // Studio's notes and assessment pages ask for it too (lib/immersive.ts).
+  const requested = useImmersiveRequested();
+  const immersive = focusOnReader || requested || /^\/chat(\/|$)/.test(pathname);
   // Term of the Day has its own on-screen keyboard at the bottom: the tab bar
   // would sit on top of it (Enter and Delete), so it's hidden there.
   const keyboardGame = /^\/games\/daily(\/|$)/.test(pathname);
@@ -459,7 +462,7 @@ export default function Layout() {
       {authed === true && !immersive && <GetSetUp />}
       {/* Content column. Reader zoom is NOT applied here: it targets only
           the note body (.reader-zoom in learn/week.tsx), desktop only. */}
-      <div style={{ display: isDesktop ? 'flex' : 'block', alignItems: 'flex-start', minHeight: isDesktop ? 'calc(100vh - 56px)' : 'auto' }}>
+      <div style={{ display: isDesktop ? 'flex' : 'block', alignItems: 'flex-start', minHeight: isDesktop ? 'calc(calc(100vh / var(--ui-scale, 1)) - 56px)' : 'auto' }}>
         {isDesktop && authed && !immersive && !pendingLecturer && (
           <aside className="side-pills" aria-label="Main">
             {/* Collapsed icon rail; opens on hover or keyboard focus, closes when left. */}
@@ -532,11 +535,11 @@ export default function Layout() {
         </main>
       </div>
       {!immersive && !keyboardGame && !isDesktop && !pendingLecturer && (
-      <nav ref={trackNavHeight} className="bottomnav" onMouseEnter={() => setNavHidden(false)} style={{ zIndex: 50, position: 'fixed', bottom: 0, left: '50%', transform: `translateX(-50%)${navHidden ? ' translateY(calc(100% - 14px))' : ''}`, transition: 'transform .3s ease', width: '100%', maxWidth: 'var(--shell, 480px)', display: 'flex', gap: 8, minHeight: 80, boxSizing: 'border-box', background: 'var(--surface)', borderTop: '1px solid var(--border)', padding: '8px 8px calc(8px + env(safe-area-inset-bottom))' }}>
+      <nav ref={trackNavHeight} className="bottomnav" onMouseEnter={() => setNavHidden(false)} style={{ zIndex: 50, position: 'fixed', bottom: 0, left: '50%', transform: `translateX(-50%)${navHidden ? ' translateY(calc(100% - 14px))' : ''}`, transition: 'transform .3s ease', width: '100%', maxWidth: 'var(--shell, 480px)', display: 'flex', gap: 8, minHeight: 56, boxSizing: 'border-box', background: 'var(--surface)', borderTop: '1px solid var(--border)', padding: '4px 8px calc(4px + env(safe-area-inset-bottom))' }}>
         {showSkeletonNav
           ? Array.from({ length: skelCount }).map((_, i) => (
               <div key={i} style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
-                <div className="skel" style={{ width: 22, height: 22, borderRadius: 6 }} />
+                <div className="skel" style={{ width: 20, height: 20, borderRadius: 6 }} />
                 <div className="skel" style={{ width: 44, height: 10, borderRadius: 5 }} />
               </div>
             ))
@@ -551,23 +554,26 @@ export default function Layout() {
             alignItems: 'center',
             justifyContent: 'center',
             gap: 2,
-            minHeight: 63,
+            // Bug handoff (26 Dec): a 56 px bar (49 px on a 360 px phone),
+            // 20 px icons, 11 px labels; each tab fills the bar's full height.
+            minHeight: 48,
+            alignSelf: 'stretch',
             textDecoration: 'none',
             color: active ? 'var(--text)' : 'var(--text2)',
             background: active ? 'var(--green-bg)' : 'transparent',
-            borderRadius: 28,
-            fontSize: 13,
-            lineHeight: '19px',
+            borderRadius: 24,
+            fontSize: 11,
+            lineHeight: '14px',
             fontWeight: 700,
           } as const;
           return t.external ? (
             <a key={t.to} href={t.to} target="_blank" rel="noreferrer" style={style}>
-              <Icon size={24} strokeWidth={1.75} />
+              <Icon size={20} strokeWidth={1.75} />
               {t.label}
             </a>
           ) : (
             <Link key={t.to} to={t.to} style={style} aria-current={active ? "page" : undefined}>
-              <Icon size={24} strokeWidth={1.75} />
+              <Icon size={20} strokeWidth={1.75} />
               {t.label}
             </Link>
           );

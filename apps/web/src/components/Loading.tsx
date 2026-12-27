@@ -33,7 +33,7 @@ export default function Loading({ text = 'Loading…' }: { text?: string }) {
       role="status"
       aria-live="polite"
       className={continuing ? 'loading-screen' : 'soft-in soft-in--late loading-screen'}
-      style={{ minHeight: '60vh', padding: 40, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 18 }}
+      style={{ minHeight: 'calc(60vh / var(--ui-scale, 1))', padding: 40, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 18 }}
     >
       <span className="boxboy--hop" style={{ display: 'inline-block', lineHeight: 0 }}>
         <BoxBoy full pose="wavePhone" width={110} />

@@ -97,3 +97,78 @@
 .note-table th{font-weight:700;background:var(--u-card-2)}
 .note-table tr:last-child td{border-bottom:none}
 .note-page .topic-standalone .insight-box.def-box .def-term{font-family:var(--fd);font-weight:800;font-size:18px;line-height:24px;margin:4px 0 2px;color:inherit}
+
+/* ── Bug handoff (26 Dec 2026): notes page sizes ─────────────────────────
+   Sizes are Figma's (412 px phone); the app-wide zoom (lib/uiScale.ts)
+   brings them to the table's 360 px values: week title 21, topic 19,
+   subtopic 14, note text 13 on a 20 line, Pulse check 13/12, Section check
+   13/11, answer boxes and Reveal 35 tall, card padding 14. */
+.note-page{--note-tab-bg:#efeee9;--note-page-bg:#f5f4f0;--note-ink:#0a0a0a}
+[data-theme="dark"] .note-page{--note-tab-bg:var(--u-card-2,#222);--note-page-bg:var(--u-page);--note-ink:var(--text)}
+html[data-note-page] body{background:#f5f4f0}
+html[data-note-page] body::before{display:none}
+html[data-theme="dark"][data-note-page] body{background:var(--u-page)}
+
+/* Week header: small green kicker, Playfair title, italic subtitle */
+.note-page .hero-eyebrow{font-size:10px;line-height:16px;font-weight:600;letter-spacing:.3px;text-transform:uppercase;color:var(--u-good)}
+.note-page .hero-title{color:var(--note-ink)}
+.note-page .hero-subtitle{color:#a9a8a3}
+[data-theme="dark"] .note-page .hero-subtitle{color:var(--text3)}
+/* "By the end of this week," box: round on all four corners, the 3 px bar follows the curve */
+.note-page .hero-outcome{border-radius:12px;border-left:3px solid var(--note-blue);padding:12px 16px;font-size:12px;line-height:16px;font-weight:500;color:var(--note-blue-ink)}
+.note-page .hero-outcome .ho-lead{color:var(--note-ink)}
+
+/* Section tabs: a grey box you can see, two columns, full names; the black pill is only as wide as its text */
+.note-page .segbar.segbar--sections{background:var(--note-tab-bg);border-radius:12px;padding:4px;gap:2px 8px}
+.note-page .segbar.segbar--sections button{justify-self:start;max-width:100%;font-size:12px;font-weight:600;color:#8a8a8a;padding:4px 10px}
+.note-page .segbar.segbar--sections button.current{font-weight:700;background:var(--note-ink);color:#fff}
+.note-page .segbar.segbar--sections button.done{color:var(--u-good)}
+.note-page .segbar--sections .seg-name{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere}
+[data-theme="dark"] .note-page .segbar.segbar--sections button:not(.current):not(.done){color:var(--text2)}
+[data-theme="dark"] .note-page .segbar.segbar--sections button.current{background:var(--text);color:var(--bg)}
+
+/* Headings and note text */
+.note-page .section-title{font-size:22px;line-height:30px;color:var(--note-ink)}
+.note-page .subtopic-heading h3{color:var(--note-ink)}
+.note-page .topic-card p,.note-page .topic-card ul,.note-page .topic-card ol{font-size:15px;line-height:1.5;font-weight:500;color:var(--note-body)}
+.note-page .topic-card strong,.note-page .topic-card b{font-weight:700;color:var(--note-ink)}
+.note-page .topic-card{padding:16px}
+
+/* Figure and table captions: one short grey line, left-aligned */
+.note-page .d-caption,.note-page .diagram-wrap .d-caption{font-family:var(--note-sans);font-size:12px;line-height:16px;font-style:normal;color:var(--text2);text-align:left;margin-top:8px}
+.note-page .diagram-wrap figcaption{text-align:left}
+
+/* Definition box: one small label, then the text */
+.note-page .topic-standalone .insight-box.def-box{padding:16px}
+.note-page .topic-standalone .insight-box.def-box .i-label{font-size:12px;line-height:16px;font-weight:600;color:var(--note-blue);margin-bottom:8px}
+.note-page .topic-standalone .insight-box.def-box p{font-size:15px;line-height:1.5;font-weight:500;color:var(--note-blue-ink);margin:0}
+.note-page .topic-standalone .insight-box strong,.note-page .topic-standalone .insight-box b{font-weight:700;color:var(--note-ink)}
+
+/* Tables: three columns or fewer fit the screen, long words wrap, no sideways scroll */
+.note-page .note-table{font-size:13px;line-height:1.45}
+.note-page .note-table th,.note-page .note-table td{padding:8px 10px;overflow-wrap:anywhere;word-break:normal;hyphens:auto}
+.note-page .table-wrap--fit .note-table{table-layout:fixed}
+.note-page .table-wrap--fit .table-scroll{overflow-x:visible}
+
+/* Pulse check */
+.note-page .pulse-check .mc-q{font-size:15px;line-height:1.5}
+.note-page .pulse-check .mc-mcq-opt{font-size:14px;padding:8px 12px}
+.note-page .mc-reveal-btn{min-height:40px;padding:8px 12px !important;font-size:14px}
+
+/* Section check: question 15, options 13, typed answers with a black Check button beside the box */
+.note-page .sc-q-text{font-size:15px;line-height:1.5}
+.note-page .sc-opt{font-size:13px}
+.note-page .sc-fitb-row{display:flex;gap:8px;align-items:center;margin-top:8px}
+.note-page .sc-fitb-row .sc-input{flex:1;min-width:0;height:40px;padding:0 12px}
+.note-page .sc-fitb-check{flex-shrink:0;height:40px;padding:0 16px;border:none;border-radius:9999px;background:var(--note-ink);color:#fff;font:inherit;font-size:12px;font-weight:700;cursor:pointer}
+.note-page .sc-fitb-check:disabled{opacity:.5;cursor:default}
+[data-theme="dark"] .note-page .sc-fitb-check{background:var(--text);color:var(--bg)}
+.note-page .mc-fitb-input{height:40px}
+
+/* Studio review: course bar at the top, Overview / Next at the very bottom */
+.note-page.rv .rv-top{position:sticky;top:0;z-index:6;margin:0 -16px 14px;padding:10px 16px;background:var(--note-page-bg)}
+.note-page .rv-crumb{font-size:14px;font-weight:700}
+.note-page .rv-foot{bottom:0}
+.rv-foot-note--go{display:block;width:100%;background:none;border:none;padding:0;font:inherit;font-size:12px;line-height:16px;text-align:left;color:var(--text2);cursor:pointer;margin-bottom:8px}
+.rv-foot-note--go:hover,.rv-foot-note--go:focus-visible{color:var(--text);text-decoration:underline}
+.rv-nav .reader-nav-next.is-muted{background:var(--u-chip,#f0eee8);color:var(--text3)}

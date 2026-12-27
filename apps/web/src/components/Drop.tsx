@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
+import { uiScale } from '../lib/uiScale';
 
 // Brand dropdown that opens as a FLOATING OVERLAY above the page —
 // the panel never pushes content around or expands the frame it lives in.
@@ -80,9 +81,11 @@ export default function Drop({
       const above = r.top - 16;
       const openUp = below < 262 && above > below;
       setUp(openUp);
-      setListMax(Math.max(120, Math.min(240, (openUp ? above : below) - 12)));
+      // Screen px → the page's own px (the page may be zoomed: lib/uiScale.ts).
+      const z = uiScale();
+      setListMax(Math.max(120, Math.min(240, ((openUp ? above : below) - 12) / z)));
       // Never let a wide/long label push the panel past the viewport edge.
-      setMaxW(Math.max(180, Math.min(380, window.innerWidth - r.left - 12)));
+      setMaxW(Math.max(180, Math.min(380, (window.innerWidth - r.left - 12) / z)));
     }
     setOpen((v) => !v);
   };

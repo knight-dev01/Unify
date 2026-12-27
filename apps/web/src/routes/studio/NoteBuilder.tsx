@@ -1519,7 +1519,7 @@ export function NoteBuilder({ note, onChange, initialStep }: { note: UnifyNote; 
       )}
 
       {undo && undo.after === note && (
-        <div role="status" aria-live="polite" className="nb-undo" style={{ display: 'flex', gap: 12, alignItems: 'center', padding: '10px 10px 10px 16px', borderRadius: 14, background: 'var(--u-black)', color: '#fff', fontSize: 13, fontWeight: 700, boxShadow: '0 6px 24px rgba(0,0,0,.25)', maxWidth: 'calc(100vw - 32px)' }}>
+        <div role="status" aria-live="polite" className="nb-undo" style={{ display: 'flex', gap: 12, alignItems: 'center', padding: '10px 10px 10px 16px', borderRadius: 14, background: 'var(--u-black)', color: '#fff', fontSize: 13, fontWeight: 700, boxShadow: '0 6px 24px rgba(0,0,0,.25)', maxWidth: 'calc(calc(100vw / var(--ui-scale, 1)) - 32px)' }}>
           <span>{undo.label}</span>
           <button type="button" onClick={() => { const u = undo; setUndo(null); onChange(u.prev); }} style={{ padding: '6px 14px', borderRadius: 9999, background: 'var(--u-amber)', color: 'var(--u-black)', border: 'none', fontWeight: 800, fontSize: 12 }}>
             Undo

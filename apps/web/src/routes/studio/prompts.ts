@@ -1,6 +1,8 @@
 // Prompts from the 24 Dec 2026 handoff, Part 7, word for word. The only
-// changes: the product is "Unify Learn" (owner, 24 Dec), and the course and
-// week lines are filled in when Studio knows them.
+// changes: the product is "Unify Learn" (owner, 24 Dec), the course and
+// week lines are filled in when Studio knows them, and part 3 (diagrams) is
+// the bug handoff's version (26 Dec), so the AI no longer writes long
+// drawing notes that end up on the page.
 
 export function contributorPrompt(course?: { code: string; title?: string }, week?: number | string): string {
   const courseLine = course?.code ? `${course.code}${course.title ? ` – ${course.title}` : ''}` : '[COURSE CODE – TITLE]';
@@ -25,27 +27,20 @@ RULES
 - Keep worked examples step by step, exactly as given, with each step on its own line.
 - Number equations if the source numbers them.
 
-3. Diagrams, figures and graphs
-- Place each diagram block INSIDE the note, at the exact point where the diagram belongs. The text continues normally after the block. Never move diagrams to the end.
-- Insert a block wherever the material has a diagram, OR the text clearly needs one.
-- Use exactly this format:
+3. Diagrams
+- Where the notes have a diagram, put this block at that exact point:
 
 [DIAGRAM]
-id: D[number]
-required_for_upload: YES
-parser_instruction: This diagram is essential to this note. Do not publish this note until diagram D[number] has been generated and inserted at this exact position.
-type: [circuit / block diagram / graph / free-body / flowchart / mechanical drawing / table-figure / other]
-title: [short title]
-position: [after which paragraph/step it appears]
-description: [complete description someone could redraw it from: every component, label, value, connection, direction, axis, unit, and layout]
-labels: [every text/label/value visible in the diagram]
-purpose: [what this diagram shows, in one sentence]
-source: [present in material / NEEDED – not in material]
+id: D1
+title: short name, 6 words or fewer
+find_it: page number and the heading it sits under
+shows: one plain sentence, 15 words or fewer
+source: IN NOTES or NOT IN NOTES
 [/DIAGRAM]
 
-- For circuits, list each component with its value and its two connection nodes (e.g. R1 = 4Ω between node A and node B).
-- For multi-step diagrams, make one block per step, each at its own step.
-- For graphs, give axes, units, curve shapes and key points.
+- Do not describe how to draw it. Do not list its labels, colours, boxes or arrows.
+- Do not draw it. No images, image links, image code, SVG or ASCII art.
+- Do not write that an image has been added.
 
 4. Tables
 Convert every table into a markdown table. If unreadable, describe it in a [DIAGRAM] block with type: table-figure.
@@ -66,7 +61,16 @@ Week N: title
 - subtopic, subtopic, subtopic
 Keep the lecturer’s words. If a week is missing or unclear, write “Week N: unclear”.`;
 
-/** The image-tool prompt from "How every diagram looks" (Part 7). */
+/** Bug handoff (26 Dec): every diagram prompt starts with these lines. */
+export const DIAGRAM_PROMPT_START = `I have attached a screenshot of one diagram from my lecturer's notes.
+Redraw it as a clean figure. Keep every label, symbol, value and arrow
+exactly as it is in the screenshot.
+Give me one image file I can save. No code, no SVG text, no link, no title
+inside the image.`;
+
+/** The image-tool prompt from "How every diagram looks" (Part 7), after the screenshot lines. */
 export function diagramImagePrompt(kind: string, keyPart: string, labels: string, layout: string): string {
-  return `Draw a clean, flat 2D engineering ${kind || '[type]'} on a white background. Lines #0A0A0A 2px. Highlight ${keyPart || '[the key part]'} in #4ADE80. Labels in a simple sans-serif, 13px, with units. Standard IEC symbols. No 3D, no gradients, no shadows, no decoration. Exactly these labels: ${labels || '[labels]'}. Layout: ${layout || '[description]'}.`;
+  return `${DIAGRAM_PROMPT_START}
+
+Draw a clean, flat 2D engineering ${kind || '[type]'} on a white background. Lines #0A0A0A 2px. Highlight ${keyPart || '[the key part]'} in #4ADE80. Labels in a simple sans-serif, 13px, with units. Standard IEC symbols. No 3D, no gradients, no shadows, no decoration. Exactly these labels: ${labels || '[labels]'}. Layout: ${layout || '[description]'}.`;
 }

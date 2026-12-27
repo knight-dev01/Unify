@@ -3,6 +3,12 @@ import { Check, X } from 'lucide-react';
 import type { MiniCheckQuestion } from '../types/note';
 import { MathText, MathPlain } from './MathText';
 
+/** The AI sometimes repeats the card's own label inside the question (bug handoff, 26 Dec). */
+export function stripCheckLabel(text: string): string {
+  const out = (text || '').replace(/^\s*(?:<(?:strong|b)>\s*)?(?:think it through|pulse check|section check|quick check)\s*(?:<\/(?:strong|b)>)?\s*[:.—–-]?\s*/i, '');
+  return out.trim() ? out : text;
+}
+
 export function MiniCheck({ questions, subTitle, topicNum, subAbbr }: { questions: MiniCheckQuestion[]; subTitle: string; topicNum: number; subAbbr: string }) {
   return (
     // Student screens (docs/Unify_student screens, 5.1s): each part ends in a
@@ -28,7 +34,7 @@ function MiniCheckItem({ q, id }: { q: MiniCheckQuestion; id: string }) {
     return (
       <div className="mc-mcq-item">
         <div className="mc-q">
-          <MathPlain text={q.question} />
+          <MathPlain text={stripCheckLabel(q.question)} />
         </div>
         <div className="mc-mcq-opts">
           {q.options.map((opt, i) => {
@@ -91,7 +97,7 @@ function MiniCheckItem({ q, id }: { q: MiniCheckQuestion; id: string }) {
     <div className="mc-reveal-item">
       <div className="mc-think">Think it through</div>
       <div className="mc-q">
-        <MathPlain text={q.question} />
+        <MathPlain text={stripCheckLabel(q.question)} />
       </div>
       <button className="mc-reveal-btn" onClick={() => setRevealed(!revealed)}>
         {revealed ? 'Hide answer' : 'Reveal answer'}

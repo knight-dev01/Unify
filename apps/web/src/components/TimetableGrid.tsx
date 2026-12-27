@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { MapPin, Video, X } from 'lucide-react';
 import type { ClassSlot } from '../lib/api';
+import { uiScale } from '../lib/uiScale';
 import { BoxBoy } from './redesign/brand';
 
 // Timetable as a time grid (review Round 2 + design S37/S38): classes are
@@ -113,7 +114,8 @@ export function DayGrid({ slots, stateOf, nowMin, isHoc, onOpen, onRemove, onJoi
     const pid = e.pointerId;
     const x0 = e.clientX;
     const y0 = e.clientY;
-    const minAt = (y: number) => lo * 60 + ((y - (col.current?.getBoundingClientRect().top || 0)) / ROW) * 60;
+    // Pointer and rect are screen px; ROW is the page's own px (lib/uiScale.ts).
+    const minAt = (y: number) => lo * 60 + ((y - (col.current?.getBoundingClientRect().top || 0)) / uiScale() / ROW) * 60;
     const snap = (m: number) => Math.round(m / SNAP) * SNAP;
     const clamp = (m: number, a: number, b: number) => Math.min(b, Math.max(a, m));
     const t0 = s ? timesOf(s) : null;

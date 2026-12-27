@@ -172,7 +172,7 @@ export default function LecturerWelcomeRoute() {
             <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search a course code or title" style={{ ...field, paddingLeft: 36 }} />
           </label>
           {teaching.length > 0 && <div className="t-13"><b>Already yours:</b> {teaching.join(', ')}</div>}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 6, maxHeight: '46svh', overflowY: 'auto' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 6, maxHeight: 'calc(46svh / var(--ui-scale, 1))', overflowY: 'auto' }}>
             {results.map((c) => {
               const mine = teaching.includes(c.code);
               const on = mine || picks.has(c.code);
