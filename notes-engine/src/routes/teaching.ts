@@ -8,6 +8,7 @@ import { sendPushToUsers } from "../lib/push";
 import { expectedEntries, listsForCourse } from "../lib/classlist";
 import { postAudience, classKey } from "../lib/lecturerClaims";
 import { currentSemesterWeek } from "../lib/calendar";
+import { inChunks, pageAll } from "../lib/paging";
 
 // Teaching side (mounted at /v1):
 //  - content reports: students "Report a problem" (S27), lecturers "Review this week" (L13);
@@ -108,8 +109,8 @@ router.get("/content-reports", requireAuth, async (req: Request, res: Response) 
     let courses: string[] | null = null;
     if (!isAdmin(m)) {
       const { data: t } = await sb.from("enrollments").select("course").eq("user_id", m.id).eq("kind", "teaching");
-      const { data: a } = await sb.from("topic_notes").select("course").eq("author_id", m.id).limit(500);
-      courses = [...new Set([...((t ?? []) as { course: string }[]).map((r) => r.course), ...((a ?? []) as { course: string }[]).map((r) => r.course)])];
+      const a = await pageAll<{ course: string }>((from, to) => sb.from("topic_notes").select("course").eq("author_id", m.id).order("id").range(from, to));
+      courses = [...new Set([...((t ?? []) as { course: string }[]).map((r) => r.course), ...a.map((r) => r.course)])];
       courses = courses.flatMap(variants);
       if (!courses.length) return fail(res, 403, "Reports are for the people who write and teach a course.");
     }
@@ -256,25 +257,25 @@ router.get("/lecturer/course-report", requireAuth, async (req: Request, res: Res
     const studied = new Map<number, Set<string>>();
     // Each student's class (department|level), for the by-class breakdown.
     const classOf = new Map<string, string>();
-    for (let i = 0; i < takers.length; i += 500) {
-      const { data } = await sb.from("profiles").select("id,department,level").in("id", takers.slice(i, i + 500));
-      for (const p of (data ?? []) as { id: string; department: string | null; level: string | null }[]) classOf.set(p.id, classKey(p.department, p.level));
-    }
+    const people = await inChunks<{ id: string; department: string | null; level: string | null }>(takers, (c, from, to) => sb.from("profiles").select("id,department,level").in("id", c).order("id").range(from, to));
+    for (const p of people) classOf.set(p.id, classKey(p.department, p.level));
     const classCount = new Map<string, number>();
     for (const k of classOf.values()) classCount.set(k, (classCount.get(k) || 0) + 1);
     const quiz = new Map<number, { n: number; pct: number; people: Set<string> }>();
-    for (let i = 0; i < takers.length; i += 300) {
-      const chunk = takers.slice(i, i + 300);
-      const [{ data: prog }, { data: qa }] = await Promise.all([
-        sb.from("topic_progress").select("user_id,week").in("course", variants(course)).in("user_id", chunk).limit(50000),
-        sb.from("quiz_attempts").select("user_id,week,score,total").in("course", variants(course)).in("user_id", chunk).limit(50000),
+    {
+      // Every row, 200 students per request and each request paged (no 1,000-row cut).
+      const [prog, qa] = await Promise.all([
+        inChunks<{ user_id: string; week: number }>(takers, (c, from, to) =>
+          sb.from("topic_progress").select("user_id,week").in("course", variants(course)).in("user_id", c).order("user_id").order("course").order("week").order("topic").order("lecture_no").range(from, to)),
+        inChunks<{ user_id: string; week: number; score: number; total: number }>(takers, (c, from, to) =>
+          sb.from("quiz_attempts").select("user_id,week,score,total").in("course", variants(course)).in("user_id", c).order("id").range(from, to)),
       ]);
-      for (const p of (prog ?? []) as { user_id: string; week: number }[]) {
+      for (const p of prog) {
         const s = studied.get(p.week) || new Set<string>();
         s.add(p.user_id);
         studied.set(p.week, s);
       }
-      for (const q of (qa ?? []) as { user_id: string; week: number; score: number; total: number }[]) {
+      for (const q of qa) {
         if (!q.total) continue;
         const e = quiz.get(q.week) || { n: 0, pct: 0, people: new Set<string>() };
         e.n++;
@@ -317,17 +318,16 @@ router.get("/attendance/students", requireAuth, async (req: Request, res: Respon
     const hoc = !!m?.is_hoc && (await enrolled(m.id, course, "taking"));
     if (!(await teaches(m, course)) && !hoc) return fail(res, 403, "Only the course's lecturers and class reps see this.");
     const sb = supabaseAdmin();
-    const { data: sess } = await sb.from("attendance_sessions").select("id").in("course_code", variants(course)).limit(1000);
-    const sessionIds = ((sess ?? []) as { id: string }[]).map((s) => s.id);
+    const sess = await pageAll<{ id: string }>((from, to) => sb.from("attendance_sessions").select("id").in("course_code", variants(course)).order("id").range(from, to));
+    const sessionIds = sess.map((s) => s.id);
     const held = sessionIds.length;
     const byEntry = new Map<string, number>();
     const byStudent = new Map<string, number>();
-    for (let i = 0; i < sessionIds.length; i += 200) {
-      const { data } = await sb.from("attendance_records").select("student_id,entry_id").in("session_id", sessionIds.slice(i, i + 200)).limit(50000);
-      for (const r of (data ?? []) as { student_id: string | null; entry_id: string | null }[]) {
-        if (r.entry_id) byEntry.set(r.entry_id, (byEntry.get(r.entry_id) || 0) + 1);
-        else if (r.student_id) byStudent.set(r.student_id, (byStudent.get(r.student_id) || 0) + 1);
-      }
+    const records = await inChunks<{ student_id: string | null; entry_id: string | null }>(sessionIds, (c, from, to) =>
+      sb.from("attendance_records").select("student_id,entry_id").in("session_id", c).order("id").range(from, to));
+    for (const r of records) {
+      if (r.entry_id) byEntry.set(r.entry_id, (byEntry.get(r.entry_id) || 0) + 1);
+      else if (r.student_id) byStudent.set(r.student_id, (byStudent.get(r.student_id) || 0) + 1);
     }
     const cl = await listsForCourse(course);
     const rows: { name: string; matric: string; attended: number; pct: number | null; onUnify: boolean }[] = [];
@@ -478,12 +478,12 @@ router.get("/lecturer/week-status", requireAuth, async (req: Request, res: Respo
     const m = await me(req);
     if (!(await teaches(m, course))) return fail(res, 403, "Only the course's lecturers see this.");
     const sb = supabaseAdmin();
-    const [{ data: shells }, { data: topics }, { data: reviews }, { data: mats }, { data: sessions }, { data: info }, { data: levels }, { data: team }, semWeek, takers] = await Promise.all([
+    const [{ data: shells }, topics, { data: reviews }, mats, sess, { data: info }, { data: levels }, { data: team }, semWeek, takers] = await Promise.all([
       sb.from("weeks").select("week,title").in("course", variants(course)),
-      sb.from("topic_notes").select("week").in("course", variants(course)).limit(5000),
+      pageAll<{ week: number }>((from, to) => sb.from("topic_notes").select("week").in("course", variants(course)).order("id").range(from, to)),
       sb.from("week_reviews").select("week,status,note,lecturer_id,updated_at").in("course", variants(course)),
-      sb.from("lecturer_materials").select("week_number").in("course_code", variants(course)),
-      sb.from("attendance_sessions").select("id,week").in("course_code", variants(course)).limit(2000),
+      pageAll<{ week_number: number }>((from, to) => sb.from("lecturer_materials").select("week_number").in("course_code", variants(course)).order("id").range(from, to)),
+      pageAll<{ id: string; week: number | null }>((from, to) => sb.from("attendance_sessions").select("id,week").in("course_code", variants(course)).order("id").range(from, to)),
       sb.from("courses").select("title").in("code", variants(course)).limit(1),
       sb.from("course_levels").select("level,semester").in("course", variants(course)).limit(10),
       sb.from("enrollments").select("user_id").in("course", variants(course)).eq("kind", "teaching"),
@@ -492,15 +492,13 @@ router.get("/lecturer/week-status", requireAuth, async (req: Request, res: Respo
     ]);
     const titles = new Map<number, string>();
     for (const w of (shells ?? []) as { week: number; title: string }[]) titles.set(w.week, w.title || titles.get(w.week) || "");
-    const published = new Set<number>([...titles.keys(), ...((topics ?? []) as { week: number }[]).map((t) => t.week)]);
+    const published = new Set<number>([...titles.keys(), ...topics.map((t) => t.week)]);
     const matsBy = new Map<number, number>();
-    for (const r of (mats ?? []) as { week_number: number }[]) matsBy.set(r.week_number, (matsBy.get(r.week_number) || 0) + 1);
-    const sess = (sessions ?? []) as { id: string; week: number | null }[];
+    for (const r of mats) matsBy.set(r.week_number, (matsBy.get(r.week_number) || 0) + 1);
     const came = new Map<string, number>();
-    for (let i = 0; i < sess.length; i += 300) {
-      const { data } = await sb.from("attendance_records").select("session_id").in("session_id", sess.slice(i, i + 300).map((x) => x.id)).limit(50000);
-      for (const r of (data ?? []) as { session_id: string }[]) came.set(r.session_id, (came.get(r.session_id) || 0) + 1);
-    }
+    const records = await inChunks<{ session_id: string }>(sess.map((x) => x.id), (c, from, to) =>
+      sb.from("attendance_records").select("session_id").in("session_id", c).order("id").range(from, to));
+    for (const r of records) came.set(r.session_id, (came.get(r.session_id) || 0) + 1);
     const last = Math.max(0, ...published);
     const upTo = Math.min(26, Math.max(last, semWeek || 0, 1));
     const myReview = new Map(((reviews ?? []) as { week: number; status: string; note: string | null; lecturer_id: string; updated_at: string }[]).filter((r) => r.lecturer_id === m!.id).map((r) => [r.week, r]));
@@ -575,14 +573,15 @@ router.get("/lecturer/missed", requireAuth, async (req: Request, res: Response) 
     const m = await me(req);
     if (!(await teaches(m, course))) return fail(res, 403, "Only the course's lecturers see this.");
     const sb = supabaseAdmin();
-    const [{ data: attempts }, { data: shell }] = await Promise.all([
-      sb.from("quiz_attempts").select("asked,wrong").in("course", variants(course)).eq("week", week).not("asked", "is", null).limit(20000),
+    const [attempts, { data: shell }] = await Promise.all([
+      pageAll<{ asked: number[] | null; wrong: number[] | null }>((from, to) =>
+        sb.from("quiz_attempts").select("asked,wrong").in("course", variants(course)).eq("week", week).not("asked", "is", null).order("id").range(from, to)),
       sb.from("weeks").select("note_json").in("course", variants(course)).eq("week", week).limit(1),
     ]);
     const qs = ((((shell ?? []) as { note_json: { eoq?: { questions?: { question?: string }[] } } | null }[])[0]?.note_json?.eoq?.questions) || []);
     const asked = new Map<number, number>();
     const wrong = new Map<number, number>();
-    for (const a of (attempts ?? []) as { asked: number[] | null; wrong: number[] | null }[]) {
+    for (const a of attempts) {
       for (const i of a.asked || []) asked.set(i, (asked.get(i) || 0) + 1);
       for (const i of a.wrong || []) wrong.set(i, (wrong.get(i) || 0) + 1);
     }
@@ -593,7 +592,7 @@ router.get("/lecturer/missed", requireAuth, async (req: Request, res: Response) 
       .filter((r) => r.wrongPct > 0)
       .sort((a, b) => b.wrongPct - a.wrongPct)
       .slice(0, 5);
-    res.json({ week, attempts: (attempts ?? []).length, questions: rows });
+    res.json({ week, attempts: attempts.length, questions: rows });
   } catch (e) {
     dbFail(res, e);
   }

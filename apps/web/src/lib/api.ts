@@ -830,7 +830,8 @@ export const api = {
   // CGPA planner (students)
   cgpa: () => apiFetch<CgpaData>('/v1/cgpa'),
   cgpaSave: (payload: {
-    cgpaCurrent?: number; cgpaTarget?: number; unitsDone?: number; unitsTotal?: number; degreeYears?: number; hide?: boolean;
+    // null clears a value; reset clears the whole plan (CGPA, units, course marks, target).
+    cgpaCurrent?: number | null; cgpaTarget?: number | null; unitsDone?: number; unitsTotal?: number; degreeYears?: number; hide?: boolean; reset?: boolean;
     courses?: { code: string; status: CgpaCourse['status']; units: number; grade?: number | null }[];
   }) => apiFetch<{ ok: boolean }>('/v1/cgpa', { method: 'PUT', body: JSON.stringify(payload) }),
   // Head of Class
@@ -913,10 +914,6 @@ export const api = {
     apiFetch<{ ok: boolean; first: boolean; xp: number; solved: number }>('/v1/games/daily', { method: 'POST', body: JSON.stringify(payload) }, 0),
   gameScore: (payload: { game: GameId; course: string; week: number; score: number; terms: number; hints: number; seconds: number }) =>
     apiFetch<{ ok: boolean; best: number; newBest: boolean; xp: number }>('/v1/games/score', { method: 'POST', body: JSON.stringify(payload) }),
-  gameBoard: (q: { course: string; week?: number; game?: GameId }) =>
-    apiFetch<{ players: number; top: { rank: number; name: string; persona: string | null; score: number; terms: number; me: boolean }[]; me: { rank: number; score: number; terms: number } | null }>(
-      `/v1/games/leaderboard?course=${encodeURIComponent(q.course)}${q.week ? `&week=${q.week}` : ''}${q.game ? `&game=${q.game}` : ''}`
-    ),
   gameMine: (course?: string) =>
     apiFetch<{ termsMastered: number; weeks: { game: string; course: string; week: number; best: number; terms: number; plays: number }[] }>(`/v1/games/mine${course ? `?course=${encodeURIComponent(course)}` : ''}`),
   liveWires: () =>

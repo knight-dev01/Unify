@@ -1,9 +1,4 @@
-// Features switched off for now (flip to true to bring one back).
-// Review 3: the CGPA target is hidden until setting and resetting it work
-// properly. Home, Me, Settings and onboarding hide it; /cgpa-planner stays
-// reachable by link.
-export const CGPA_TARGET = false;
-
-// Review 3: hold the course game leaderboards; they come back later as a new
-// feature. Scores are still saved, so nothing is lost meanwhile.
-export const LEADERBOARD = false;
+// Feature switches: set one to false to hide a feature without deleting it.
+// The CGPA target: onboarding, Home, Me, Settings and /cgpa-planner. Back on
+// in v2.60.0 now that a target can be set, changed, removed and started over.
+export const CGPA_TARGET = true;

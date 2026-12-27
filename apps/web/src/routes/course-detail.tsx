@@ -411,7 +411,7 @@ function Practice({ course, progress, preview, kit }: { course: string; progress
           </div>
         </div>
       )}
-      {(progress || []).length > 0 && <CourseBoard course={course} />}
+      {(progress || []).length > 0 && <CourseGames course={course} />}
       {quizzes.map((w) => (
         <Link
           key={w.week}
@@ -433,28 +433,17 @@ function Practice({ course, progress, preview, kit }: { course: string; progress
   );
 }
 
-// Games across the whole course: key terms mastered, and the course leaderboard.
-function CourseBoard({ course }: { course: string }) {
+// Games across the whole course: key terms mastered so far, and the way to every game.
+function CourseGames({ course }: { course: string }) {
   const [mine, setMine] = useState<number | null>(null);
-  const [board, setBoard] = useState<Awaited<ReturnType<typeof api.gameBoard>> | null>(null);
   useEffect(() => {
     api.gameMine(course).then((r) => setMine(r.termsMastered)).catch(() => {});
-    api.gameBoard({ course }).then(setBoard).catch(() => {});
   }, [course]);
   return (
     <div style={{ ...box, display: 'flex', flexDirection: 'column', gap: 6 }}>
-      <span style={{ fontWeight: 700 }}>Course leaderboard</span>
-      {board && !board.top.length && <span style={{ fontSize: 12, color: 'var(--text2)' }}>Nobody has played {course}'s games yet. Finish a week's notes and play Keywords or Crossword to get on the board.</span>}
-      {mine != null && <span style={{ fontSize: 12, color: 'var(--text2)' }}>You've mastered {mine} key term{mine === 1 ? '' : 's'} in {course} so far{board?.me ? `, and you're number ${board.me.rank} of ${board.players}` : ''}.</span>}
-      {(board?.top || []).slice(0, 5).map((p) => (
-        <div key={p.rank} style={{ display: 'flex', gap: 8, fontSize: 13, fontWeight: p.me ? 800 : 500 }}>
-          <span style={{ width: 18, color: 'var(--text2)' }}>{p.rank}</span>
-          <span style={{ flex: 1 }}>{p.me ? 'You' : p.name}</span>
-          <span style={{ color: 'var(--text2)' }}>{p.terms} terms</span>
-          <span style={{ minWidth: 40, textAlign: 'right', fontWeight: 800 }}>{p.score}</span>
-        </div>
-      ))}
-      <Link to={`${ROUTES.games}?course=${encodeURIComponent(course)}`} style={{ fontSize: 13, fontWeight: 700, color: 'var(--u-good)', textDecoration: 'none', marginTop: 2 }}>Weekly leaderboards and games</Link>
+      <span style={{ fontWeight: 700 }}>Course games</span>
+      {mine != null && <span style={{ fontSize: 12, color: 'var(--text2)' }}>{mine ? `You've mastered ${mine} key term${mine === 1 ? '' : 's'} in ${course} so far.` : `Finish a week's notes and play its games to master ${course}'s key terms.`}</span>}
+      <Link to={`${ROUTES.games}?course=${encodeURIComponent(course)}`} style={{ fontSize: 13, fontWeight: 700, color: 'var(--u-good)', textDecoration: 'none', marginTop: 2 }}>All course games</Link>
     </div>
   );
 }

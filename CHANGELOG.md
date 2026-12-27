@@ -5,6 +5,39 @@ All notable changes to Unify Learn.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.60.0] - 2026-12-26
+
+### Fixed
+Screens that counted rows in the API no longer stop at 1,000 rows (the most one database request returns). Each one now pages through every row, or has the database do the counting.
+- Lecturer course report: weeks studied, quiz takers, quiz average and the by-class breakdown count every student. Before, a chunk of 300 students with more than 1,000 progress or quiz rows was cut.
+- Lecturer week status and attendance per student: every class held and every mark counts.
+- Lecturer most-missed questions: every recorded attempt counts.
+- Course attendance page: register counts per class are complete. 300 classes of 100 students is 30,000 marks; before, only 1,000 were counted.
+- Dean and HOD attendance report: every department in a faculty and every mark on a class list counts.
+- Admin overview: "students playing" counts everyone who played this week.
+- Admin growth charts (sign-ups, notes, XP over 14 days) are counted in the database (migration 0071, `admin_trends`).
+- Class rep contributors screen: every classmate and every course they take counts. A class whose students take 8 courses each passed 1,000 rows with about 125 students.
+- Games leaderboard and "my games": every score counts.
+- Course roster for lecturers: every student taking the course (it stopped at 500), with complete topic and quiz counts.
+- Progress summary, revision cards, course page quiz history, practice levels and the practice report: a student's or a course's rows are read in full.
+- Course lists, course stats, contributor caps and admin structure counts read every course, teacher and profile, not the first 500 to 5,000.
+- Class lists: paging through a list sorted by name now also sorts by id, so two students with the same name can't be skipped or shown twice across pages. Clearing a list releases every entry, not just the first 5,000.
+- CGPA planner: a student who switches to "I don't have a CGPA yet" no longer keeps the old CGPA on the server, which used to reject their target as "not higher than your current CGPA".
+- CGPA planner: editing a target picked at onboarding (2nd Class Lower 2.40, Third Class 1.50, Pass 1.00) no longer raises it to 2.50. From zero, targets start at 1.0.
+- CGPA planner: the target chosen at onboarding and the one set in the planner stay the same, so onboarding never shows an old target.
+- Course page: the course leaderboard no longer shows. It was not switched off like the other boards.
+
+### Added
+- CGPA planner: **Remove my target** (keeps your CGPA, units and courses) and **Start over** (tap twice; clears your CGPA, units, course marks and target).
+
+### Changed
+- The CGPA target is back on: onboarding, Me ("Set CGPA target" or "Edit CGPA target"), Settings ("CGPA plan") and Home.
+- WhatsApp support: the "Get help on WhatsApp" button on Me needs only `WHATSAPP_SUPPORT_NUMBER`. `WHATSAPP_TOKEN` and `WHATSAPP_PHONE_ID` are no longer used and can be deleted from Render.
+
+### Removed
+- Game leaderboards: the week and course boards, the board after each game and `/v1/games/leaderboard`. Scores are still saved and still count toward key terms mastered.
+- The unused WhatsApp message sender (`sendWhatsApp`). Nothing called it, and the app stores no phone numbers to send to.
+
 ## [2.59.0] - 2026-12-26
 
 ### Added

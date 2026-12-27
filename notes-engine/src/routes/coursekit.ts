@@ -3,6 +3,7 @@ import rateLimit from "express-rate-limit";
 import { z } from "zod";
 import { clientKey } from "../middleware/limits";
 import { supabaseAdmin } from "../lib/supabase";
+import { pageAll } from "../lib/paging";
 import { requireAuth, type AuthedRequest } from "../middleware/requireAuth";
 import { generateStructuredNote } from "../lib/ai";
 
@@ -519,8 +520,8 @@ router.get("/practice/levels", requireAuth, async (req: Request, res: Response) 
     // done = every current step attempted.
     const progress: Record<string, { done: boolean; best: number; total: number }> = {};
     if (lv.length) {
-      const { data: att } = await sb.from("practice_attempts").select("level_key,question_id,correct").eq("user_id", m.id).in("level_key", lv.map((l) => l.id)).limit(5000);
-      const rows = (att ?? []) as { level_key: string; question_id: string | null; correct: boolean }[];
+      const rows = await pageAll<{ level_key: string; question_id: string | null; correct: boolean }>((from, to) =>
+        sb.from("practice_attempts").select("level_key,question_id,correct").eq("user_id", m.id).in("level_key", lv.map((l) => l.id)).order("id").range(from, to));
       for (const l of out) {
         const ids = new Set(l.steps.map((s) => s.questionId));
         const mine = rows.filter((r) => r.level_key === l.key && r.question_id && ids.has(r.question_id));
@@ -634,12 +635,12 @@ router.get("/lecturer/practice-steps", requireAuth, async (req: Request, res: Re
     const lv = (levels ?? []) as { id: string; title: string; position: number }[];
     if (!lv.length) return res.json({ levels: [] });
     const ids = lv.map((l) => l.id);
-    const [{ data: qs }, { data: att }] = await Promise.all([
+    const [{ data: qs }, attempts] = await Promise.all([
       sb.from("practice_questions").select("id,question,level_id,week,created_at").in("level_id", ids).order("week", { ascending: true, nullsFirst: false }).order("created_at"),
-      sb.from("practice_attempts").select("level_key,step,question_id,correct,ms").in("level_key", ids).limit(20000),
+      pageAll<{ level_key: string; step: number; question_id: string | null; correct: boolean; ms: number | null }>((from, to) =>
+        sb.from("practice_attempts").select("level_key,step,question_id,correct,ms").in("level_key", ids).order("id").range(from, to)),
     ]);
     const questions = (qs ?? []) as { id: string; question: string; level_id: string }[];
-    const attempts = (att ?? []) as { level_key: string; step: number; question_id: string | null; correct: boolean; ms: number | null }[];
     res.json({
       levels: lv.map((l) => {
         const mine = attempts.filter((a) => a.level_key === l.id);

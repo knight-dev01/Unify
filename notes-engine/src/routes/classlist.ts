@@ -25,6 +25,7 @@ import {
   type EntryRow,
   type ListRow,
 } from "../lib/classlist";
+import { pageAll } from "../lib/paging";
 
 // Class lists (mounted at /v1). Who sees what:
 //  - the class's HOCs (and admins) manage the list and see every name + matric;
@@ -385,8 +386,7 @@ router.post("/class-list/clear", requireAuth, async (req: Request, res: Response
     const list = await listForClass(cls.institution, cls.department, cls.level);
     if (!list) return fail(res, 404, "There's no class list to clear.");
     const sb = supabaseAdmin();
-    const { data } = await sb.from("class_list_entries").select(ENTRY_COLS).eq("list_id", list.id).is("removed_at", null).limit(5000);
-    const entries = (data ?? []) as EntryRow[];
+    const entries = await pageAll<EntryRow>((from, to) => sb.from("class_list_entries").select(ENTRY_COLS).eq("list_id", list.id).is("removed_at", null).order("id").range(from, to));
     for (const e of entries) if (e.student_id) await releaseEntry(e, me!.id, "class list cleared");
     if (entries.length) {
       const { error } = await sb.from("class_list_entries").update({ removed_at: new Date().toISOString() }).eq("list_id", list.id).is("removed_at", null);

@@ -63,6 +63,9 @@ export default function CGPAPlannerRoute() {
   
   // S17: Target
   const [target, setTarget] = useState(4.0)
+  // What is saved on the server: a target to remove, or a plan to start over.
+  const [savedTarget, setSavedTarget] = useState<number | null>(null)
+  const [hasSaved, setHasSaved] = useState(false)
   const [years, setYears] = useState(5)
   const chooseYears = (y: number) => {
     setYears(y)
@@ -107,6 +110,8 @@ export default function CGPAPlannerRoute() {
         setHasStarted(false)
       }
       if (data.cgpaTarget != null) setTarget(data.cgpaTarget)
+      setSavedTarget(data.cgpaTarget ?? null)
+      setHasSaved(data.cgpaCurrent != null || data.cgpaTarget != null || data.unitsDone != null || data.courses.some((c) => c.status !== 'not_yet'))
       setPriorUnits(String(data.unitsDone ?? Math.round(levelYears(data.level) * 40)))
       const yrs = data.degreeYears ?? guessDegreeYears(me.profile.faculty, me.profile.department)
       setYears(yrs)
@@ -174,12 +179,14 @@ export default function CGPAPlannerRoute() {
     try {
       const cgpa = validateCGPA(currentCGPA)
       await api.cgpaSave({
-        ...(cgpa != null && hasStarted ? { cgpaCurrent: cgpa } : {}),
+        // First semester: clear any CGPA saved before, so it can't block the target.
+        ...(hasStarted ? (cgpa != null ? { cgpaCurrent: cgpa } : {}) : { cgpaCurrent: null }),
         unitsDone: parseInt(priorUnits, 10) || 0,
         unitsTotal: parseInt(degreeUnits, 10) || years * 40,
         degreeYears: years,
         courses: courseRows(),
       })
+      setHasSaved(true)
       setStep('target')
     } catch (err) {
       errorToast(err, 'save your course status')
@@ -208,7 +215,7 @@ export default function CGPAPlannerRoute() {
         return
       }
       await api.cgpaSave({
-        ...(hasStarted ? { cgpaCurrent: cgpa } : {}),
+        cgpaCurrent: hasStarted ? cgpa : null,
         cgpaTarget: target,
         unitsDone: parseInt(priorUnits, 10) || 0,
         unitsTotal: parseInt(degreeUnits, 10) || 200,
@@ -219,6 +226,42 @@ export default function CGPAPlannerRoute() {
       navigate('/home')
     } catch (err) {
       errorToast(err, 'save your target')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  // Remove the target only: the CGPA, units and courses stay for next time.
+  const handleRemoveTarget = async () => {
+    setSaving(true)
+    try {
+      await api.cgpaSave({ cgpaTarget: null })
+      setSavedTarget(null)
+      toastSuccess('CGPA target removed')
+      navigate('/home')
+    } catch (err) {
+      errorToast(err, 'remove your target')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  // Start over: clear the CGPA, units, course marks and target.
+  const handleReset = async () => {
+    setSaving(true)
+    try {
+      await api.cgpaSave({ reset: true })
+      setCurrentCGPA('')
+      setHasStarted(true)
+      setPriorUnits(String(Math.round(levelYears(profile?.level) * 40)))
+      setDegreeUnits(String(years * 40))
+      setCourses(courses.map((c) => ({ ...c, status: 'not_yet', grade: undefined })))
+      setTarget(4.0)
+      setSavedTarget(null)
+      setHasSaved(false)
+      toastSuccess('Your CGPA plan is cleared')
+    } catch (err) {
+      errorToast(err, 'clear your plan')
     } finally {
       setSaving(false)
     }
@@ -281,6 +324,9 @@ export default function CGPAPlannerRoute() {
             years={years}
             setYears={chooseYears}
             onContinue={handleEnterContinue}
+            canReset={hasSaved}
+            onReset={handleReset}
+            saving={saving}
           />
         )}
         
@@ -300,6 +346,9 @@ export default function CGPAPlannerRoute() {
             calculation={calculation}
             current={hasStarted ? validateCGPA(currentCGPA) : null}
             onContinue={handleTargetContinue}
+            saved={savedTarget != null}
+            onRemove={handleRemoveTarget}
+            saving={saving}
           />
         )}
         
@@ -335,7 +384,10 @@ function EnterCGPA({
   setDegreeUnits,
   years,
   setYears,
-  onContinue
+  onContinue,
+  canReset,
+  onReset,
+  saving
 }: {
   currentCGPA: string
   setCurrentCGPA: (v: string) => void
@@ -348,7 +400,12 @@ function EnterCGPA({
   years: number
   setYears: (v: number) => void
   onContinue: () => void
+  canReset: boolean
+  onReset: () => void
+  saving: boolean
 }) {
+  // Two taps to clear: the first asks, the second clears.
+  const [confirm, setConfirm] = useState(false)
   return (
     <div className="stack" style={{ gap: 32, flex: 1 }}>
       <div className="stack center" style={{ gap: 16, alignItems: 'center' }}>
@@ -434,6 +491,11 @@ function EnterCGPA({
         >
           Continue
         </button>
+        {canReset && (
+          <button type="button" disabled={saving} onClick={() => { if (confirm) { setConfirm(false); onReset() } else setConfirm(true) }} className="btn btn--white btn--sm btn--block" style={{ marginTop: 10 }}>
+            {confirm ? 'Tap again to clear your CGPA, units, courses and target' : 'Start over'}
+          </button>
+        )}
       </div>
     </div>
   )
@@ -561,16 +623,23 @@ function TargetPicker({
   setTarget,
   calculation,
   current,
-  onContinue
+  onContinue,
+  saved,
+  onRemove,
+  saving
 }: {
   target: number
   setTarget: (v: number) => void
   calculation: ReturnType<typeof getCGPALabel>
   current: number | null
   onContinue: () => void
+  saved: boolean
+  onRemove: () => void
+  saving: boolean
 }) {
   // A target has to be a step up: the lowest choice is just above where you are now.
-  const min = current != null ? Math.min(5, (Math.floor(current * 10 + 1e-9) + 1) / 10) : 2.5
+  // From zero it starts at a Pass (1.0), the lowest target onboarding offers.
+  const min = current != null ? Math.min(5, (Math.floor(current * 10 + 1e-9) + 1) / 10) : 1
   useEffect(() => {
     if (target < min) setTarget(min)
   }, [target, min, setTarget])
@@ -656,6 +725,11 @@ function TargetPicker({
       >
         See the plan
       </button>
+      {saved && (
+        <button type="button" disabled={saving} onClick={onRemove} className="btn btn--white btn--sm btn--block" style={{ marginTop: -20 }}>
+          Remove my target
+        </button>
+      )}
     </div>
   )
 }

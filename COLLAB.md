@@ -31,7 +31,7 @@ Two facts shape everything below:
 | Google Cloud | OAuth client behind Supabase "Continue with Google" | Owner account |
 | AI keys | `GEMINI_API_KEY` (Google AI Studio, default) or `ANTHROPIC_API_KEY`, used by Studio authoring only | Owner account |
 | Web Push / attendance signing | `VAPID_PRIVATE_KEY`, optional `ATTENDANCE_SECRET` | Owner generates; never commit (see `.gitignore`: `vapid-keys.txt`) |
-| Sentry, WhatsApp (Meta), domain registrar | `SENTRY_DSN`, `WHATSAPP_TOKEN`/`WHATSAPP_PHONE_ID`, DNS for `unifylearn.app` | Owner accounts |
+| Sentry, WhatsApp (Meta), domain registrar | `SENTRY_DSN`, `WHATSAPP_SUPPORT_NUMBER`, DNS for `unifylearn.app` | Owner accounts |
 | GitHub repo secrets | Values of `UPSTREAM_TOKEN` (PAT for the paused sync workflow, which still targets the old `DIBBLS/Unify`) and `RENDER_API_URL` — collaborators cannot read or set secret values; only repo admins can | Repository admin only |
 
 GitHub collaborator Write does **not** include: reading secret values, changing repo settings, collaborators, billing, or branch rules. Those stay with the repository owner/admin.
@@ -161,7 +161,7 @@ When a collaborator leaves (or a secret may have been shared):
 
 1. Remove them as a GitHub collaborator; review open branches/PRs they authored; remove any app-level admin role and any `ADMIN_EMAILS` entry.
 2. Revoke per-service invites granted above: Render, Supabase, Vercel, `knight-dev01/unify0`, Brevo, Sentry, Meta, Google Cloud.
-3. Rotate every secret they ever held or could have seen, in the owning dashboard, then update Render/Vercel env: `SUPABASE_SECRET_KEY`, DB password (reset in Supabase → Database, then update both `DATABASE_URL` and `DIRECT_URL` in Render), `BREVO_API_KEY` and the Brevo SMTP key, `GEMINI_API_KEY`/`ANTHROPIC_API_KEY`, `VAPID_PRIVATE_KEY` (regenerate the pair and update the web fallback/`VITE_VAPID_PUBLIC_KEY`), `ATTENDANCE_SECRET`, `SENTRY_DSN`, `WHATSAPP_TOKEN`, and the GitHub `UPSTREAM_TOKEN` PAT.
+3. Rotate every secret they ever held or could have seen, in the owning dashboard, then update Render/Vercel env: `SUPABASE_SECRET_KEY`, DB password (reset in Supabase → Database, then update both `DATABASE_URL` and `DIRECT_URL` in Render), `BREVO_API_KEY` and the Brevo SMTP key, `GEMINI_API_KEY`/`ANTHROPIC_API_KEY`, `VAPID_PRIVATE_KEY` (regenerate the pair and update the web fallback/`VITE_VAPID_PUBLIC_KEY`), `ATTENDANCE_SECRET`, `SENTRY_DSN`, and the GitHub `UPSTREAM_TOKEN` PAT.
 4. If `supabase/test-users.sql` was ever shared or committed anywhere, delete those accounts and change the shared password; confirm `SEED_TEST_USERS` is unset on Render.
 
 ## Map
