@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Check } from 'lucide-react';
 import { verifyDiagrams, removeBlocks, topicName, type DiagramCheck } from '../CheckSteps';
 import { equationsRender } from '../../../lib/equations';
@@ -96,6 +96,29 @@ export function PublishGate({
   const equationsOk = render === null || render.ok || render.skipped;
   const canPublish = allConfirmed && equationsOk && diagramsOk;
 
+  // Bug handoff (26 Dec): when the week can't publish, one line above the
+  // button says why, and tapping it (or the grey button) opens the item that
+  // needs fixing. The button never just does nothing.
+  const diagramsRef = useRef<HTMLDivElement>(null);
+  const equationsRef = useRef<HTMLDivElement>(null);
+  const tickRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const show = (el: HTMLElement | null | undefined) => {
+    if (!el) return;
+    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    el.focus({ preventScroll: true });
+  };
+  const ticksLeft = confirmed.filter((c) => !c).length;
+  const eqFails = render?.failures.length ?? 0;
+  const why: { text: string; go?: () => void } | null = canPublish
+    ? null
+    : diagramChecks === null
+      ? { text: 'Checking every diagram shows…' }
+      : diagramFails.length
+        ? { text: `Fix the ${diagramFails.length === 1 ? 'diagram that won’t' : `${diagramFails.length} diagrams that won’t`} show to publish`, go: () => show(diagramsRef.current) }
+        : !equationsOk
+          ? { text: `Fix the ${eqFails === 1 ? 'equation that won’t' : `${eqFails} equations that won’t`} render to publish`, go: () => show(equationsRef.current) }
+          : { text: ticksLeft === CONFIRMS.length ? 'Tick all the boxes to publish' : `Tick the ${ticksLeft === 1 ? 'last box' : `${ticksLeft} boxes left`} to publish`, go: () => show(tickRefs.current[confirmed.findIndex((c) => !c)]) };
+
   return (
     <div className="sh gate">
       <button type="button" className="gate-back" onClick={onBack}>
@@ -132,7 +155,7 @@ export function PublishGate({
       </div>
 
       {!!render && render.failures.length > 0 && (
-        <div className="gate-warn">
+        <div className="gate-warn" ref={equationsRef} tabIndex={-1}>
           <b>These equations don’t render. Fix them in the review:</b>
           <ul>
             {render.failures.map((f, i) => <li key={i}>{f.where}: <code>{f.snippet}</code></li>)}
@@ -141,7 +164,7 @@ export function PublishGate({
       )}
 
       {diagramFails.length > 0 && (
-        <div className="gate-warn">
+        <div className="gate-warn" ref={diagramsRef} tabIndex={-1}>
           <b>These diagrams won’t show for students:</b>
           <ul>
             {diagramFails.map((c) => <li key={`${c.loc.ti}-${c.loc.si}-${c.loc.bi}`}>Diagram {c.n} ({c.where}, {c.caption}): {c.problem}</li>)}
@@ -167,6 +190,7 @@ export function PublishGate({
         {CONFIRMS.map((label, i) => (
           <button
             key={label}
+            ref={(el) => { tickRefs.current[i] = el; }}
             type="button"
             role="checkbox"
             aria-checked={confirmed[i]}
@@ -179,10 +203,19 @@ export function PublishGate({
         ))}
       </div>
 
-      {!allConfirmed && <p className="sh-body12" style={{ textAlign: 'center', color: 'var(--text2)', margin: 0 }}>Tick all boxes to publish</p>}
-      {diagramFails.length > 0 && <p className="sh-body12" style={{ textAlign: 'center', color: 'var(--u-warn-ink)', margin: 0 }}>Fix the diagrams above. They block publishing.</p>}
-      {!(render === null || render.ok) && <p className="sh-body12" style={{ textAlign: 'center', color: 'var(--u-warn-ink)', margin: 0 }}>Fix the flagged equations above. They block publishing.</p>}
-      <button type="button" className="sh-btn sh-btn--yellow" style={{ minHeight: 56, borderRadius: 20 }} onClick={onPublish} disabled={publishing || !canPublish}>
+      {why && (why.go ? (
+        <button type="button" className="gate-why gate-why--go" onClick={why.go}>{why.text} <span aria-hidden="true">›</span></button>
+      ) : (
+        <p className="gate-why" role="status">{why.text}</p>
+      ))}
+      <button
+        type="button"
+        className={`sh-btn sh-btn--yellow${canPublish ? '' : ' is-muted'}`}
+        style={{ minHeight: 56, borderRadius: 20 }}
+        onClick={canPublish ? onPublish : why?.go}
+        disabled={publishing || (!canPublish && !why?.go)}
+        aria-disabled={!canPublish || undefined}
+      >
         {publishing ? 'Publishing…' : 'Publish to students'}
       </button>
       <button type="button" className="sh-btn sh-btn--white sh-btn--shadow" onClick={onBack}>Back to edit</button>

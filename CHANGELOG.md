@@ -5,6 +5,12 @@ All notable changes to Unify Learn.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.61.2] - 2026-12-31
+
+### Fixed
+- "Ready to publish?" now shows one line above the Publish button saying why it can't publish yet: diagrams still checking, a diagram that won't show, an equation that won't render, or how many boxes are left to tick. Tapping the line, or the grey button, scrolls to that item.
+- In the student reader, the Focus pill no longer covers the right end of the Next button at the end of a week. The page has a little more space at the bottom.
+
 ## [2.61.1] - 2026-12-27
 
 Fixes from the live check of 2.61.0 at 360px wide.

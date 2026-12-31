@@ -425,6 +425,12 @@
 .gate-tick { display: flex; gap: 16px; align-items: center; padding: 8px 0; background: none; border: none; text-align: left; font: inherit; font-size: 16px; line-height: 24px; font-weight: 600; color: var(--text); cursor: pointer; }
 .gate-box { width: 24px; height: 24px; border-radius: 8px; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; border: 2px solid var(--border); box-sizing: border-box; color: var(--u-on-good); }
 .gate-box.on { background: var(--u-good-2); border-color: var(--u-good-2); }
+/* One line above Publish says why it can't publish yet; tapping it opens the item. */
+.gate-why { margin: 0; font-size: 12px; line-height: 16px; text-align: center; color: var(--text2); }
+.gate-why--go { display: block; width: 100%; background: none; border: none; padding: 4px 0; font: inherit; font-size: 12px; line-height: 16px; font-weight: 600; color: var(--u-warn-ink); cursor: pointer; }
+.gate-why--go:hover, .gate-why--go:focus-visible { text-decoration: underline; }
+.sh-btn.is-muted { opacity: 0.45; box-shadow: none; }
+.sh-btn--yellow.is-muted:active { transform: none; }
 /* 9 · Published */
 .sh-clock { display: flex; gap: 12px; align-items: center; text-align: left; padding: 16px; border-radius: 16px; background: var(--u-warn-tint); color: var(--u-warn-ink); font-size: 12px; line-height: 16px; font-weight: 600; }
 .sh-clock svg { flex-shrink: 0; }
