@@ -5,6 +5,24 @@ All notable changes to Unify Learn.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.62.0] - 2026-12-31
+
+From the live publish and paste tests on CVE 214 (31 Dec).
+
+### Added
+- After a week is built, the AI double-checks every quiz answer against the note: the section checks and the week assessment. A question whose answer looks wrong shows "Double-check this answer" in review, with one line saying why, until the contributor keeps it. It only flags: nothing changes automatically. If the double-check can't run, the build still finishes and says so.
+- Studio > Review: a draft can be deleted ("Delete", then "Delete draft"). Before, a draft stayed in the list until it was published.
+
+### Fixed
+- Long or plain-text notes lost whole sections. In the test, a 9,951-character paste in 2 parts came back with 4 of its 7 sections missing, though each part was far under the length limit. Now, when a part comes back without some of its headings, the server asks once more and names them. If any are still missing, the build says which.
+- The lost-headings warning in review now recognises plain-text headings: numbered or ALL-CAPS lines such as "3. HORTON'S INFILTRATION EQUATION", and bold lines. Before, it only recognised `#` headings. A short heading now counts as kept only when its words appear together in one place, not scattered across the week.
+- "See it as a student" after publishing opened Home instead of the week. It now opens the week's preview.
+- A week that was just published came back as an "unfinished draft" when Studio was opened again.
+- The "is live" screen offered "Write Week 13" on a 12-week course. It now offers only weeks inside the semester.
+- A "Converting part 2 of 2…" line stayed on screen after the build had finished.
+- "Ready to publish?": "All 0 equations render" now reads "No equations in this week". Quick taps on the tick boxes no longer drop a tick.
+- A one-section week's assessment says "from the one section", not "across all the section".
+
 ## [2.61.2] - 2026-12-31
 
 ### Fixed

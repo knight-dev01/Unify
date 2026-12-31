@@ -35,7 +35,7 @@ import {
 import { MinBack, deriveDiagrams, buildDiagramPrompt } from './minimal';
 import { uploadDiagram } from '../../lib/storage';
 import { StudioTop, CoursePicker, WeekPicker, AddNotesOptions, ReviewTab, LiveTab, type StudioTab, type DraftAction } from './tabs';
-import { deriveReviewSections, isSectionReady, isAssessmentReady, SECTION_CHECK } from './review/model';
+import { deriveReviewSections, isSectionReady, isAssessmentReady, SECTION_CHECK, type AnswerDoubt } from './review/model';
 import type { StudioDraft, StudioDraftStatus } from '../../lib/api';
 import { isOwnDiagram } from '../../lib/storage';
 import { hasFigure } from '../../lib/noteGaps';
@@ -182,6 +182,8 @@ export default function StudioRoute() {
   const [fromPhotos, setFromPhotos] = useState(false);
   // Parts of a long week that failed twice: listed on Found with "Retry part N".
   const [failedParts, setFailedParts] = useState<FailedPartState[]>([]);
+  // Owner decision (31 Dec): quiz answers the AI double-check flagged after the build.
+  const [answerDoubts, setAnswerDoubts] = useState<AnswerDoubt[]>([]);
   const [retryingPart, setRetryingPart] = useState<number | null>(null);
   const [courseInfo, setCourseInfo] = useState<Record<string, { liveWeeks: number[]; matWeeks: number[]; matsIn: boolean }>>({});
   // Bug handoff (26 Dec): "0/1 live" counted weeks already written; a course
@@ -227,6 +229,7 @@ export default function StudioRoute() {
     if (typeof d.method === 'string' && (['ai', 'manual', 'external'] as string[]).includes(d.method)) {
       setMethod(d.method as 'ai' | 'manual' | 'external');
     }
+    if (Array.isArray(d.answerDoubts)) setAnswerDoubts((d.answerDoubts as AnswerDoubt[]).filter((x) => x && typeof x.question === 'string' && typeof x.reason === 'string'));
     if (Array.isArray(d.failedParts)) setFailedParts((d.failedParts as FailedPartState[]).filter((x) => x && typeof x.text === 'string' && Number.isInteger(x.index)));
     if (d.keptChecks && typeof d.keptChecks === 'object') setKeptChecks(d.keptChecks as Record<string, boolean>);
     if (Array.isArray(d.reviewedTopics)) setReviewedTopics((d.reviewedTopics as unknown[]).filter((n) => typeof n === 'number') as number[]);
@@ -271,6 +274,11 @@ export default function StudioRoute() {
       if (!rawSaved) return;
       const d = JSON.parse(rawSaved) as Record<string, unknown>;
       if (!d || typeof d !== 'object') return;
+      // A week that was published is done, not an unfinished draft.
+      if (d.step === 2) {
+        localStorage.removeItem('unify.studio.draft.v1');
+        return;
+      }
       // Arriving with ?course=&week= (Pipeline, Home's "Next up") while an
       // unfinished draft is for a different week: keep the draft and ask,
       // instead of pouring that draft's notes into the new course.
@@ -293,20 +301,21 @@ export default function StudioRoute() {
   useEffect(() => {
     const t = window.setTimeout(() => {
       try {
-        if (!course && !raw && !note && !title) {
+        // Once a week is published (step 2) there is nothing left to save.
+        if (step === 2 || (!course && !raw && !note && !title)) {
           localStorage.removeItem('unify.studio.draft.v1');
           return;
         }
         localStorage.setItem(
           'unify.studio.draft.v1',
-          JSON.stringify({ course, week, title, subtitle, tags, raw: raw.slice(0, 60000), method, note, meta, step, keptChecks, reviewedTopics, reviewPage: review ? review.page : null, failedParts })
+          JSON.stringify({ course, week, title, subtitle, tags, raw: raw.slice(0, 60000), method, note, meta, step, keptChecks, reviewedTopics, reviewPage: review ? review.page : null, failedParts, answerDoubts })
         );
       } catch {
         // quota or private mode: session-only this time
       }
     }, 1000);
     return () => window.clearTimeout(t);
-  }, [course, week, title, subtitle, tags, raw, method, note, meta, step, keptChecks, reviewedTopics, review, failedParts]);
+  }, [course, week, title, subtitle, tags, raw, method, note, meta, step, keptChecks, reviewedTopics, review, failedParts, answerDoubts]);
 
   // Server draft (handoff S-R): the same draft, saved for Studio > Review on
   // any device. Only a built week (or one building) goes up; pasted text
@@ -333,7 +342,7 @@ export default function StudioRoute() {
       sections: note?.topics.length || 0,
       diagramsTotal: figs.length,
       diagramsMissing: figs.filter((f) => !f.hasFigure).length,
-      state: { course: code, week: String(w), title, subtitle, tags, raw: raw.slice(0, 60000), method, note, meta, step, keptChecks, reviewedTopics, reviewPage: review ? review.page : null, failedParts, editOfLive },
+      state: { course: code, week: String(w), title, subtitle, tags, raw: raw.slice(0, 60000), method, note, meta, step, keptChecks, reviewedTopics, reviewPage: review ? review.page : null, failedParts, answerDoubts, editOfLive },
     };
     return { code, w, status, body };
   };
@@ -350,7 +359,7 @@ export default function StudioRoute() {
     }, 3000);
     return () => window.clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [course, week, title, subtitle, tags, raw, method, note, meta, step, keptChecks, reviewedTopics, review, failedParts, editOfLive, sub, working]);
+  }, [course, week, title, subtitle, tags, raw, method, note, meta, step, keptChecks, reviewedTopics, review, failedParts, answerDoubts, editOfLive, sub, working]);
 
   const discardDraft = () => {
     try {
@@ -533,6 +542,8 @@ export default function StudioRoute() {
         continue;
       }
       if (!st || st.status !== 'done') throw new Error('Conversion ended unexpectedly.');
+      // The "Converting part N of M" line must not outlive the build.
+      setConvertHint('');
       return st;
     }
   };
@@ -545,6 +556,7 @@ export default function StudioRoute() {
     setCanRetryConvert(false);
     setWarnings([]);
     setFailedParts([]);
+    setAnswerDoubts([]);
     setProblem(null);
     const text = (fromText ?? pasted).trim();
     if (!text) {
@@ -619,6 +631,7 @@ export default function StudioRoute() {
       setValidation(res.validation);
       if (res.warnings?.length) setWarnings(res.warnings);
       setFailedParts(res.failedParts || []);
+      setAnswerDoubts(res.answerDoubts || []);
       if (placedTotal > 0) setConvertHint(`Placed ${placedTotal} marked block${placedTotal === 1 ? '' : 's'} from your [BRACKET] markers.`);
       setEditing(false);
       setFixing(false);
@@ -751,7 +764,7 @@ export default function StudioRoute() {
   }, [problem]);
 
   // ---- Studio > Review: open a saved draft ---------------------------
-  const finishBuilt = (built: unknown, code: string, weekNum: number, extra?: { warnings?: string[]; failedParts?: FailedPartState[] }) => {
+  const finishBuilt = (built: unknown, code: string, weekNum: number, extra?: { warnings?: string[]; failedParts?: FailedPartState[]; answerDoubts?: AnswerDoubt[] }) => {
     const n = normalizeNote(built);
     if (!n) return false;
     const { note: placed } = placeMarkers({ ...n, course: code, week: weekNum });
@@ -759,6 +772,7 @@ export default function StudioRoute() {
     setMeta({ course: code, week: weekNum, title: placed.title, subtitle: placed.subtitle });
     setWarnings(extra?.warnings || []);
     setFailedParts(extra?.failedParts || []);
+    setAnswerDoubts(extra?.answerDoubts || []);
     return true;
   };
   const openDraft = async (d: StudioDraft, act: DraftAction) => {
@@ -780,7 +794,7 @@ export default function StudioRoute() {
       // A note saved in the draft is newer than the build that made it.
       if (b && b.status === 'done' && b.result && !(state.note && typeof state.note === 'object')) {
         const r = b.result;
-        if (finishBuilt(r.note, d.course, d.week, { warnings: r.warnings, failedParts: r.failedParts as FailedPartState[] | undefined })) {
+        if (finishBuilt(r.note, d.course, d.week, { warnings: r.warnings, failedParts: r.failedParts as FailedPartState[] | undefined, answerDoubts: r.answerDoubts })) {
           // The build is now in the draft itself; drop the copy.
           api.studioDraftSave(d.course, d.week, { clearBuild: true }).catch(() => { /* harmless */ });
         }
@@ -795,7 +809,7 @@ export default function StudioRoute() {
         setWorkStart(Date.now());
         try {
           const res = await pollConvertJob(full.job_id, 1);
-          finishBuilt(res.note, d.course, d.week, { warnings: res.warnings, failedParts: res.failedParts });
+          finishBuilt(res.note, d.course, d.week, { warnings: res.warnings, failedParts: res.failedParts, answerDoubts: res.answerDoubts });
           setValidation(res.validation);
           setSub('found');
         } catch (e) {
@@ -1157,6 +1171,7 @@ export default function StudioRoute() {
     setCopiedPrompt(false);
     setMethod('ai');
     setFailedParts([]);
+    setAnswerDoubts([]);
     setNote(null);
     setMeta(null);
     setValidation(null);
@@ -1289,7 +1304,14 @@ export default function StudioRoute() {
               <input className="stmin-input" value={course} onChange={(e) => setCourse(e.target.value)} placeholder="Course code" />
             </label>
           )}
-          {tab === 'review' && <ReviewTab course={course} onOpen={(d, act) => void openDraft(d, act)} />}
+          {tab === 'review' && (
+            <ReviewTab
+              course={course}
+              onOpen={(d, act) => void openDraft(d, act)}
+              // The open week's own copy goes too, or saving it would bring the draft back.
+              onDeleted={(c, w) => { if (c.replace(/\s+/g, '').toUpperCase() === course.replace(/\s+/g, '').toUpperCase() && String(w) === week) reset(); }}
+            />
+          )}
           {tab === 'live' && (
             <LiveTab
               course={course}
@@ -1581,6 +1603,7 @@ export default function StudioRoute() {
             weekOf={totalWeeksFor(meta.course)}
             school={schoolLine}
             missingParts={lostParts}
+            answerDoubts={answerDoubts}
             page={review.page}
             onPage={(p: ReviewPage) => setReview({ page: p })}
             onTimer={(m) => setNote((n) => n && { ...n, eoq: { ...n.eoq, timerMinutes: m } })}
@@ -2221,8 +2244,9 @@ export default function StudioRoute() {
             {(() => {
               // C06 "Next up": the next week of this course nobody has published yet.
               const done = new Set([...weeks.map((w) => w.week), Number(meta?.week ?? week)]);
-              const next = Array.from({ length: 15 }, (_, i) => i + 1).find((n) => !done.has(n));
               const c = meta?.course || course;
+              // Only weeks inside the semester: never "Write Week 13" on a 12-week course.
+              const next = Array.from({ length: totalWeeksFor(c) }, (_, i) => i + 1).find((n) => !done.has(n));
               if (!next || !c) return null;
               return (
                 <button type="button" className="sh-btn sh-btn--yellow" style={{ minHeight: 56, borderRadius: 20 }} onClick={() => { reset(); setCourse(c); setWeek(String(next)); }}>
@@ -2230,7 +2254,7 @@ export default function StudioRoute() {
                 </button>
               );
             })()}
-            <button type="button" className="sh-btn sh-btn--white sh-btn--shadow" onClick={() => { if (meta?.course && meta?.week) navigate(ROUTES.week(meta.course, meta.week)); }}>
+            <button type="button" className="sh-btn sh-btn--white sh-btn--shadow" onClick={() => { if (meta?.course && meta?.week) navigate(`${ROUTES.week(meta.course, meta.week)}?preview=1`); }}>
               <Eye size={18} aria-hidden="true" /> See it as a student
             </button>
             <button type="button" className="sh-btn sh-btn--white sh-btn--shadow" onClick={() => { reset(); setTab('live'); }}>

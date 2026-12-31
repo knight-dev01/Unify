@@ -657,6 +657,8 @@ type ConvertJob = {
     warnings: string[];
     /** Handoff rule 3: a part that still failed after retries is kept here (with its text) so the Studio can retry just that part; the rest of the week is never dropped. */
     failedParts: { index: number; total: number; at: number; quiz: boolean; reason: string; text: string }[];
+    /** Owner decision (31 Dec): quiz answers a second AI pass thinks are wrong. Flags only; nothing is changed. */
+    answerDoubts: import("./src/lib/answerCheck").AnswerDoubt[];
   };
   error?: { message: string; hint: string; code: string };
   updatedAt: number;
@@ -794,6 +796,35 @@ async function runConvertJob(
       continue;
     }
 
+    // Live test (31 Dec): parts far under the length limit still came back
+    // with whole sections dropped. Ask once more, naming the dropped
+    // headings, and keep whichever answer lost fewer of them.
+    {
+      const { missingHeadings } = require("./src/lib/coverage");
+      const lost: string[] = missingHeadings(ctx.parts[pi], noteJson);
+      if (lost.length) {
+        try {
+          const again = await convertPart({
+            system: ctx.system,
+            user: ctx.userPromptForPart(ctx.parts[pi]),
+            apiKeyOverride: ctx.headerKey,
+            partSuffix: `${partSuffix}\n\nYour last answer for this text left out these sections: ${lost.map((h) => `"${h}"`).join(", ")}. Every heading in the text must become its own topic or subtopic, with ALL of its content: definitions, lists, equations and worked examples. Do not summarise or merge sections. Return ONLY one valid JSON object.`.trim(),
+          });
+          const retried = JSON.parse(stripFences(again.text)) as Record<string, unknown>;
+          const stillLost: string[] = missingHeadings(ctx.parts[pi], retried);
+          if (Array.isArray(retried.topics) && retried.topics.length && stillLost.length < lost.length) {
+            noteJson = retried;
+            model = again.model;
+            partReports[partReports.length - 1].attempts += again.attempts;
+          }
+          const left: string[] = stillLost.length < lost.length ? stillLost : lost;
+          if (left.length) warnings.push(`Part ${pi + 1} of ${ctx.parts.length}: the AI still left out ${left.map((h) => `"${h}"`).join(", ")}. Add ${left.length === 1 ? "it" : "them"} back in review before you publish.`);
+        } catch {
+          warnings.push(`Part ${pi + 1} of ${ctx.parts.length}: the AI left out ${lost.map((h) => `"${h}"`).join(", ")}. Add ${lost.length === 1 ? "it" : "them"} back in review before you publish.`);
+        }
+      }
+    }
+
     const partTopics = Array.isArray(noteJson.topics) ? (noteJson.topics as unknown[]) : [];
     // Renumber sequentially across parts; clamp out-of-range EOQ refs + warn.
     partTopics.forEach((t, i) => {
@@ -879,6 +910,21 @@ async function runConvertJob(
     throw Object.assign(new Error(`Every part failed: ${r}|Press Generate again in a minute, or split the input smaller.|MODEL_FAILED|502`), { status: 502 });
   }
 
+  // Owner decision (31 Dec): one more AI call flags quiz answers that look
+  // wrong. Flags only, and a failure never fails the build.
+  let answerDoubts: NonNullable<ConvertJob["result"]>["answerDoubts"] = [];
+  if (merged.topics.length) {
+    job.currentModel = "checking answers";
+    job.updatedAt = Date.now();
+    try {
+      const { checkAnswers } = require("./src/lib/answerCheck");
+      answerDoubts = await checkAnswers(merged, ctx.headerKey);
+    } catch (e) {
+      console.warn("Answer check failed (build continues):", e instanceof Error ? e.message : e);
+      warnings.push("The answer double-check couldn't run this time. Check the quiz answers yourself.");
+    }
+  }
+
   // Validate quality rules
   const validation = validateUnifyNote(merged);
   if (!validation.valid) {
@@ -894,6 +940,7 @@ async function runConvertJob(
     parts: partReports,
     warnings,
     failedParts,
+    answerDoubts,
   };
   job.status = "done";
   job.updatedAt = Date.now();

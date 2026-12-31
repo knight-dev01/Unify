@@ -173,4 +173,7 @@ html[data-theme="dark"][data-note-page] body{background:var(--u-page)}
 .note-page .rv-foot{bottom:0}
 .rv-foot-note--go{display:block;width:100%;background:none;border:none;padding:0;font:inherit;font-size:12px;line-height:16px;text-align:left;color:var(--text2);cursor:pointer;margin-bottom:8px}
 .rv-foot-note--go:hover,.rv-foot-note--go:focus-visible{color:var(--text);text-decoration:underline}
+/* The AI double-check's flag under a question (owner decision, 31 Dec). */
+.rv-doubt{margin-top:8px;padding:8px 10px;border-radius:10px;background:var(--u-warn-tint);color:var(--u-warn-ink);font-size:12px;line-height:16px}
+.rv-doubt b{font-weight:800}
 .rv-nav .reader-nav-next.is-muted{background:var(--u-chip,#f0eee8);color:var(--text3)}

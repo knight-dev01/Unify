@@ -120,9 +120,27 @@ function draftLine(d: StudioDraft): { chip: string; tone: '' | 'warn' | 'quiet';
   return { chip: d.edit_of_live ? 'Editing a live week' : 'In review', tone: 'quiet', meta: [secs, d.edit_of_live ? 'Students see the live version until you publish' : 'Not reviewed yet'].filter(Boolean).join(' · '), action: 'Continue review ›', act: 'review' };
 }
 
-export function ReviewTab({ course, onOpen }: { course: string; onOpen: (d: StudioDraft, act: DraftAction) => void }) {
+export function ReviewTab({ course, onOpen, onDeleted }: { course: string; onOpen: (d: StudioDraft, act: DraftAction) => void; onDeleted?: (course: string, week: number) => void }) {
   const [drafts, setDrafts] = useState<StudioDraft[] | null>(null);
   const [error, setError] = useState('');
+  // Live test (31 Dec): a draft could never be removed, so an abandoned one
+  // stayed here for good. Delete asks first; it can't be undone.
+  const [confirmId, setConfirmId] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState<string | null>(null);
+  const remove = async (d: StudioDraft) => {
+    setDeleting(d.id);
+    setError('');
+    try {
+      await api.studioDraftDelete(d.course, d.week);
+      setDrafts((list) => (list || []).filter((x) => x.id !== d.id));
+      setConfirmId(null);
+      onDeleted?.(d.course, d.week);
+    } catch (e) {
+      setError(describeError(e, 'delete that draft'));
+    } finally {
+      setDeleting(null);
+    }
+  };
   useEffect(() => {
     let gone = false;
     const load = () => api.studioDrafts().then((r) => { if (!gone) { setDrafts(r.drafts); setError(''); } }).catch((e) => { if (!gone) setError(describeError(e, 'load your drafts')); });
@@ -148,9 +166,22 @@ export function ReviewTab({ course, onOpen }: { course: string; onOpen: (d: Stud
               <span className={`sh-chip${l.tone ? ` sh-chip--${l.tone}` : ''}`} style={{ fontSize: 11 }}>{l.chip}</span>
             </div>
             <div className="sh-card-meta">{l.meta}</div>
-            <div className="sh-card-actions">
-              <button type="button" className="sh-link" onClick={() => onOpen(d, l.act)}>{l.action}</button>
-            </div>
+            {confirmId === d.id ? (
+              <div className="sh-card-actions" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 8 }}>
+                <span className="sh-card-meta" style={{ color: 'var(--u-warn-ink)' }}>Delete the Week {d.week} draft? Its notes and review go for good. This can't be undone.</span>
+                <span style={{ display: 'flex', gap: 8 }}>
+                  <button type="button" className="sh-btn sh-btn--danger" style={{ flex: 1, minHeight: 40 }} onClick={() => void remove(d)} disabled={deleting === d.id}>{deleting === d.id ? 'Deleting…' : 'Delete draft'}</button>
+                  <button type="button" className="sh-btn sh-btn--white" style={{ flex: 1, minHeight: 40 }} onClick={() => setConfirmId(null)} disabled={deleting === d.id}>Keep it</button>
+                </span>
+              </div>
+            ) : (
+              <div className="sh-card-actions" style={{ justifyContent: 'space-between' }}>
+                <button type="button" className="sh-link" onClick={() => onOpen(d, l.act)}>{l.action}</button>
+                {d.status !== 'building' && (
+                  <button type="button" className="sh-link" style={{ color: 'var(--text2)' }} onClick={() => setConfirmId(d.id)}>Delete</button>
+                )}
+              </div>
+            )}
           </div>
         );
       })}

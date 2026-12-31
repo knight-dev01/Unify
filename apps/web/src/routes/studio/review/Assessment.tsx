@@ -1,8 +1,8 @@
 import { Check, Plus, RotateCw } from 'lucide-react';
 import type { UnifyNote } from '../../../types/note';
 import { MathPlain } from '../../../components/MathText';
-import { eoqKey, passLabel } from './model';
-import { KeepEdit } from './SectionPage';
+import { doubtFor, eoqKey, passLabel, type AnswerDoubt } from './model';
+import { AnswerDoubtNote, KeepEdit } from './SectionPage';
 import { ASSESSMENT_MINUTE_CHOICES, assessmentMinutes } from '../../../lib/assessment';
 
 type EoqQ = UnifyNote['eoq']['questions'][number];
@@ -46,6 +46,7 @@ export function ReviewAssessment({
   addingEoq,
   onKeepAll,
   onTimer,
+  doubts,
 }: {
   note: UnifyNote;
   kept: Record<string, boolean>;
@@ -60,6 +61,8 @@ export function ReviewAssessment({
   onKeepAll?: () => void;
   /** S28: the one timer for the whole assessment, in minutes. */
   onTimer?: (minutes: number) => void;
+  /** Answers the AI double-check flagged (owner decision, 31 Dec). */
+  doubts?: AnswerDoubt[];
 }) {
   const qs = note.eoq.questions;
   const unkept = unkeptEoq(note, kept).length;
@@ -67,7 +70,7 @@ export function ReviewAssessment({
     <div>
       <h1 className="rv-h1">Week {note.week} Assessment</h1>
       <p className="rv-meta">
-        {qs.length} question{qs.length === 1 ? '' : 's'} across all {sectionCount === 1 ? 'the section' : `${sectionCount} sections`}
+        {qs.length} question{qs.length === 1 ? '' : 's'} {sectionCount === 1 ? 'from the one section' : `across all ${sectionCount} sections`}
         {' · '}
         {onTimer ? (
           <select
@@ -86,6 +89,7 @@ export function ReviewAssessment({
       <div className="rv-qlist">
         {qs.map((q, qi) => {
           const key = eoqKey(q.number, q.question);
+          const doubt = kept[key] ? null : doubtFor(doubts, 'eoq', null, q.question);
           return (
             <div key={key} className="rv-qcard">
               <div className="rv-qhead">
@@ -96,6 +100,7 @@ export function ReviewAssessment({
               <div className="rv-answer">
                 {TYPE_LABEL[q.type]} · Answer: <MathPlain text={answerOf(q)} inline />
               </div>
+              {doubt && <AnswerDoubtNote reason={doubt} />}
               <KeepEdit
                 kept={!!kept[key]}
                 onKeep={() => onKeep(key)}

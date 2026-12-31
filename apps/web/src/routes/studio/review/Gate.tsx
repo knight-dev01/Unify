@@ -145,7 +145,7 @@ export function PublishGate({
           { ok: valid !== false, text: valid === false ? 'Structure has problems. Open the full editor to see them' : 'Structure is valid' },
           { ok: diagramsOk, text: diagramChecks === null ? 'Checking every diagram shows…' : !diagramChecks.length ? 'No diagrams in this week' : diagramFails.length ? `${diagramFails.length} diagram${diagramFails.length === 1 ? '' : 's'} won’t show. Fix ${diagramFails.length === 1 ? 'it' : 'them'} below` : 'Every diagram has an image' },
           { ok: qs.length > 0, text: qs.length ? `Quiz is complete: ${quizMix}` : 'Quiz has no questions yet' },
-          { ok: render === null || render.ok, text: render ? (render.ok ? (render.skipped ? 'Equations not checked (offline). Check them by eye' : `All ${render.total} equation${render.total === 1 ? '' : 's'} render`) : `${render.failures.length} equation${render.failures.length === 1 ? '' : 's'} won’t render. Fix ${render.failures.length === 1 ? 'it' : 'them'} below`) : 'Checking equations…' },
+          { ok: render === null || render.ok, text: render ? (render.ok ? (render.skipped ? 'Equations not checked (offline). Check them by eye' : !render.total ? 'No equations in this week' : `All ${render.total} equation${render.total === 1 ? '' : 's'} render`) : `${render.failures.length} equation${render.failures.length === 1 ? '' : 's'} won’t render. Fix ${render.failures.length === 1 ? 'it' : 'them'} below`) : 'Checking equations…' },
         ].map((r, i) => (
           <div key={i} className={`gate-row${r.ok ? '' : ' bad'}`}>
             <span aria-hidden="true">{r.ok ? <Check size={20} strokeWidth={2.5} /> : '!'}</span>
@@ -195,7 +195,7 @@ export function PublishGate({
             role="checkbox"
             aria-checked={confirmed[i]}
             className="gate-tick"
-            onClick={() => setConfirmed(confirmed.map((c, k) => (k === i ? !c : c)))}
+            onClick={() => setConfirmed((cur) => cur.map((c, k) => (k === i ? !c : c)))}
           >
             <span className={`gate-box${confirmed[i] ? ' on' : ''}`} aria-hidden="true">{confirmed[i] && <Check size={16} strokeWidth={3} />}</span>
             {label}

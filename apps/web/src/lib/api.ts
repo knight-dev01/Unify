@@ -362,6 +362,8 @@ export type AttendanceSession = { id: string; course: string; online?: boolean; 
 export type CgpaCourse = { code: string; title: string; status: 'done' | 'priority' | 'not_yet'; units: number; grade: number | null };
 export type CgpaData = { cgpaCurrent: number | null; cgpaTarget: number | null; hideCgpa: boolean; unitsDone: number | null; unitsTotal: number | null; degreeYears?: number | null; level: string | null; courses: CgpaCourse[] };
 /** A part of a long week the AI could not convert; `at` = topics before it, `quiz` = it was the part that writes the week quiz. */
+/** A quiz answer the AI double-check thinks is wrong (notes-engine/src/lib/answerCheck.ts). */
+export type AnswerDoubt = { where: 'check' | 'pulse' | 'eoq'; ti?: number; si?: number; qi: number; question: string; reason: string };
 export type FailedPart = { index: number; total: number; at: number; quiz: boolean; reason: string; text: string };
 
 export type Material = { id: string; week: number; type: 'slides' | 'notes' | 'past-paper'; title: string; url: string; createdAt: string; mine: boolean };
@@ -624,6 +626,8 @@ export const api = {
           warnings: string[];
           /** Parts that still failed after retries; the rest of the week came back. Older servers omit it. */
           failedParts?: FailedPart[];
+          /** Quiz answers the AI double-check flagged (owner decision, 31 Dec). Older servers omit it. */
+          answerDoubts?: AnswerDoubt[];
         }
     >(`/api/convert/${encodeURIComponent(jobId)}`, {}, 0, 60000),
   validateNote: (note: unknown) =>
@@ -1091,7 +1095,7 @@ export type StudioDraft = {
   updated_at: string;
 };
 export type StudioBuild =
-  | { status: 'done'; result: { note: unknown; warnings?: string[]; failedParts?: { index: number; total: number; at: number; quiz: boolean; reason: string; text: string }[]; model?: string } }
+  | { status: 'done'; result: { note: unknown; warnings?: string[]; failedParts?: { index: number; total: number; at: number; quiz: boolean; reason: string; text: string }[]; answerDoubts?: AnswerDoubt[]; model?: string } }
   | { status: 'error'; error: { message: string; hint: string; code: string } | null };
 export type StudioDraftSave = {
   title?: string;

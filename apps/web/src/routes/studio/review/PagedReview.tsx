@@ -4,7 +4,7 @@ import { ReviewOverview } from './Overview';
 import { ReviewSection } from './SectionPage';
 import { ReviewStudentSection } from './StudentSection';
 import { ReviewAssessment, unkeptEoq } from './Assessment';
-import { deriveReviewSections, eoqKey, firstPublishBlocker, isAssessmentReady, isSectionReady } from './model';
+import { deriveReviewSections, eoqKey, firstPublishBlocker, isAssessmentReady, isSectionReady, type AnswerDoubt } from './model';
 import type { UnifyNote } from '../../../types/note';
 
 export type ReviewPage = 'overview' | number | 'assessment';
@@ -44,9 +44,12 @@ export function PagedReview({
   weekOf,
   school,
   missingParts,
+  answerDoubts,
 }: {
   /** Headings from the paste that aren't in the note (lib/coverage.ts). */
   missingParts?: string[];
+  /** Answers the AI double-check flagged after the build (owner decision, 31 Dec). */
+  answerDoubts?: AnswerDoubt[];
   /** Weeks in the semester and the school line, for the week header. */
   weekOf?: number;
   school?: string;
@@ -185,6 +188,7 @@ export function PagedReview({
           onAddEoq={onAddEoq} addingEoq={addingKey === 'e'}
           onKeepAll={onKeepMany ? () => onKeepMany(note.eoq.questions.map((q) => eoqKey(q.number, q.question))) : undefined}
           onTimer={onTimer}
+          doubts={answerDoubts}
         />
       </ReviewShell>
     );
@@ -219,6 +223,7 @@ export function PagedReview({
           onAddCheck={onAddCheck ? (ai) => onAddCheck(s.ti, ai) : undefined}
           addingCheck={addingKey === `c:${s.ti}`}
           onKeepAll={onKeepMany ? () => onKeepMany(s.checks.map((c) => c.key)) : undefined}
+          doubts={answerDoubts}
         />
       )}
     </ReviewShell>

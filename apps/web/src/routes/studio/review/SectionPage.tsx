@@ -3,7 +3,7 @@ import { TopicSlice } from '../../../components/TopicSlice';
 import { MathPlain, MathText } from '../../../components/MathText';
 import { stripCheckLabel } from '../../../components/MiniCheck';
 import type { UnifyNote } from '../../../types/note';
-import type { SectionInfo } from './model';
+import { doubtFor, SECTION_CHECK, type AnswerDoubt, type SectionInfo } from './model';
 
 /** Kept / Keep and Edit, under every question on the review pages. */
 export function KeepEdit({
@@ -37,6 +37,15 @@ export function KeepEdit({
   );
 }
 
+/** The AI double-check's flag under a question, until the contributor keeps it. */
+export function AnswerDoubtNote({ reason }: { reason: string }) {
+  return (
+    <div className="rv-doubt" role="note">
+      <b>Double-check this answer.</b> <MathPlain text={reason} inline />
+    </div>
+  );
+}
+
 // 5.1–5.3 section page (edit view): the section exactly as students read it,
 // every block tappable to edit (+ adds one), then its Section check with the
 // answers shown, each question to Keep or Edit.
@@ -57,6 +66,7 @@ export function ReviewSection({
   onAddCheck,
   addingCheck,
   onKeepAll,
+  doubts,
 }: {
   note: UnifyNote;
   section: SectionInfo;
@@ -76,6 +86,8 @@ export function ReviewSection({
   addingCheck?: boolean;
   /** Keep every question in this section at once. */
   onKeepAll?: () => void;
+  /** Answers the AI double-check flagged (owner decision, 31 Dec). */
+  doubts?: AnswerDoubt[];
 }) {
   const topic = note.topics[section.ti];
   const n = section.checks.length;
@@ -102,6 +114,7 @@ export function ReviewSection({
         <p className="section-check-intro">Answer these before you move on. They cover everything in this section.</p>
         {section.checks.map((c, i) => {
           const q = c.q;
+          const doubt = kept[c.key] ? null : doubtFor(doubts, c.si === SECTION_CHECK ? 'pulse' : 'check', section.ti, q.question);
           return (
             <div key={c.key} className="sc-q">
               {q.question.trim() ? (
@@ -126,6 +139,7 @@ export function ReviewSection({
               {q.type === 'reveal' && (
                 <div className="rv-answer">Model answer: <MathText html={q.answer} /></div>
               )}
+              {doubt && <AnswerDoubtNote reason={doubt} />}
               <KeepEdit
                 kept={!!kept[c.key]}
                 onKeep={() => onKeep(c.key)}

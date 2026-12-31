@@ -1,5 +1,6 @@
 import type { MiniCheckQuestion, UnifyNote } from '../../../types/note';
 import { hasFigure } from '../../../lib/noteGaps';
+import type { AnswerDoubt } from '../../../lib/api';
 
 // Paged review (design 5): the week note split into reviewable pages.
 // Section N = Topic N. A section's check = that topic's miniCheck
@@ -41,6 +42,22 @@ function missingDiagramsIn(t: UnifyNote['topics'][number]): number {
     (n, s) => n + s.content.filter((b) => b.type === 'diagram' && !hasFigure(b)).length,
     0,
   );
+}
+
+/** Owner decision (31 Dec): after a build, a second AI pass flags quiz
+ *  answers that look wrong (notes-engine/src/lib/answerCheck.ts). Flags only:
+ *  the contributor decides. */
+export type { AnswerDoubt };
+
+const plainQ = (s: string) => s.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase();
+
+/** The flag on this question, matched by its text, so a rewritten or
+ *  regenerated question loses it. ti is null for the week assessment. */
+export function doubtFor(doubts: AnswerDoubt[] | undefined, where: AnswerDoubt['where'], ti: number | null, question: string): string | null {
+  if (!doubts?.length || !question.trim()) return null;
+  const q = plainQ(question);
+  const d = doubts.find((x) => x.where === where && (ti === null || x.ti === ti) && plainQ(x.question) === q);
+  return d ? d.reason : null;
 }
 
 /** si = -1: the question is in the topic's Section check (topic.pulseCheck). */
