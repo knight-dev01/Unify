@@ -72,7 +72,7 @@ function DiagramPicture({ src, alt }: { src: string; alt: string }) {
 export function ContentBlockView({ block, fig }: { block: ContentBlock; fig?: number | string }) {
   switch (block.type) {
     case 'paragraph':
-      return <MathText html={block.text} />;
+      return <MathText className="np-text" html={block.text} />;
     case 'bullets': {
       const items = block.items.map((li, i) => (
         <li key={i}>

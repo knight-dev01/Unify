@@ -130,7 +130,7 @@
   }
   .side-spacer { flex: 1; }
   .side-group { display: flex; flex-direction: column; gap: 2px; }
-  .side-grouplabel { height: 18px; margin: 8px 0 0 14px; font-size: 10px; font-weight: 800; letter-spacing: .09em; text-transform: uppercase; color: var(--u-text-3); opacity: 0; transition: opacity var(--dur-2) var(--ease-out); white-space: nowrap; }
+  .side-grouplabel { height: 18px; margin: 8px 0 0 14px; font-size: max(10px, calc(10px / var(--ui-scale, 1))); font-weight: 800; letter-spacing: .09em; text-transform: uppercase; color: var(--u-text-3); opacity: 0; transition: opacity var(--dur-2) var(--ease-out); white-space: nowrap; }
   .side-pills:hover .side-grouplabel, .side-pills:focus-within .side-grouplabel { opacity: 1; }
   .side-rail { overflow-y: auto; scrollbar-width: none; }
   .side-rail::-webkit-scrollbar { display: none; }
@@ -152,7 +152,7 @@
   .side-pills:hover .side-label, .side-pills:focus-within .side-label { opacity: 1; transform: none; transition-delay: 60ms; }
   .side-badge {
     position: absolute; top: 2px; right: 2px; min-width: 18px; height: 18px; padding: 0 4px;
-    border-radius: 9999px; background: var(--u-red); color: #fff; font-size: 10px; font-weight: 800;
+    border-radius: 9999px; background: var(--u-red); color: #fff; font-size: max(10px, calc(10px / var(--ui-scale, 1))); font-weight: 800;
     display: grid; place-items: center;
   }
   .side-avatar { border-radius: 9999px; overflow: hidden; background: var(--u-green); color: var(--u-black); font-weight: 800; font-size: 16px; }
